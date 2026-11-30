@@ -62,6 +62,23 @@ No server, packages or Docker needed. Everything runs in the browser.
 The plan then uses forecast demand over each source's lead time plus safety stock (service level by ABC and XYZ
 class, ABC from budget units), rounds to cartons and minimum batch, and schedules factory orders most urgent first within weekly capacity.
 
+## Put it online (AWS Lightsail, beside Tally)
+
+From your Mac, in the repository folder:
+
+```
+asg-planning-desk/deploy/lightsail/deploy.sh 16.16.224.173
+```
+
+It packs the last commit's page, copies it over SSH (key `~/.ssh/eve-planner_rsa`) into a new folder under
+`~/mizan/releases` on the server, points `~/mizan/current` at it, restarts the `mizan` service (port 8080), checks the
+page answers and switches back by itself if not, then keeps the last 3 releases. Tally's files, services and web server
+are never touched. It takes under a minute. Uncommitted edits are not deployed.
+
+First time only: in the Lightsail console open the instance, Networking, IPv4 Firewall, and add a Custom TCP rule for
+port 8080. Mizan is then at `http://16.16.224.173:8080`. Optional settings: `MIZAN_SSH_KEY`, `MIZAN_SSH_USER`
+(the script tries ubuntu, bitnami, ec2-user and admin) and `MIZAN_PORT`.
+
 ## Put it online (AWS Amplify)
 
 `amplify.yml` at the repository root publishes this page and `sample-data/` as a static site; nothing else in the
