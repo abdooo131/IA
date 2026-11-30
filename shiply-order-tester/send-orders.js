@@ -52,7 +52,7 @@ const FIRST = ['Mona', 'Ahmed', 'Sara', 'Omar', 'Hoda', 'Mahmoud', 'Nour', 'Yous
 const LAST = ['Ali', 'Samir', 'Hany', 'Fathy', 'Kamal', 'Adel', 'Mansour', 'Fouad', 'Tarek', 'Saeed', 'Ibrahim', 'Nabil'];
 const PLACES = [
   { governorate: 'القاهرة', city: 'مدينة نصر', streets: ['مكرم عبيد', 'عباس العقاد', 'الطيران', 'مصطفى النحاس'] },
-  { governorate: 'القاهرة', city: 'المعادي', streets: ['شارع 9', 'كورنيش النيل', 'شارع 77'] },
+  { governorate: 'القاهرة', city: 'المعادي', streets: ['9', '77', '213'] },
   { governorate: 'القاهرة', city: 'مصر الجديدة', streets: ['الميرغني', 'الحجاز', 'النزهة'] },
   { governorate: 'الجيزة', city: 'الدقي', streets: ['التحرير', 'مصدق', 'نوال'] },
   { governorate: 'الجيزة', city: 'المهندسين', streets: ['جامعة الدول العربية', 'شهاب', 'لبنان'] },
@@ -168,7 +168,7 @@ async function main() {
   const clients = [];
   await Promise.all(keys.map(async (key, i) => {
     const r = await call(key, 'GET', '/me');
-    const name = `K${i + 1}`;
+    const name = (r.data?.api_key?.name || `Key ${i + 1}`).replace(/\s+/g, '');
     if (r.status === 200) {
       const env = r.data?.api_key?.environment;
       const who = r.data?.merchant?.business_name_en || r.data?.merchant?.business_name_ar || '?';
