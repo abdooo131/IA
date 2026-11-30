@@ -9,6 +9,7 @@
 //   node send-orders.js --every 2       wait 2 seconds between rounds (default 5)
 //   node send-orders.js --per-key 3     each key sends 3 orders per round
 //   node send-orders.js --waybill      also download each order's waybill PDF and check it
+//   node send-orders.js --total 10     stop after exactly 10 orders, spread across the keys
 //   node send-orders.js --keep          do NOT cancel the orders after creating them
 //   node send-orders.js --types deliver,exchange,cash_collection
 //
@@ -33,6 +34,7 @@ const EVERY_SEC = Math.max(0, parseFloat(opt('every', '5')));
 const PER_KEY = Math.max(1, parseInt(opt('per-key', '1'), 10));
 const KEEP = flag('keep');
 const WAYBILL = flag('waybill');
+const TOTAL = flag('total') ? Math.max(1, parseInt(opt('total', '1'), 10)) : Infinity;
 const TYPES = opt('types', 'deliver,deliver,deliver,exchange,cash_collection').split(',').map((s) => s.trim()).filter(Boolean);
 
 // ---------- keys ----------
@@ -196,17 +198,18 @@ async function main() {
 
   // 2. rounds: every key sends at the same time
   let seq = 0;
-  for (let round = 1; round <= ROUNDS && !stop; round++) {
+  for (let round = 1; round <= ROUNDS && !stop && seq < TOTAL; round++) {
     log(C.b + `Round ${round}` + C.x, '');
     const jobs = [];
-    for (const c of clients) {
-      for (let n = 0; n < PER_KEY; n++) {
+    for (let n = 0; n < PER_KEY; n++) {
+      for (const c of clients) {
+        if (seq >= TOTAL) break;
         const extId = `T${runId}-${c.name}-${String(++seq).padStart(4, '0')}`;
         jobs.push(sendOne(c, extId, results));
       }
     }
     await Promise.all(jobs);
-    if (round < ROUNDS && !stop && EVERY_SEC) await sleep(EVERY_SEC * 1000);
+    if (round < ROUNDS && !stop && seq < TOTAL && EVERY_SEC) await sleep(EVERY_SEC * 1000);
   }
 
   // 3. summary
