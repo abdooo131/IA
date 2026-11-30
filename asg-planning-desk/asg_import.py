@@ -90,9 +90,11 @@ def main(path):
     items, stock = [], []
     for sku in skus:
         f = fam[sku]
-        items.append(dict(sku=sku, product=f"{f} {sku}", model=sku, department=f, line=f, finish="", size="",
-                          source=FACTORY.get(f, "Factory 3, Hardware"), unit_cost="", price="", launch_date="", end_date="", replaces=""))
         tot = [sum(series[(sku, ch)][k] for ch in CHANNEL.values() if (sku, ch) in series) for k in range(MONTHS)]
+        first = next((k for k, v in enumerate(tot) if v > 0), None)   # first sale after the first 6 months counts as the launch
+        launch = f"{START_YEAR + first // 12}-{first % 12 + 1:02d}-01" if first is not None and first >= 6 else ""
+        items.append(dict(sku=sku, product=f"{f} {sku}", model=sku, department=f, line=f, finish="", size="",
+                          source=FACTORY.get(f, "Factory 3, Hardware"), unit_cost="", price="", launch_date=launch, end_date="", replaces=""))
         last3 = sum(tot[-3:]) / 3
         if last3 > 0:
             r = rnd.random()   # spread of cover so the demo has stockouts, healthy stock and overstock
@@ -108,6 +110,18 @@ def main(path):
     sources = [dict(source=n, type="factory", lead_time_days=lt, carton=pk, min_batch=moq,
                     weekly_capacity=int(round(weekly[n] * 1.2, -3)), confirmed=cf) for n, lt, pk, moq, cf in SOURCES]
 
+    # sales budget, Oct 2026 to Sep 2027: same month a year earlier by family and channel, plus 10%
+    fam_m = defaultdict(float)
+    for (sku, ch), sr in series.items():
+        for k, v in enumerate(sr):
+            fam_m[(fam[sku], ch, k)] += v
+    budget = []
+    for f in sorted(set(fam.values())):
+        for ch in CHANNEL.values():
+            for k in range(MONTHS, MONTHS + 12):
+                q = fam_m.get((f, ch, k - 12), 0) * 1.10
+                if q >= 1:
+                    budget.append(dict(month=f"{START_YEAR + k // 12}-{k % 12 + 1:02d}", line=f, channel=ch, qty=round(q)))
     keys = sorted(series)
     data = dict(
         note="ASG challenge data: dummy figures supplied by ASG with the structure of its real forecasting data. Stock is estimated.",
@@ -115,11 +129,12 @@ def main(path):
         items=dict(cols=list(items[0]), rows=[list(r.values()) for r in items]),
         stock=dict(cols=list(stock[0]), rows=[list(r.values()) for r in stock]),
         sources=dict(cols=list(sources[0]), rows=[list(r.values()) for r in sources]),
+        budget=dict(cols=list(budget[0]), rows=[list(r.values()) for r in budget]),
         monthly=dict(sku=[k[0] for k in keys], channel=[k[1] for k in keys], qty=[series[k] for k in keys]))
     out = Path(__file__).parent / "asg-data"
     out.mkdir(exist_ok=True)
     (out / "asg_demo.json").write_text(json.dumps(data, separators=(",", ":")))
-    for name, tbl in (("items", items), ("stock", stock), ("sources", sources)):
+    for name, tbl in (("items", items), ("stock", stock), ("sources", sources), ("budget", budget)):
         with open(out / f"{name}.csv", "w", newline="") as fh:
             w = csv.DictWriter(fh, fieldnames=list(tbl[0]))
             w.writeheader()

@@ -24,12 +24,18 @@
      6 winner's level put back through the calendar and any announced events
      7 construction activity (cement, 6 month lag) moves the level by each line's measured elasticity
      8 dealer stock above or below normal pulls the next 8 weeks down or up
-     9 lifecycle: launches borrow history, phase outs stop at their end date
+     9 lifecycle: new products follow an analogue's launch curve or the team's collaborative inputs,
+      gated (only launch approved products reach the plan); phase outs stop at their end date
     10 export forecast and confirmed project and export orders added on top
+    11 family by channel: each family is forecast per sales channel by month, the best of six monthly
+      models on a 6 month backtest (target 80% accuracy); sales, marketing and S&OP inputs give the
+      consensus, and SKU forecasts are scaled so they add up to it
+   ABC uses the sales budget (or last year's units when there is none), never cost.
 */
 const ENGINE = (() => {
   const HORIZON = 26, FOLDS = 4, FOLD_LEN = 8, REVIEW_DAYS = 7, SHOW_WEEKS = 53, SCHED_WEEKS = 6, MACRO_LAG = 6;
   const SVC = {AX: .97, AY: .96, AZ: .95, BX: .95, BY: .94, BZ: .92, CX: .92, CY: .90, CZ: .88};
+  const TARGET = .8, FC_MONTHS = 6, CHANNELS = ['dealer', 'project', 'export'], GATES = ['', 'Concept', 'Development', 'Launch approved', 'Launched'];
   const MS_DAY = 864e5;
 
   const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
@@ -88,6 +94,8 @@ const ENGINE = (() => {
   const calCache = {}; const cal = ws => (calCache[ws] ||= calendar(ws)).m;
   const woy = s => Math.min(51, Math.floor(daysBetween(`${s.slice(0, 4)}-01-01`, s) / 7));
   const monthOf = s => s.slice(0, 7);
+  const monthDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  const dim = m => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
   const addMonths = (m, k) => { let [y, mo] = m.split('-').map(Number); mo += k; while (mo > 12){ mo -= 12; y++; } while (mo < 1){ mo += 12; y--; } return `${y}-${String(mo).padStart(2, '0')}`; };
 
   /* split weekly values into calendar months by days; returns [{m, v}] */
@@ -123,8 +131,34 @@ const ENGINE = (() => {
     return adi < 1.32 ? (cv2 < .49 ? 'smooth' : 'erratic') : (cv2 < .49 ? 'intermittent' : 'lumpy');
   }
 
+  /* ---------- monthly models for family by channel ---------- */
+  function seasonalIndex(h, m0){ // h: monthly values, m0: calendar month index (0-11) of h[0]
+    if (h.length < 24) return null;
+    const acc = Array.from({length: 12}, () => []);
+    for (let t = 6; t < h.length - 6; t++){ const base = mean(h.slice(t - 6, t + 6)); if (base > 0) acc[(m0 + t) % 12].push(h[t] / base); }
+    if (acc.some(a => !a.length)) return null;
+    const raw = acc.map(median), mr = mean(raw);
+    return mr > 0 ? raw.map(v => Math.max(.2, 1 + .8 * (v / mr - 1))) : null; // shrunk a little toward flat
+  }
+  const M_MODELS = ['seasonal_naive', 'ses', 'holt', 'avg3', 'avg6', 'sba'];
+  const M_TXT = {seasonal_naive: 'same month last year', ses: 'smoothed level times the monthly season', holt: 'smoothed level and damped trend times the season',
+    avg3: 'average of the last 3 months times the season', avg6: 'average of the last 6 months times the season', sba: 'order size over gap between orders (lumpy demand)',
+    sku_sum: 'sum of the SKU forecasts (keeps price lists, promotions and dealer stock effects)'};
+  function monthlyFc(model, h, I, m0, n){ // forecast n months after h
+    const t0 = h.length, si = k => I ? I[(m0 + k) % 12] : 1;
+    const d = h.map((v, t) => v / si(t));
+    if (model === 'seasonal_naive') return Array.from({length: n}, (_, k) => t0 + k - 12 >= 0 ? h[t0 + k - 12] : mean(h.slice(-3)));
+    if (model === 'sba') return croston(h, n, .2, true);
+    let lv;
+    if (model === 'ses') lv = ses(d, n, .3);
+    else if (model === 'holt') lv = holt(d, n, .3, .1, .85);
+    else lv = Array(n).fill(mean(d.slice(model === 'avg3' ? -3 : -6)));
+    return lv.map((v, k) => Math.max(0, v * si(t0 + k)));
+  }
+
   /* ---------- build ---------- */
-  function build(R){
+  function build(R, opts = {}){
+    const CONS = opts.consensus || {}, NPI = opts.npi || {};
     const issues = [...(R.issues || [])];
     const N = R.nweeks, weeks = Array.from({length: N}, (_, i) => addDays(R.start, 7 * i));
     const fweeks = Array.from({length: HORIZON}, (_, k) => addDays(R.start, 7 * (N + k)));
@@ -269,7 +303,7 @@ const ENGINE = (() => {
     const reseason = (s, cut, lvl) => lvl.map((v, k) => v * seas(s.line, cut + k) * s.eff[cut + k] * macroFactor(s.line, cut, cut + k));
     const folds = Math.max(1, Math.min(FOLDS, Math.floor((N - 16) / FOLD_LEN)));
     const cuts = Array.from({length: folds}, (_, k) => N - FOLD_LEN * (folds - k));
-    const tot = {sel: [0, 0], base: [0, 0], msel: [0, 0], mbase: [0, 0]}, hold = {sel: [0, 0], base: [0, 0]}, byLine = {};
+    const tot = {sel: [0, 0], base: [0, 0], msel: [0, 0], mbase: [0, 0]}, hold = {sel: [0, 0], base: [0, 0]}, byLine = {}, famBT = {};
     for (const s of S){
       const per = cuts.map(c => { const lv = fitModels(s, c, FOLD_LEN), fc = {};
         for (const m of MODELS) fc[m] = reseason(s, c, lv[m]);
@@ -284,6 +318,10 @@ const ENGINE = (() => {
       const allm = [...MODELS, 'ensemble'];
       const best = allm.reduce((b, m) => score(m, all) < score(b, all) ? m : b), bestOld = allm.reduce((b, m) => score(m, older) < score(b, older) ? m : b);
       s.model = best; s.ens = ens; s.wape = Math.min(5, score(best, all)); s.cls = classify(s.adj.slice(-52));
+      { const fb = famBT[s.line] ||= {}; let e4 = 0, a4 = 0;   // 4 week blocks, for monthly accuracy per SKU and per family
+        per.forEach(({fc, act}, f) => { for (const [lo, hi] of [[0, 4], [4, 8]]){ const F = sum(fc[best].slice(lo, hi)), A = sum(act.slice(lo, hi));
+          const b = fb[f + ':' + lo] ||= [0, 0]; b[0] += F; b[1] += A; e4 += Math.abs(A - F); a4 += A; } });
+        s.mwape = a4 ? Math.min(5, e4 / a4) : null; }
       if (!s.long && sum(s.adj.slice(-26)) > 0 && !(s.launch && s.launch > weeks[N - 26])){
         const oldE = per.map(({act, old}) => sum(act.map((a, i) => Math.abs(a - old[i]))));
         const e = sum(errs[best].map(x => x[0])), a = sum(errs[best].map(x => x[1])), eb = sum(oldE);
@@ -319,20 +357,41 @@ const ENGINE = (() => {
       s.notes.push(['Dealer stock', `Dealers hold ${d.now.toFixed(1)} weeks of stock against a normal ${d.norm.toFixed(1)}. The next 8 weeks are ${k0 < 1 ? 'reduced' : 'raised'} by up to ${Math.round(Math.abs(k0 - 1) * 100)}% while they ${k0 < 1 ? 'sell it down' : 'refill'}.`]);
     }
 
-    /* 9 lifecycle */
+    /* 9 lifecycle: new products follow an analogue's launch curve and/or the team's collaborative inputs, behind gates */
+    const launchWk = o => o.launch ? wkOf(o.launch) : o.dealer.findIndex((v, j) => v + o.project[j] + o.export[j] > 0);
+    const analogOK = o => { const lw = launchWk(o); return lw > 4 && lw <= N - 26 && !o.long; };   // launched inside the history, 26 weeks of life since
+    const curveOf = o => { const lw = launchWk(o), c = o.base.slice(lw, lw + 26), mature = mean(c.slice(13)) || mean(o.base.slice(-13));
+      return mature > 0 ? c.map(v => clamp(v / mature, 0, 2)) : null; };
+    const ROLES = ['mkt', 'sales', 'pm', 'dp'], npiOut = [];
     for (const s of S){
       if (s.launch && s.launch > addDays(asof, -182)){
-        const src = s.replaces && bySku[s.replaces];
-        const launchW = wkOf(s.launch) - N; // weeks from now, negative if already launched
-        let level;
-        if (src){ level = mean(src.base.slice(-13)); s.notes.push(['New SKU', `Launched ${dtxt(s.launch)} replacing ${src.sku}. Uses that SKU's demand level until it has its own history.`]); }
-        else { const sib = S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182)));
-          level = .6 * median(sib.map(o => mean(o.base.slice(-13)))); s.notes.push(['New SKU', `Launch ${dtxt(s.launch)}. No predecessor, so it starts at 60% of a typical ${s.line} SKU.`]); }
-        const own = mean(s.base.slice(-8)), weeksLive = Math.max(0, -launchW);
-        const blend = Math.min(1, weeksLive / 13), lvl = blend * own + (1 - blend) * level;
-        s.fDealer = s.fDealer.map((_, k) => { const age = k - launchW; if (age < 0) return 0;
-          const ramp = age < 4 ? [.5, .75, .9, 1][age] : 1; return lvl * ramp * seas(s.line, N + k) * s.eff[N + k] * macroFactor(s.line, N, N + k); });
-        s.isNew = true;
+        const cfg = NPI[s.sku] || {}, launchW = wkOf(s.launch) - N; // weeks from now, negative if already launched
+        const pred = s.replaces && bySku[s.replaces];
+        const cands = S.filter(o => o !== s && o.line === s.line && analogOK(o)).sort((a, b) => launchWk(b) - launchWk(a));
+        const analog = (cfg.analog && bySku[cfg.analog]) || pred || cands[0] || null;
+        const ratio = cfg.ratio > 0 ? +cfg.ratio : analog && analog === pred ? 1 : analog ? .8 : .6;
+        let lvl, curve = null;
+        if (analog){ lvl = mean(analog.base.slice(-13)) * ratio; if (analogOK(analog)) curve = curveOf(analog); }
+        else lvl = ratio * median(S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182))).map(o => mean(o.base.slice(-13))));
+        const own = mean(s.base.slice(-8)), blend = Math.min(1, Math.max(0, -launchW) / 13);
+        const aF = Array.from({length: HORIZON}, (_, k) => { const age = k - launchW; if (age < 0) return 0;
+          const r = curve ? (curve[age] ?? 1) : age < 4 ? [.5, .75, .9, 1][age] : 1;
+          return (blend * own + (1 - blend) * lvl) * r * seas(s.line, N + k) * s.eff[N + k] * macroFactor(s.line, N, N + k); });
+        const inp = cfg.inputs || {}, lm = monthOf(s.launch);
+        const collabM = Array.from({length: 6}, (_, i) => { const v = ROLES.map(r => inp[r]?.[i]).filter(x => x !== null && x !== undefined && x !== '' && !isNaN(x)).map(Number);
+          return v.length ? mean(v) : null; });
+        const hasCollab = collabM.some(v => v != null);
+        const cF = Array.from({length: HORIZON}, (_, k) => { let t = 0;
+          for (let d = 0; d < 7; d++){ const day = addDays(fweeks[k], d); if (day < s.launch) continue; const i = monthDiff(lm, monthOf(day)); if (i >= 0 && i < 6 && collabM[i] != null) t += collabM[i] / dim(monthOf(day)); }
+          return t; });
+        const method = !hasCollab ? 'analog' : cfg.method === 'collab' || cfg.method === 'analog' ? cfg.method : 'blend';
+        s.fDealer = method === 'collab' ? cF : method === 'blend' ? aF.map((v, k) => (v + cF[k]) / 2) : aF;
+        const gate = cfg.gate || (s.launch <= asof ? 4 : s.launch <= addDays(asof, 60) ? 3 : 2);
+        s.isNew = true; s.gate = gate; s.npiHold = gate < 3;
+        s.notes.push(['New product', `${analog ? `Analogue ${analog.sku}${analog === pred ? ', the SKU it replaces' : ''}: its launch curve at ${Math.round(ratio * 100)}% of its volume` : `No analogue, so ${Math.round(ratio * 100)}% of a typical ${s.line} SKU`}. ` +
+          `Method: ${method === 'analog' ? 'analogue' : method === 'collab' ? 'collaborative inputs' : 'average of analogue and collaborative inputs'}. Gate ${gate}, ${GATES[gate]}${s.npiHold ? ', so it is not in the production plan yet' : ''}.`]);
+        npiOut.push({s, aF, cF, lm, entry: {id: s.id, sku: s.sku, p: s.p, line: s.line, launch: s.launch, gate, method, hasCollab, analog: analog ? analog.sku : '', analogP: analog ? analog.p : '',
+          ratio, curve: !!curve, cands: [...new Set([pred, ...cands].filter(Boolean))].slice(0, 20).map(o => ({sku: o.sku, p: o.p})), inputs: inp, collabM}});
       }
       if (s.end){
         if (s.end <= asof){ s.fDealer = s.fDealer.map(() => 0); s.ended = true; s.notes.push(['Discontinued', `Ended ${dtxt(s.end)}. No forecast.`]); }
@@ -375,8 +434,106 @@ const ENGINE = (() => {
       if (hol.length) s.notes.push(['Calendar', `Holidays in the forecast: ${hol.join(', ')}. Ramadan and year end stocking are always applied.`]);
     }
 
-    /* ABC on 12 month value at cost, XYZ on weekly variability */
-    const val = s => sum(s.adj.slice(-52)) * (s.cost || 0), total = sum(S.map(val));
+    /* 11 family by channel, monthly: statistical forecast, consensus inputs, then SKUs scaled to add up to it */
+    const lastFull = (() => { const m = monthOf(asof); return addDays(`${m}-01`, dim(m) - 1) <= addDays(asof, 3) ? m : addMonths(m, -1); })();
+    const firstFull = (() => { const m = monthOf(weeks[0]); return weeks[0] <= addDays(`${m}-01`, 3) ? m : addMonths(m, 1); })();
+    const hMonths = []; for (let m = firstFull; m <= lastFull; m = addMonths(m, 1)) hMonths.push(m);
+    const NF = FC_MONTHS + 1, fMonths = Array.from({length: NF}, (_, k) => addMonths(lastFull, k + 1)), fPos = Object.fromEntries(fMonths.map((m, j) => [m, j]));
+    const fShare = fweeks.map(ws => { const o = {}; for (let d = 0; d < 7; d++){ const j = fPos[monthOf(addDays(ws, d))]; if (j != null) o[j] = (o[j] || 0) + 1 / 7; } return Object.entries(o).map(([j, f]) => [+j, f]); });
+    const remDays = Array(NF).fill(0); fShare.forEach(sh => sh.forEach(([j, f]) => remDays[j] += f * 7));
+    const m0 = +hMonths[0]?.slice(5, 7) - 1;
+    const toH = w => { const mp = Object.fromEntries(toMonths(weeks, w).map(r => [r.m, r.v])); return hMonths.map(m => mp[m] || 0); };
+    const soFar = w => { const r = toMonths(weeks, w).find(x => x.m === fMonths[0]); return r ? r.v : 0; };  // part of the current month already sold
+    const chArr = (s, ch) => ch === 'dealer' ? s.adj : s[ch];
+    const famIdx = {}, fc = [], famErr = [0, 0];
+    const isLive = s => !s.isNew && !s.ended && !s.long;
+    const monthsOfF = arr => { const out = Array(NF).fill(0); arr.forEach((v, k) => fShare[k].forEach(([j, f]) => out[j] += v * f)); return out; };
+    const fArr = {dealer: 'fDealer', project: 'fProject', export: 'fExport'};
+    for (const l of lines){
+      const mem = S.filter(s => s.line === l);
+      const tot = toH(Array.from({length: N}, (_, i) => sum(mem.map(s => s.adj[i] + s.project[i] + s.export[i]))));
+      famIdx[l] = seasonalIndex(tot, m0);
+      for (const ch of CHANNELS){
+        const wk = Array.from({length: N}, (_, i) => sum(mem.map(s => chArr(s, ch)[i]))), h = toH(wk), n = h.length;
+        const ordersF = ch === 'project' ? monthsOfF(fweeks.map((_, k) => sum(mem.map(s => s.fProject[k])))) : Array(NF).fill(0);
+        if (!sum(h.slice(-24)) && !sum(ordersF)) continue;
+        const zeros = h.slice(-24).filter(v => v <= 0).length / Math.min(24, n);
+        const I = zeros < .25 ? seasonalIndex(h, m0) || famIdx[l] : famIdx[l];
+        const scores = {};
+        for (const m of M_MODELS){ let e = 0, a = 0;
+          for (let o = Math.max(12, n - 6); o < n; o++){ const f = monthlyFc(m, h.slice(0, o), I, m0, 3); for (let k = 0; k < 3 && o + k < n; k++){ e += Math.abs(h[o + k] - f[k]); a += h[o + k]; } }
+          if (a) scores[m] = [e, a]; }
+        const fb = ch === 'dealer' && famBT[l];
+        if (fb){ const bl = Object.values(fb); const e = sum(bl.map(([F, A]) => Math.abs(A - F))), a = sum(bl.map(b => b[1])); if (a) scores.sku_sum = [e, a]; }
+        const ranked = Object.entries(scores).sort((x, y) => x[1][0] / x[1][1] - y[1][0] / y[1][1]);
+        const best = ranked.length ? ranked[0][0] : 'avg3', err = ranked.length ? ranked[0][1] : [0, 0];
+        const act0 = soFar(wk), liveMem = mem.filter(isLive);
+        const skuRem = monthsOfF(fweeks.map((_, k) => sum(liveMem.map(s => s[fArr[ch]][k]))));
+        const stat = best === 'sku_sum' ? skuRem.map((v, j) => v + (j === 0 ? act0 : 0)) : monthlyFc(best, h, I, m0, NF);
+        const inp = fMonths.map(m => CONS[`${l}|${ch}|${m}`] || {});
+        const g = k => fMonths.map((_, j) => +inp[j][k] || 0);
+        const sales = g('sales'), mkt = g('mkt'), sop = g('sop');
+        const final = stat.map((v, j) => Math.max(0, v + sales[j] + mkt[j] + sop[j], ch === 'project' ? skuRem[j] + (j === 0 ? act0 : 0) : 0));  // confirmed project orders are a floor
+        /* reconcile: scale the live SKUs' channel forecast to the remaining part of each month's final */
+        const target = final.map((v, j) => Math.max(0, j === 0 ? v - act0 : v * Math.min(1, remDays[j] / dim(fMonths[j]))));   // the part still to come
+        const hist52 = liveMem.map(s => sum(chArr(s, ch).slice(-52))), h52 = sum(hist52);
+        if (ch === 'project'){   // confirmed project orders stay as they are; the rest is spread by each SKU's project history
+          const extra = target.map((t, j) => Math.max(0, t - skuRem[j]));
+          if (h52) liveMem.forEach((s, i) => { const w = hist52[i] / h52; s.fProject = s.fProject.map((v, k) => v + sum(fShare[k].map(([j, f]) => remDays[j] ? extra[j] * w * f * 7 / remDays[j] : 0))); });
+        } else {
+          const key = fArr[ch];
+          for (let it = 0; it < 4; it++){   // weeks that straddle two months: a few rounds of proportional fitting
+            const rem = it ? monthsOfF(fweeks.map((_, k) => sum(liveMem.map(s => s[key][k])))) : skuRem;
+            const r = target.map((t, j) => rem[j] > 1e-6 ? t / rem[j] : null);
+            liveMem.forEach((s, i) => { s[key] = s[key].map((v, k) => { let x = 0, f0 = 0;
+              for (const [j, f] of fShare[k]){ f0 += f; if (r[j] != null) x += v * r[j] * f;
+                else if (!it && h52 && remDays[j]) x += target[j] * hist52[i] / h52 * f * 7 / remDays[j]; }
+              return f0 ? x / f0 * (it ? 1 : f0) : v; }); });
+          }
+        }
+        famErr[0] += err[0]; famErr[1] += err[1];
+        const newF = monthsOfF(fweeks.map((_, k) => sum(mem.filter(s => s.isNew && !s.npiHold).map(s => s[fArr[ch]][k]))));
+        const ly = fMonths.map(m => { const i = hMonths.indexOf(addMonths(m, -12)); return i >= 0 ? h[i] : null; });
+        const y1 = sum(h.slice(-12)), y0 = sum(h.slice(-24, -12));
+        const acc = err[1] ? Math.max(0, 1 - err[0] / err[1]) : null;
+        fc.push({line: l, ch, model: best, modelTxt: M_TXT[best], acc, pass: acc != null && acc >= TARGET, ranked: ranked.slice(0, 4).map(([m, [e, a]]) => [m, Math.max(0, 1 - e / a)]),
+          hm: hMonths.slice(-24), hist: h.slice(-24).map(Math.round), months: fMonths.slice(0, FC_MONTHS), act0: Math.round(act0), partial: act0 > 0,
+          stat: stat.slice(0, FC_MONTHS).map(Math.round), sales: sales.slice(0, FC_MONTHS), mkt: mkt.slice(0, FC_MONTHS), sop: sop.slice(0, FC_MONTHS),
+          final: final.slice(0, FC_MONTHS).map(Math.round), newF: newF.slice(0, FC_MONTHS).map(Math.round), ly: ly.slice(0, FC_MONTHS).map(v => v == null ? null : Math.round(v)),
+          index: I ? I.map(v => +v.toFixed(3)) : null, peak: I ? I.map((v, k) => [v, k]).sort((a, b) => b[0] - a[0]).slice(0, 2).map(([, k]) => MON[k]) : [],
+          yoy: y0 > 0 && n >= 24 ? y1 / y0 - 1 : null, budget: Array(FC_MONTHS).fill(null)});
+      }
+    }
+    /* totals, low and high after the consensus */
+    for (const s of S){
+      s.fm = s.fDealer.map((v, k) => v + s.fExport[k] + s.fProject[k]);
+      s.fl = s.fm.map((x, k) => Math.max(s.fProject[k], x - 1.28 * s.sdW * (x > 0)));
+      s.fh = s.fm.map(x => x ? x + 1.28 * s.sdW : 0);
+      s.fmShow = s.fm;
+      if (s.npiHold) s.fm = s.fm.map(() => 0);   // not launch approved yet: shown, not planned
+    }
+    for (const {s, aF, cF, lm, entry} of npiOut){
+      const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null ? null : Math.round(mp[m])); };
+      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold});
+    }
+
+    /* budget: by SKU or by family, any channel; drives ABC and sits beside the forecast */
+    const budgetRows = R.budget || [], budgetOn = budgetRows.length > 0;
+    const skuBudget = {}, famBudget = {};
+    if (budgetOn){
+      const win = budgetRows.filter(b => b.month > lastFull && b.month <= addMonths(lastFull, 12)), use = win.length ? win : budgetRows;
+      const chHist = (list, ch) => sum(list.map(s => sum(chArr(s, ch).slice(-52))));
+      for (const b of use){
+        const sk = b.sku && bySku[b.sku], line = sk ? sk.line : b.line, mem = sk ? [sk] : S.filter(s => s.line === line); if (!mem.length) continue;
+        const chs = b.ch ? [[b.ch, 1]] : (() => { const t = CHANNELS.map(c => chHist(mem, c)), T = sum(t); return CHANNELS.map((c, i) => [c, T ? t[i] / T : 1 / 3]); })();
+        for (const [c, w] of chs){ const k = `${line}|${c}|${b.month}`; famBudget[k] = (famBudget[k] || 0) + b.qty * w;
+          const H = chHist(mem, c); mem.forEach(s => { const sh = H ? sum(chArr(s, c).slice(-52)) / H : 1 / mem.length; skuBudget[s.sku] = (skuBudget[s.sku] || 0) + b.qty * w * sh; }); }
+      }
+      for (const f of fc) f.budget = f.months.map(m => { const v = famBudget[`${f.line}|${f.ch}|${m}`]; return v == null ? null : Math.round(v); });
+    }
+
+    /* ABC on the sales budget (last year's units when there is no budget), never on cost; XYZ on weekly variability */
+    const val = s => budgetOn ? skuBudget[s.sku] || 0 : sum(s.adj.slice(-52)) + sum(s.project.slice(-52)) + sum(s.export.slice(-52)), total = sum(S.map(val));
     let run = 0;
     [...S].sort((a, b) => val(b) - val(a)).forEach(s => { run += val(s);
       s.abc = run <= .8 * total ? 'A' : run <= .95 * total ? 'B' : 'C';
@@ -409,15 +566,15 @@ const ENGINE = (() => {
       if ((status === 'ok' || status === 'make') && daily && free > daily * 120) status = 'over';
       const ovq = status === 'dead' || status === 'longout' ? Math.max(0, free) : status === 'over' ? Math.max(0, Math.round(free - demandOver(s, 120))) : 0;
       if (oh < 0) issues.push({type: 'Negative stock', sku: s.sku, id: s.id, detail: `Stock file shows ${fmt(oh)} on hand. Shipments were booked before the receipt.`, kind: 'process', sev: 'high'});
-      if (!s.cost) issues.push({type: 'Unit cost missing', sku: s.sku, id: s.id, detail: 'No unit cost in the item list, so order value is left out.', kind: 'data', sev: 'medium'});
+      if (!s.cost) issues.push({type: 'Unit cost missing', sku: s.sku, id: s.id, detail: 'No unit cost in the item list, so order value is left out. Cost is not used to rank or plan.', kind: 'data', sev: 'low'});
       if (!R.stock[s.sku]) issues.push({type: 'Not in stock file', sku: s.sku, id: s.id, detail: 'No stock row, so on hand is taken as zero.', kind: 'data', sev: 'medium'});
       if (!R.sources[s.src]) issues.push({type: 'Unknown source', sku: s.sku, id: s.id, detail: `Source "${s.src}" is not in the sources file. Using 21 days lead time and no batch rules.`, kind: 'data', sev: 'medium'});
       s.status = status; s.daily = daily; s.oh = oh;
       const life = s.isNew ? 'new' : s.phaseout ? 'phaseout' : s.ended ? 'ended' : '';
       return {id: s.id, sku: s.sku, code: s.code || '', p: s.p, c: s.c || '–', z: s.z || '–', line: s.line, src: s.src, oh, cm, inc, wk: Math.round(wk), rop, tgt, pos, q,
               cost: s.cost || null, val: s.cost ? Math.round(q * s.cost) : null, sv: Math.round(Math.max(oh, 0) * (s.cost || 0)), dl: dl == null ? null : Math.round(dl),
-              abc: s.abc, xyz: s.xyz, cls: s.cls, model: s.model, modelTxt: MODEL_TXT[s.model], ens: s.ens, wape: s.wape,
-              conf: s.wape < .2 ? 'high' : s.wape < .4 ? 'medium' : 'low', status, reason, life, launch: s.launch || '', end: s.end || '', replaces: s.replaces || '',
+              abc: s.abc, xyz: s.xyz, cls: s.cls, model: s.model, modelTxt: MODEL_TXT[s.model], ens: s.ens, wape: s.wape, macc: s.mwape == null ? null : Math.max(0, 1 - s.mwape), gate: s.gate || null, hold: !!s.npiHold,
+              conf: s.mwape != null && s.mwape < .2 ? 'high' : s.mwape != null && s.mwape < .4 ? 'medium' : 'low', status, reason, life, launch: s.launch || '', end: s.end || '', replaces: s.replaces || '',
               dept: s.dept || s.line, ovq,
               lt: src.lt, pack: src.pack || 1, moq: src.moq || 0, svc: Math.round(level * 100), price: s.price || null, notes: s.notes,
               dcov: s.dealerCover ? +s.dealerCover.idx.toFixed(2) : null};
@@ -456,10 +613,10 @@ const ENGINE = (() => {
       if (s.status === 'dead' || s.long || !s.daily) continue;
       const cover = Math.max(s.oh, 0) / s.daily;
       if (cover > 120){ const pct = cover < 180 ? 5 : cover < 260 ? 10 : 15;
-        md.push({id: s.id, pct, v: s.oh * (s.cost || 0), why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. A ${pct}% dealer discount should clear the excess in about 60 days.`}); }
+        md.push({id: s.id, pct, v: s.oh, why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. A ${pct}% dealer discount should clear the excess in about 60 days.`}); }
       const outWeeks = s.short.slice(-13).filter((x, i) => x > 0 || s.lost[N - 13 + i] > 0).length;
       if ((outWeeks >= 2 && 'AB'.includes(s.abc)) || outWeeks >= 4){ const pct = outWeeks < 4 ? 3 : 5;
-        mu.push({id: s.id, pct, v: s.daily * (s.cost || 0), why: `Short in ${outWeeks} of the last 13 weeks while demand holds at ${fmt(s.daily)} a day (${s.abc} item). A ${pct}% price list increase protects margin while supply catches up.`}); }
+        mu.push({id: s.id, pct, v: s.daily, why: `Short in ${outWeeks} of the last 13 weeks while demand holds at ${fmt(s.daily)} a day (${s.abc} item). A ${pct}% price list increase protects margin while supply catches up.`}); }
     }
     const top = arr => arr.sort((a, b) => b.v - a.v).slice(0, 40).map(({v, ...r}) => r);
 
@@ -486,7 +643,7 @@ const ENGINE = (() => {
       /* history: shipped all channels, demand all channels, stockout days, events multiplier; forecast: total, low, high, dealer, export, project */
       H: Object.fromEntries(S.map(s => [s.id, [s.dealer.slice(first).map((v, i) => Math.round(v + s.project[first + i] + s.export[first + i])),
                                                 s.adj.slice(first).map((v, i) => Math.round(v + s.project[first + i] + s.export[first + i])), s.short.slice(first)]])),
-      F: Object.fromEntries(S.map(s => [s.id, [s.fm, s.fl, s.fh, s.fDealer, s.fExport, s.fProject].map(a => a.map(Math.round))])),
+      F: Object.fromEntries(S.map(s => [s.id, [s.fmShow, s.fl, s.fh, s.fDealer, s.fExport, s.fProject].map(a => a.map(Math.round))])),
       SD: Object.fromEntries(S.map(s => [s.id, s.sdW])),
       events: events.map(e => ({type: e.type, start: e.start, end: e.end || e.start, pct: e.pct, line: e.line || '', sku: e.sku || '', auto: e.auto,
         name: e.name || (e.type === 'price' ? `Price change ${pctTxt((e.pct || 0) / 100)}` : `Promotion ${e.pct}% off`), future: (e.end || e.start) > asof,
@@ -497,6 +654,8 @@ const ENGINE = (() => {
       materials, issues, md: top(md), mu: top(mu), margin: R.margin || 1.45,
       bom: bom.reduce((o, b) => ((o[b.sku] ||= []).push([b.material, b.per]), o), {}), matStock: mats,
       cancel: {rows: cl.map(c => ({...c, line: lineOf(c.sku)})), c90, c365},
+      fc, target: TARGET, fcAcc: famErr[1] ? Math.max(0, 1 - famErr[0] / famErr[1]) : null, fMonths: fMonths.slice(0, FC_MONTHS), budgetOn,
+      npi: npiOut.map(x => x.entry), gates: GATES, channels: CHANNELS,
     };
   }
 
@@ -570,6 +729,7 @@ const ENGINE = (() => {
     const md = opt('Dealer stock', t.dealers, ['date', 'dealer', 'sku', 'dstock', 'sellout'], ['date', 'sku', 'dstock', 'sellout']);
     const mb = opt('Bill of materials', t.bom, ['sku', 'material', 'per'], ['sku', 'material', 'per']);
     const mt = opt('Materials', t.materials, ['material', 'unit', 'mon', 'monord', 'mlt'], ['material', 'mon']);
+    const mbu = opt('Budget', t.budget, ['month', 'qty', 'sku', 'line', 'channel'], ['month', 'qty']);
     if (!mi || !ms_ || !mk || problems.length) return {problems};
 
     const issues = [], items = [], seen = new Set();
@@ -586,7 +746,7 @@ const ENGINE = (() => {
       const stt = ms_.status ? str(r[ms_.status]).toLowerCase() : '';
       if (/cancel|void|reject|declin/.test(stt)){ cancels.push({date: d, sku, qty: q, value: ms_.value ? num(r[ms_.value]) || 0 : 0, reason: ms_.reason ? str(r[ms_.reason]) : ''}); continue; }
       const chRaw = ms_.channel ? str(r[ms_.channel]).toLowerCase() : '';
-      const ch = /lost|backorder|refus|short/.test(stt) ? 'lost' : /proj|contract|tender/.test(chRaw) ? 'project' : /export|abroad|intl|international/.test(chRaw) ? 'export' : 'dealer';
+      const ch = /lost|backorder|refus|short/.test(stt) ? 'lost' : /proj|b2b|contract|tender/.test(chRaw) ? 'project' : /export|abroad|intl|international/.test(chRaw) ? 'export' : 'dealer';
       dated.push([d, sku, q, ch]); }
     if (badDate) problems.push(`Sales: ${badDate} rows have a date that could not be read. Use YYYY-MM-DD or DD/MM/YYYY.`);
     for (const [sku, q] of unknown) issues.push({type: 'Sales for unknown SKU', sku, id: null, detail: `${fmt(q)} units sold but the SKU is not in the item list.`, kind: 'data', sev: 'medium'});
@@ -623,8 +783,11 @@ const ENGINE = (() => {
     const materials = {};
     if (mt) for (const r of t.materials){ const m = str(r[mt.material]); if (!m) continue;
       materials[m] = {unit: mt.unit ? str(r[mt.unit]) : '', on_hand: num(r[mt.mon]) || 0, on_order: mt.monord ? num(r[mt.monord]) || 0 : 0, lt: mt.mlt ? num(r[mt.mlt]) : null}; }
-    return {problems: warn, raw: {asof: addDays(last, 6), start, nweeks: N, items, sources, sales, short, stock, cancels, issues, events, orders, macro, dealers, bom, materials}};
+    const budget = mbu ? t.budget.map(r => { const d = toISODate(r[mbu.month]), q = num(r[mbu.qty]); if (!d || q == null) return null;
+      const c = mbu.channel ? str(r[mbu.channel]).toLowerCase() : '';
+      return {month: d.slice(0, 7), qty: q, sku: mbu.sku ? str(r[mbu.sku]) : '', line: mbu.line ? str(r[mbu.line]) : '', ch: !c ? '' : /proj|b2b|contract|tender/.test(c) ? 'project' : /export|abroad|intl/.test(c) ? 'export' : 'dealer'}; }).filter(Boolean) : [];
+    return {problems: warn, raw: {asof: addDays(last, 6), start, nweeks: N, items, sources, sales, short, stock, cancels, issues, events, orders, macro, dealers, bom, materials, budget}};
   }
 
-  return {build, fromTables, toMonths, addDays, monthOf, ALIAS, MODEL_TXT};
+  return {build, fromTables, toMonths, addDays, monthOf, addMonths, ALIAS, MODEL_TXT, M_TXT, TARGET};
 })();

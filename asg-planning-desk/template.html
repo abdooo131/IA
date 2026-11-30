@@ -201,6 +201,10 @@ tr.click:hover td{background:color-mix(in srgb,var(--accent) 6%,var(--panel))}
 .load{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);min-width:min(100%,320px)}
 input.qty{width:100px;text-align:right;font-family:var(--mono);padding:6px 8px}
 input.qty.changed{border-color:var(--accent);background:var(--accent-soft)}
+input.cin{width:84px;text-align:right;font-family:var(--mono);padding:5px 7px}
+tr.final td{font-weight:700;background:var(--accent-soft)}
+.mbars{display:inline-flex;align-items:flex-end;gap:2px;height:30px;vertical-align:middle}.mbars i{display:block;width:7px;border-radius:2px 2px 0 0;background:var(--line)}.mbars i.pk{background:var(--accent)}
+.npiform{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin:6px 0 12px}.npiform label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:600;color:var(--muted)}
 input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,12px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:13.5px;font-weight:600;
@@ -305,7 +309,6 @@ th.wkcol,td.wkcol{background:var(--accent-soft)}
         <div class="sub"><span id="pageSub"></span> Data as of <span id="asof"></span>.</div></div>
     </header>
     <div class="filters" role="search">
-      <div class="seg-label">View by<div class="seg" role="group" aria-label="View by"><button type="button" data-per="month" aria-pressed="true">Month</button><button type="button" data-per="week" aria-pressed="false">Week</button></div></div>
       <label for="fLine">Product line<select id="fLine"></select></label>
       <label for="fSrc">Made at<select id="fSrc"></select></label>
       <label for="fFin">Finish<select id="fFin"></select></label>
@@ -351,6 +354,8 @@ const ICON_PATHS = {
   pricing: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01',
   issues: 'M12 3 2 21h20L12 3zM12 10v4M12 17.5h.01',
   data: 'M12 15V3M7 8l5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
+  consensus: 'M4 20V11M10 20V5M16 20v-6M2 20h20M14 8h6M17 5v6',
+  npi: 'M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8-4.3-4.1 5.9-.9z',
   units: 'M3 3v18h18M7 15l4-4 3 3 5-6',
   money: 'M12 2v20M17 6.5C17 4.6 14.8 3.5 12 3.5S7 4.6 7 6.6c0 4.6 10 2.4 10 7.4 0 2.1-2.2 3.5-5 3.5s-5-1.2-5-3.2',
   clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2',
@@ -388,8 +393,7 @@ const setEdit = (s, patch) => { const e = {...edits[s.sku], ...patch}; if (e.q =
 
 /* ---------- filters and period ---------- */
 const F = {line:'', src:'', fin:'', q:''};
-let PER = 'month';
-try { PER = localStorage.getItem('asg-per') || 'month'; } catch (e) {}
+const PER = 'month';   // forecasts stop at months; only the factory schedule is weekly
 function fillSelect(id, label, vals){ $(id).innerHTML = `<option value="">All ${label}</option>` + vals.map(v => `<option>${esc(v)}</option>`).join(''); }
 function filtered(){
   const q = F.q.trim().toLowerCase();
@@ -400,9 +404,6 @@ function setFilter(k, v){ F[k] = v; $({line:'#fLine', src:'#fSrc', fin:'#fFin', 
 ['line','src','fin'].forEach(k => $({line:'#fLine', src:'#fSrc', fin:'#fFin'}[k]).addEventListener('change', e => { F[k] = e.target.value; render(); }));
 let qTimer; $('#fQ').addEventListener('input', e => { clearTimeout(qTimer); qTimer = setTimeout(() => { F.q = e.target.value; render(); }, 120); });
 $('#fReset').addEventListener('click', () => { Object.keys(F).forEach(k => F[k] = ''); ['#fLine','#fSrc','#fFin','#fQ'].forEach(i => $(i).value = ''); render(); });
-function syncPer(){ $$('[data-per]').forEach(b => b.setAttribute('aria-pressed', b.dataset.per === PER)); }
-$$('[data-per]').forEach(b => b.addEventListener('click', () => { PER = b.dataset.per; try { localStorage.setItem('asg-per', PER); } catch (e) {} syncPer(); render(); }));
-syncPer();
 
 /* ---------- status helpers ---------- */
 const STATUS = {
@@ -591,7 +592,7 @@ views.overview = list => {
       <b>${plan.length} SKUs</b> need making or buying this week${late.length ? `, and ${late.length} of those would arrive after stock runs out` : ''}.${facLoad.length ? ` ${esc(facLoad[0][0])} is the busiest factory at <b>${Math.round(facLoad[0][1] * 100)}%</b> of capacity.` : ''}</p>
     <div class="chips">${low.length ? `<button class="chip bad" data-go="health" type="button"><i></i>${low.length} running out within 14 days</button>` : ''}
       ${nextEv ? `<button class="chip" data-go="drivers" type="button"><i></i>Next: ${esc(nextEv.name)}, ${dlabel(nextEv.start)}</button>` : ''}
-      <button class="chip good" data-go="forecast" type="button"><i></i>Forecast error ${nf(D.acc.msel * 100)}% monthly, old method ${nf(D.acc.mbase * 100)}%</button></div></section>`;
+      <button class="chip ${D.fcAcc >= D.target ? 'good' : 'bad'}" data-go="consensus" type="button"><i></i>Forecast accuracy ${nf(D.fcAcc * 100)}% · target ${nf(D.target * 100)}%</button></div></section>`;
   const tiles = [
     ['forecast', big(nextW), `units forecast, ${PER_TXT()} (${Math.round(chg * 100) > 0 ? '+' : ''}${nf(Math.round(chg * 100) || 0)}% on the same span before)`, 'Open the forecast', ''],
     ['plan', plan.length, `SKUs to make or buy now, ${big(sum(plan, planQty))} units${late.length ? `, ${late.length} late` : ''}`, 'Open production plan', plan.length ? 'warn' : ''],
@@ -603,7 +604,7 @@ views.overview = list => {
   const winOf = s => { const f = D.F[s.id][0]; return PER === 'month' ? sumA(f.slice(0, 9)) : sumA(f.slice(0, 8)); };
   const lines = {}; list.forEach(s => { const o = lines[s.line] ||= {f: 0, n: 0}; o.f += winOf(s); o.n++; });
   const lmax = Math.max(1, ...Object.values(lines).map(o => o.f));
-  const accL = Object.fromEntries(D.acc.lines.map(r => [r.line, r]));
+  const accL = {}; for (const l of new Set(D.fc.map(f => f.line))){ const fs = D.fc.filter(f => f.line === l && f.acc != null), w = sum(fs, f => sumA(f.hist.slice(-6))); if (w) accL[l] = sum(fs, f => f.acc * sumA(f.hist.slice(-6))) / w; }
   const fac = Object.entries(D.sources).filter(([, v]) => v.kind === 'factory').map(([k, v]) => {
     const sk = list.filter(s => s.src === k); return {k, cap: v.cap, fc: sum(sk, s => sumA(D.F[s.id][0].slice(0, 8))) / 8, plan: sum(sk, planQty)}; }).filter(f => f.fc || !F.src);
   const fmax = Math.max(1, ...fac.map(f => Math.max(f.cap || 0, f.fc))) * 1.05;
@@ -616,11 +617,11 @@ views.overview = list => {
     <div class="tiles">${tiles.map(([t, v, l, go, cls], i) => `<button class="tile ${cls}" data-go="${t}" type="button"><span class="ic">${icon(tileIcon[i])}</span><span class="v" data-count>${v}</span><span class="l">${esc(l)}</span><span class="go">${go}</span></button>`).join('')}</div>
     <section class="panel"><div class="panel-head"><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} demand and forecast</h2><span class="note">${list.length === D.skus.length ? 'Whole catalog' : `${list.length} SKUs in the current filter`}. Hover for numbers${PER === 'month' ? '; * marks the month in progress, actual plus forecast' : ''}.</span></div>
       <div class="chart" id="mainChart">${ch.svg}</div>${chartLegend}
-      <div class="legend-inline" style="margin-top:8px">Next ${D.horizon} weeks by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Confirmed project ${nf(100 * chan.p / ctot)}%</div></section>
+      <div class="legend-inline" style="margin-top:8px">Next 6 months by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Confirmed project ${nf(100 * chan.p / ctot)}%</div></section>
     <div class="grid g2">
       <section class="panel"><div class="panel-head"><h2>Forecast by product line</h2><span class="note">${PER === 'month' ? 'Next 2 months' : 'Next 8 weeks'}. Click a line to filter.</span></div>
         <div class="bars">${Object.entries(lines).sort((a, b) => b[1].f - a[1].f).map(([k, o]) => `<button class="barrow ${F.line === k ? 'on' : ''}" data-line="${esc(k)}" type="button"
-          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] ? `<div class='r'><span>Forecast error, weekly</span><b>${nf(accL[k].sel * 100)}%</b></div>` : ''}`)}">
+          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] != null ? `<div class='r'><span>Accuracy, monthly</span><b>${nf(accL[k] * 100)}%</b></div>` : ''}`)}">
           <span class="bl">${esc(k)}</span><span class="track"><span class="fill" style="width:${100 * o.f / lmax}%"></span></span><span class="bv">${big(o.f)}</span></button>`).join('') || '<div class="empty">No SKUs in this filter.</div>'}</div></section>
       <section class="panel"><div class="panel-head"><h2>What moves the forecast</h2><button class="btn small" data-go="drivers" type="button">All drivers →</button></div>
         <ul class="notes">${upcoming.map(e => `<li><b>${e.type === 'price' ? 'Price change' : 'Promotion'}</b><span>${esc(e.name)}, ${dlabel(e.start)}${e.end !== e.start ? ' to ' + dlabel(e.end) : ''}${e.line ? ' · ' + esc(e.line) : ' · all lines'}</span></li>`).join('')}
@@ -636,12 +637,10 @@ views.overview = list => {
           <span class="bl">${esc(f.k)}</span><span class="track"><span class="fill ${f.fc > f.cap ? 'over' : ''}" style="width:${100 * f.fc / fmax}%"></span><span class="capmark" style="left:${100 * f.cap / fmax}%"></span></span>
           <span class="bv">${nf(100 * f.fc / f.cap)}%</span></button>`).join('') || `<ul class="notes">${[...new Set(list.map(s => s.src))].map(k => `<li><b>Imported</b><span>${esc(k)}: no factory capacity applies. Lead time ${D.sources[k].lt} days, minimum order ${nf(D.sources[k].moq)}.</span></li>`).join('')}</ul>`}</div>
         <p class="note">Click a factory to filter. The production plan tab shows the week by week schedule.</p></section>
-      <section class="panel"><div class="panel-head"><h2>Does the forecast beat the old method?</h2></div>
-        <p class="note" style="margin-top:0">Forecast error (WAPE) is the share of units the forecast gets wrong, tested on 4 past windows of 8 weeks. The old method is the last 30 days' sales rate.</p>
-        ${sortable('acc', [{h: 'Test', k: 'line'}, {h: 'Forecast', n: 1, k: 'sel', f: r => nf(r.sel * 100, 1) + '%'}, {h: 'Old method', n: 1, k: 'base', f: r => nf(r.base * 100, 1) + '%'},
-          {h: 'Result', f: r => r.sel < r.base ? `<span class="pill p-good">${nf((1 - r.sel / r.base) * 100)}% better</span>` : '<span class="pill p-bad">Old wins</span>'}],
-          [{line: 'Monthly totals', sel: D.acc.msel, base: D.acc.mbase}, {line: 'Weekly, whole catalog', sel: D.acc.sel, base: D.acc.base}, {line: 'Latest 8 weeks only', sel: D.acc.hsel, base: D.acc.hbase},
-           ...D.acc.lines.filter(r => list.some(s => s.line === r.line))])}</section>
+      <section class="panel"><div class="panel-head"><h2>Accuracy against the ${nf(D.target * 100)}% target</h2><button class="btn small" data-go="consensus" type="button">Consensus →</button></div>
+        <p class="note" style="margin-top:0">Monthly accuracy per family and sales channel: 100% minus the share of units the forecast got wrong, tested 1 to 3 months ahead over the last 6 months. Overall ${nf(D.fcAcc * 100)}%; ${D.fc.filter(f => f.pass).length} of ${D.fc.filter(f => f.acc != null).length} family and channel pairs reach the target.</p>
+        ${sortable('acc', [{h: 'Family', k: 'line'}, {h: 'Channel', k: 'ch', f: r => CH_TXT[r.ch]}, {h: 'Accuracy', n: 1, k: 'acc', f: r => accPill(r.acc)}, {h: 'Last 6 months', n: 1, k: 'v6', f: r => big(r.v6)}],
+          D.fc.filter(f => f.acc != null && list.some(s => s.line === f.line)).map(f => ({...f, v6: sumA(f.hist.slice(-6))})), {sort: 'v6', limit: 10})}</section>
     </div>`,
     after(root){ ch.wire($('#mainChart', root));
       $$('[data-go]', root).forEach(b => b.addEventListener('click', () => show(b.dataset.go)));
@@ -656,9 +655,7 @@ views.forecast = list => {
   const one = s => { const a = aggregate([s]); if (ci) { a.fm = D.F[s.id][ci].slice(); a.vr = a.vr.map(() => 0); } return futurePts(periods(a)); };
   const tmpl = futurePts(periods(aggregate(list.slice(0, 1))));
   const cols = [];
-  tmpl.forEach((p, j) => { cols.push({type: 'p', j, label: p.label, key: p.key});
-    if (PER === 'month' && openMonth === p.key){ if (p.kind === 'mix') cols.push({type: 'a', j, label: 'shipped so far'});
-      p.weeks.forEach(w => cols.push({type: 'w', j, ws: w.ws, k: w.k, share: w.share, label: dlabel(w.ws, false)})); } });
+  tmpl.forEach((p, j) => cols.push({type: 'p', j, label: p.label, key: p.key}));
   const val = (pts, c, s) => { const p = pts[c.j]; if (!p) return 0;
     if (c.type === 'p') return ci ? p.f - (p.actual || 0) : p.f;
     if (c.type === 'a') return ci ? 0 : p.actual || 0;
@@ -676,21 +673,19 @@ views.forecast = list => {
   }
   const gtot = cols.map(c => sum(list, s => val(skuPts[s.id], c, s)));
   return {html: `<section class="panel"><div class="panel-head"><div><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} forecast</h2>
-      <div class="note">${PER === 'month' ? 'Click a month to split it into weeks. Weeks are cut at month ends so they add up to the month. The first month (*) includes sales already shipped.' : 'Each column is a week starting Monday.'} Click a product line to see its SKUs, and a SKU for its detail.</div></div>
+      <div class="note">By month and sales channel. Each family's channel total is its own monthly forecast plus the consensus inputs (Consensus tab), shared out to SKUs. The first month (*) includes sales already shipped. Click a product line to see its SKUs, and a SKU for its detail.</div></div>
       <div class="toolbar"><div class="seg" role="group" aria-label="Channel">${[['total', 'All channels'], ['dealer', 'Dealer'], ['export', 'Export'], ['project', 'Project']].map(([k, l]) => `<button type="button" data-ch="${k}" aria-pressed="${fChan === k}">${l}</button>`).join('')}</div>
         <button class="btn" id="openAll" type="button">${openLines.size ? 'Collapse all' : 'Expand all'}</button><button class="btn" id="copyFc" type="button">Copy as CSV</button></div></div>
     <div class="tblwrap"><table><thead><tr><th>Product line / SKU</th>${cols.map(c => c.type === 'p'
-      ? `<th class="n ${PER === 'month' ? 'mon' : ''}" ${PER === 'month' ? `data-mon="${c.key}" tabindex="0" title="Split into weeks"` : ''}>${PER === 'month' ? `<span class="caret">${openMonth === c.key ? '▾' : '▸'}</span>` : ''}${esc(c.label)}</th>`
+      ? `<th class="n">${esc(c.label)}</th>`
       : `<th class="n wkcol">${c.type === 'a' ? esc(c.label) : 'w/c ' + esc(c.label)}</th>`).join('')}<th class="n">Total</th></tr></thead>
       <tbody>${body || `<tr><td class="empty" colspan="${cols.length + 2}">Nothing in this filter.</td></tr>`}
       <tr class="grp"><td>All shown</td>${gtot.map((v, i) => cell(v, cols[i])).join('')}<td class="n">${nf(sumA(gtot.filter((_, i) => cols[i].type === 'p')))}</td></tr></tbody></table></div>
-    ${fChan === 'project' ? '<p class="note">Project demand is only what is confirmed in the order book; one off project orders are never extrapolated.</p>' : ''}</section>`,
+    ${fChan === 'project' ? '<p class="note">Project demand is each family\'s own project forecast; orders confirmed in the order book are always kept as a floor.</p>' : ''}</section>`,
     after(root){
       $$('[data-ch]', root).forEach(b => b.addEventListener('click', () => { fChan = b.dataset.ch; render(); }));
       $$('[data-grp]', root).forEach(td => { const go = () => { const l = td.dataset.grp; openLines.has(l) ? openLines.delete(l) : openLines.add(l); render(); };
         td.addEventListener('click', go); td.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
-      $$('[data-mon]', root).forEach(th => { const go = () => { openMonth = openMonth === th.dataset.mon ? null : th.dataset.mon; render(); };
-        th.addEventListener('click', go); th.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
       $('#openAll', root).addEventListener('click', () => { openLines = openLines.size ? new Set() : new Set(list.map(s => s.line)); render(); });
       $('#copyFc', root).addEventListener('click', () => {
         const head = ['sku', 'product', 'finish', 'size', 'line', 'channel', ...cols.map(c => c.type === 'p' ? c.key : c.type === 'a' ? 'shipped so far' : 'week ' + c.ws)];
@@ -801,7 +796,15 @@ views.drivers = list => {
   const dealer = list.filter(s => s.dcov && Math.abs(s.dcov - 1) >= .1);
   const life = list.filter(s => s.life);
   const subst = D.subst.filter(g => g.ids.some(i => ids.has(i)));
+  const sfc = D.fc.filter(f => f.index && lines.includes(f.line));
+  const junJul = sfc.filter(f => f.peak.some(m => m === 'Jun' || m === 'Jul')).length;
   return {html: `
+    <section class="panel"><div class="panel-head"><h2>Seasonality and trends</h2><span class="note">Monthly pattern per family and sales channel, learned from at least 24 months. Orange bars are the two strongest months.</span></div>
+      ${sfc.length ? `<p class="note" style="margin-top:0">June or July is a top month for <b>${junJul} of ${sfc.length}</b> family and channel pairs.</p>` : ''}
+      ${sortable('seas', [{h: 'Family', k: 'line'}, {h: 'Channel', k: 'ch', f: r => CH_TXT[r.ch]}, {h: 'Jan to Dec', f: r => seasonBars(r.index, r.peak)},
+        {h: 'Peak', k: 'pk', f: r => esc(r.peak.join(', '))}, {h: 'Trend, last 12 months vs year before', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : `<span class="pill ${r.yoy >= 0 ? 'p-good' : 'p-bad'}">${pct(r.yoy)}</span>`},
+        {h: 'Units, last 12 months', n: 1, k: 'v12', f: r => big(r.v12)}],
+        sfc.map(f => ({...f, pk: f.peak.join(','), v12: sumA(f.hist.slice(-12))})), {sort: 'v12', limit: 40, empty: 'Not enough history to learn a seasonal pattern.'})}</section>
     <section class="panel"><div class="panel-head"><h2>Price changes and promotions</h2><span class="note">Measured from ${D.eventCounts.price} past price changes and ${D.eventCounts.promo} past promotions, then applied to the ones ahead.</span></div>
       <div class="kv" style="margin-bottom:12px">${[['Before a 10% price rise', pct(pre) + ' a week, 4 weeks'], ['After a 10% price rise', pct(post) + ' a week, 4 weeks'], ['During a 10% promotion', pct(P.promo.during)], ['2 weeks after a promotion', pct((P.promo.post1 + P.promo.post2) / 2)]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
@@ -934,6 +937,149 @@ views.issues = list => {
       {h: 'Kind', k: 'kind', f: r => r.kind === 'process' ? 'Process' : 'Data'}, {h: 'SKU or source', k: 'sku', cls: 'sku'}, {h: 'Detail', k: 'detail'}], rows, {sort: 'sev', dir: 1, empty: 'No issues found.'})}</section>`};
 };
 
+
+/* ---------- consensus: statistical + sales + marketing + S&OP = final, per family and channel ---------- */
+const CH_TXT = {dealer: 'Dealer', project: 'Project', export: 'Export'};
+const accPill = a => a == null ? '<span class="note">–</span>' : `<span class="pill ${a >= D.target ? 'p-good' : 'p-bad'}">${nf(a * 100)}%</span>`;
+const seasonBars = (idx, peak) => { if (!idx) return '–'; const mx = Math.max(...idx), pk = new Set(peak);
+  return `<span class="mbars" role="img" aria-label="Seasonal index, January to December">${idx.map((v, k) => `<i class="${pk.has(MON[k]) ? 'pk' : ''}" style="height:${Math.round(3 + 27 * v / mx)}px" title="${MON[k]}: ${nf(v * 100)}% of an average month"></i>`).join('')}</span>`; };
+function multiChart(labels, series, {h = 230, split = null} = {}){
+  const W = 800, H = h, L = 52, R = 14, T = 14, B = 28, N = labels.length;
+  const all = series.flatMap(x => x.vals).filter(v => v != null), max = Math.max(1, ...all) * 1.08;
+  const x = i => L + (W - L - R) * (N === 1 ? .5 : i / (N - 1)), y = v => H - B - (H - B - T) * v / max;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="History, forecast and budget">`;
+  const step = niceStep(max / 4); for (let v = 0; v <= max; v += step) s += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${y(v) + 4}" text-anchor="end">${big(v)}</text>`;
+  if (split != null) s += `<rect x="${x(split - .5)}" y="${T}" width="${W - R - x(split - .5)}" height="${H - B - T}" rx="8" fill="var(--sunk)"/>`;
+  series.forEach(se => { let d = '', pen = false; se.vals.forEach((v, i) => { if (v == null){ pen = false; return; } d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`; pen = true; });
+    s += `<path d="${d}" fill="none" stroke="${se.color}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" ${se.dash ? `stroke-dasharray="${se.dash}"` : ''}/>`; });
+  const st = Math.max(1, Math.ceil(N / 8));
+  labels.forEach((l, i) => { if (i % st === 0 || i === N - 1) s += `<text x="${x(i)}" y="${H - 9}" text-anchor="${i === N - 1 ? 'end' : i === 0 ? 'start' : 'middle'}">${esc(l)}</text>`; });
+  labels.forEach((l, i) => { const rows = series.filter(se => se.vals[i] != null).map(se => trow(se.color, se.name, nf(se.vals[i]), se.dash)).join('');
+    if (rows) s += `<rect x="${x(i) - (W - L - R) / Math.max(1, N - 1) / 2}" y="${T}" width="${(W - L - R) / Math.max(1, N - 1)}" height="${H - B - T}" fill="transparent" data-tip="${esc(`<div class='t'>${esc(l)}</div>${rows}`)}"/>`; });
+  return s + '</svg>';
+}
+const multiLegend = series => `<div class="legend">${series.map(se => `<span><i class="key ${se.dash ? 'dash' : ''}" style="background:${se.color}"></i>${esc(se.name)}</span>`).join('')}</div>`;
+
+let cLine = '', cCh = 'dealer';
+views.consensus = list => {
+  if (!D.fc.length) return {html: '<section class="panel"><div class="empty">Not enough monthly history to forecast families by channel.</div></section>'};
+  const inList = new Set(list.map(s => s.line));
+  const lines = [...new Set(D.fc.map(f => f.line))].filter(l => inList.has(l)).sort();
+  if (!lines.length) return {html: '<section class="panel"><div class="empty">Nothing in this filter.</div></section>'};
+  if (!lines.includes(cLine)) cLine = F.line && lines.includes(F.line) ? F.line : lines[0];
+  const chs = D.channels.filter(c => D.fc.some(f => f.line === cLine && f.ch === c));
+  if (!chs.includes(cCh)) cCh = chs[0];
+  const f = D.fc.find(x => x.line === cLine && x.ch === cCh), J = f.months.map((_, j) => j);
+  const ml = (m, j) => mlabel(m) + (j === 0 && f.partial ? '*' : '');
+  const inp = (role, j) => { const v = CONS[`${f.line}|${f.ch}|${f.months[j]}`]?.[role];
+    return `<input class="cin" type="number" step="1" data-role="${role}" data-m="${f.months[j]}" value="${v ?? ''}" placeholder="0" aria-label="${role} ${f.months[j]}">`; };
+  const vsB = J.map(j => f.budget[j] ? f.final[j] / f.budget[j] - 1 : null);
+  const tot = arr => arr.every(v => v == null) ? '–' : nf(sumA(arr.map(v => v || 0)));
+  const sumRow = (label, arr, cls = '') => `<tr class="${cls}"><td>${label}</td>${arr.map(v => `<td class="n">${v == null ? '–' : nf(v)}</td>`).join('')}<td class="n">${tot(arr)}</td></tr>`;
+  const inRow = (label, role) => `<tr><td>${label}</td>${J.map(j => `<td class="n">${inp(role, j)}</td>`).join('')}<td class="n">${nf(sumA(J.map(j => +(f[role][j] || 0))))}</td></tr>`;
+  const series = [
+    {name: 'History', color: 'var(--s1)', vals: [...f.hist, ...J.map(() => null)]},
+    {name: 'Statistical', color: 'var(--s2)', dash: '3 4', vals: [...f.hist.map((v, i) => i === f.hist.length - 1 ? v : null), ...f.stat]},
+    {name: 'Final', color: 'var(--accent)', dash: '7 5', vals: [...f.hist.map((v, i) => i === f.hist.length - 1 ? v : null), ...f.final]},
+    ...(f.budget.some(v => v != null) ? [{name: 'Budget', color: 'var(--good)', dash: '1 5', vals: [...f.hist.map(() => null), ...f.budget]}] : [])];
+  const labels = [...f.hm.map(m => mlabel(m)), ...f.months.map(ml)];
+  const rows = D.fc.filter(x => inList.has(x.line)).map(x => { const b = x.budget.some(v => v != null) ? sumA(x.budget.map(v => v || 0)) : null, fin = sumA(x.final);
+    return {...x, s6: sumA(x.stat), f6: fin, b6: b, vb: b ? fin / b - 1 : null, edits: sumA(x.sales) + sumA(x.mkt) + sumA(x.sop)}; });
+  const nEdits = Object.keys(CONS).length, passN = rows.filter(r => r.pass).length, accN = rows.filter(r => r.acc != null).length;
+  const bTot = sum(rows, r => r.b6), fTot = sum(rows, r => r.b6 != null ? r.f6 : 0);
+  return {html: `
+    <div class="kv" style="margin-bottom:14px">${[['Forecast accuracy, monthly', `${nf(D.fcAcc * 100)}% <span class="note">target ${nf(D.target * 100)}%</span>`], ['Pairs at or above target', `${passN} of ${accN}`],
+      ['Final vs budget, 6 months', bTot ? pct(fTot / bTot - 1) : 'no budget'], ['Months with consensus inputs', nEdits]].map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
+    <section class="panel"><div class="panel-head"><div><h2>${esc(f.line)} · ${CH_TXT[f.ch]}</h2>
+      <div class="note">Model: ${esc(f.modelTxt)}. Accuracy ${accPill(f.acc)} against ${nf(D.target * 100)}%.${f.peak.length ? ` Peak months: ${esc(f.peak.join(', '))}.` : ''}${f.partial ? ` * includes ${nf(f.act0)} units already shipped.` : ''}</div></div>
+      <div class="toolbar"><label class="seg-label" for="cLine">Family<select id="cLine">${lines.map(l => `<option ${l === cLine ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+        <div class="seg" role="group" aria-label="Sales channel">${chs.map(c => `<button type="button" data-cch="${c}" aria-pressed="${c === cCh}">${CH_TXT[c]}</button>`).join('')}</div></div></div>
+      <div class="tblwrap"><table><thead><tr><th>Units</th>${f.months.map((m, j) => `<th class="n">${ml(m, j)}</th>`).join('')}<th class="n">6 months</th></tr></thead><tbody>
+        ${sumRow('Statistical forecast', f.stat)}
+        ${inRow('Sales input (+/−)', 'sales')}
+        ${inRow('Marketing input (+/−)', 'mkt')}
+        ${inRow('S&amp;OP constraint (+/−)', 'sop')}
+        ${sumRow('Final consensus', f.final, 'final')}
+        ${f.newF.some(v => v) ? sumRow('of which new products', f.newF) : ''}
+        ${sumRow('Budget', f.budget)}
+        <tr><td>Final vs budget</td>${vsB.map(v => `<td class="n">${v == null ? '–' : `<span class="pill ${Math.abs(v) <= .1 ? 'p-good' : 'p-warn'}">${pct(v)}</span>`}</td>`).join('')}<td class="n">${f.budget.some(v => v != null) ? pct(sumA(f.final) / sumA(f.budget.map(v => v || 0)) - 1) : '–'}</td></tr>
+        ${sumRow('Same month last year', f.ly)}
+      </tbody></table></div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="cApply" type="button">Apply consensus</button><button class="btn" id="cClear" type="button">Clear inputs for this family and channel</button>
+        <span class="note">Final = statistical + sales + marketing + S&amp;OP. Applying shares the final out to SKUs, so plans and reorder points follow it.</span></div>
+      <div class="chart" style="margin-top:14px">${multiChart(labels, series, {split: f.hm.length})}</div>${multiLegend(series)}</section>
+    <section class="panel"><div class="panel-head"><h2>All families by channel</h2><span class="note">Next 6 months. Click Open to edit one.</span></div>
+      ${sortable('cons', [{h: 'Family', k: 'line'}, {h: 'Channel', k: 'ch', f: r => CH_TXT[r.ch]}, {h: 'Model', k: 'model', f: r => `<span title="${esc(r.modelTxt)}">${esc(r.model)}</span>`},
+        {h: 'Accuracy', n: 1, k: 'acc', f: r => accPill(r.acc)}, {h: 'Statistical', n: 1, k: 's6', f: r => big(r.s6)}, {h: 'Inputs', n: 1, k: 'edits', f: r => r.edits ? (r.edits > 0 ? '+' : '') + big(r.edits) : '–'},
+        {h: 'Final', n: 1, k: 'f6', f: r => big(r.f6)}, {h: 'Budget', n: 1, k: 'b6', f: r => r.b6 == null ? '–' : big(r.b6)}, {h: 'vs budget', n: 1, k: 'vb', f: r => r.vb == null ? '–' : pct(r.vb)},
+        {h: 'Peak', k: 'pk', v: r => r.peak.join(','), f: r => esc(r.peak.join(', ')) || '–'}, {h: 'Trend', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : pct(r.yoy)},
+        {h: '', f: r => `<button class="btn small" type="button" data-pick="${esc(r.line)}|${r.ch}">Open</button>`}], rows, {sort: 'f6', limit: 60})}</section>`,
+    after(root){
+      $('#cLine', root).addEventListener('change', e => { cLine = e.target.value; render(); });
+      $$('[data-cch]', root).forEach(b => b.addEventListener('click', () => { cCh = b.dataset.cch; render(); }));
+      $$('[data-pick]', root).forEach(b => b.addEventListener('click', () => { const i = b.dataset.pick.lastIndexOf('|'); cLine = b.dataset.pick.slice(0, i); cCh = b.dataset.pick.slice(i + 1); render(); window.scrollTo({top: 0}); }));
+      $('#cApply', root).addEventListener('click', () => {
+        $$('input.cin', root).forEach(i => { const k = `${f.line}|${f.ch}|${i.dataset.m}`, v = i.value.trim() === '' ? null : Math.round(+i.value);
+          const o = {...CONS[k]}; if (v == null || isNaN(v) || v === 0) delete o[i.dataset.role]; else o[i.dataset.role] = v;
+          if (Object.keys(o).length) CONS[k] = o; else delete CONS[k]; });
+        rebuild(`Consensus applied to ${f.line}, ${CH_TXT[f.ch]}`); });
+      $('#cClear', root).addEventListener('click', () => { f.months.forEach(m => delete CONS[`${f.line}|${f.ch}|${m}`]); rebuild('Inputs cleared'); });
+    }};
+};
+
+/* ---------- new products: analogue launch curve (copilot suggestion) or collaborative inputs, behind gates ---------- */
+let nSku = '';
+const NPI_ROLES = [['mkt', 'Marketing'], ['sales', 'Sales'], ['pm', 'Product management'], ['dp', 'Demand planning']];
+const METHOD_TXT = {analog: 'Analogue', collab: 'Collaborative', blend: 'Blend'};
+const gatePill = g => `<span class="pill ${g >= 4 ? 'p-good' : g === 3 ? 'p-info' : 'p-warn'}">${g}. ${esc(D.gates[g])}</span>`;
+views.npi = list => {
+  const ids = new Set(list.map(s => s.id)), rows = D.npi.filter(n => ids.has(n.id)).map(n => ({...n, f6: sumA(n.finalM.map(v => v || 0))}));
+  const yr = addDays(D.asof, -365), per = {}; D.skus.forEach(s => { if (s.launch && s.launch > yr && s.launch <= D.asof) per[s.line] = (per[s.line] || 0) + 1; });
+  const topL = Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  if (!rows.some(x => x.sku === nSku)) nSku = rows[0]?.sku || '';
+  const n = rows.find(x => x.sku === nSku);
+  let editor = '<div class="empty">No new or upcoming products in this filter. Give an item a launch date in the item list to plan it here.</div>';
+  if (n){
+    const cfg = NPI[n.sku] || {}, inp = cfg.inputs || n.inputs || {};
+    const cell = (role, i) => `<input class="cin" type="number" min="0" step="1" data-role="${role}" data-i="${i}" value="${inp[role]?.[i] ?? ''}" placeholder="–" aria-label="${role} month ${i + 1}">`;
+    const row = (label, arr, cls = '') => `<tr class="${cls}"><td>${label}</td>${arr.map(v => `<td class="n">${v == null ? '–' : nf(v)}</td>`).join('')}<td class="n">${arr.every(v => v == null) ? '–' : nf(sumA(arr.map(v => v || 0)))}</td></tr>`;
+    const series = [{name: 'Analogue suggestion', color: 'var(--s2)', dash: '3 4', vals: n.analogM}, ...(n.hasCollab ? [{name: 'Collaborative average', color: 'var(--good)', dash: '1 5', vals: n.collabM}] : []), {name: 'Final', color: 'var(--accent)', vals: n.finalM}];
+    editor = `<div class="panel-head"><div><h2>${esc(n.p)}</h2><div class="note"><span class="sku">${esc(n.sku)}</span> · ${esc(n.line)} · launch ${dlabel(n.launch)} · ${n.hold ? '<b>not in the production plan yet</b>' : 'in the production plan'}</div></div>${gatePill(n.gate)}</div>
+      <div class="npiform">
+        <label for="nGate">Gate<select id="nGate">${[1, 2, 3, 4].map(g => `<option value="${g}" ${g === n.gate ? 'selected' : ''}>${g}. ${esc(D.gates[g])}</option>`).join('')}</select></label>
+        <label for="nMethod">Method<select id="nMethod">${['analog', 'collab', 'blend'].map(m => `<option value="${m}" ${m === (cfg.method || n.method) ? 'selected' : ''}>${m === 'analog' ? 'Analogue (copilot suggestion)' : m === 'collab' ? 'Collaborative inputs' : 'Blend of both'}</option>`).join('')}</select></label>
+        <label for="nAnalog">Analogue product<select id="nAnalog">${n.cands.map(c => `<option value="${esc(c.sku)}" ${c.sku === n.analog ? 'selected' : ''}>${esc(c.sku)} · ${esc(c.p)}</option>`).join('') || '<option value="">None found in this family</option>'}</select></label>
+        <label for="nRatio">Expected volume vs analogue, %<input id="nRatio" class="cin" type="number" min="5" max="500" step="5" value="${Math.round(n.ratio * 100)}"></label>
+      </div>
+      <p class="note" style="margin-top:0">${n.analog ? `Copilot suggestion: follow <b>${esc(n.analog)}</b>'s first 26 weeks after its own launch${n.curve ? '' : ' (its launch is outside the history, so its current level with a 4 week ramp)'}, at ${nf(n.ratio * 100)}% of its volume.` : 'No analogue launched inside the history, so a typical SKU of this family is used.'} Enter each team's units per month from launch; the collaborative forecast is their average. Before gate 3 the forecast is shown but not planned.</p>
+      <div class="tblwrap"><table><thead><tr><th>Units</th>${n.months.map((m, i) => `<th class="n">Month ${i + 1}<br><span class="note">${mlabel(m)}</span></th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
+        ${NPI_ROLES.map(([k, l]) => `<tr><td>${l}</td>${n.months.map((_, i) => `<td class="n">${cell(k, i)}</td>`).join('')}<td></td></tr>`).join('')}
+        ${row('Collaborative average', n.collabM)}${row('Analogue suggestion', n.analogM)}${row(`Final (${METHOD_TXT[n.method]})`, n.finalM, 'final')}</tbody></table></div>
+      <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="nApply" type="button">Apply</button><button class="btn" id="nReset" type="button">Reset to suggestion</button>
+        ${!n.hasCollab ? '<span class="note">Collaborative and Blend need at least one team input; until then the analogue is used.</span>' : ''}</div>
+      <div class="chart" style="margin-top:14px">${multiChart(n.months.map(m => mlabel(m)), series, {h: 200})}</div>${multiLegend(series)}`;
+  }
+  return {html: `
+    <div class="kv" style="margin-bottom:14px">${[['New and upcoming products', rows.length], ['Not in the plan yet (before gate 3)', rows.filter(r => r.hold).length], ...topL.map(([l, c]) => [`${l}: launched in the last 12 months`, c])].map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div>
+    <section class="panel">${editor}</section>
+    <section class="panel"><div class="panel-head"><h2>All new and upcoming products</h2><span class="note">Launched in the last 6 months or launching later. Click Edit to change gate, method, analogue or inputs.</span></div>
+      ${sortable('npi', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p'}, {h: 'Family', k: 'line'}, {h: 'Launch', k: 'launch', f: r => dlabel(r.launch)}, {h: 'Gate', k: 'gate', f: r => gatePill(r.gate)},
+        {h: 'Method', k: 'method', f: r => METHOD_TXT[r.method]}, {h: 'Analogue', k: 'analog', cls: 'sku', f: r => esc(r.analog) || '–'}, {h: 'First 6 months', n: 1, k: 'f6', f: r => big(r.f6)},
+        {h: 'Plan', k: 'hold', v: r => r.hold ? 1 : 0, f: r => r.hold ? '<span class="pill p-warn">Not yet</span>' : '<span class="pill p-good">In plan</span>'},
+        {h: '', f: r => `<button class="btn small" type="button" data-nsku="${esc(r.sku)}">Edit</button>`}], rows, {sort: 'launch', dir: 1, limit: 80, empty: 'No new products in this filter.'})}</section>`,
+    after(root){
+      $$('[data-nsku]', root).forEach(b => b.addEventListener('click', () => { nSku = b.dataset.nsku; render(); window.scrollTo({top: 0}); }));
+      if (!n) return;
+      $('#nApply', root).addEventListener('click', () => {
+        const inputs = {}; NPI_ROLES.forEach(([k]) => { const v = n.months.map((_, i) => { const x = $(`input.cin[data-role="${k}"][data-i="${i}"]`, root).value.trim(); return x === '' || isNaN(+x) ? null : Math.max(0, Math.round(+x)); });
+          if (v.some(x => x != null)) inputs[k] = v; });
+        const ratio = Math.max(.05, (+$('#nRatio', root).value || 100) / 100);
+        NPI[n.sku] = {gate: +$('#nGate', root).value, method: $('#nMethod', root).value, analog: $('#nAnalog', root).value || undefined, ratio, inputs};
+        rebuild(`${n.sku}: gate ${NPI[n.sku].gate}, ${METHOD_TXT[NPI[n.sku].method].toLowerCase()}`); });
+      $('#nReset', root).addEventListener('click', () => { delete NPI[n.sku]; rebuild(`${n.sku} back to the copilot suggestion`); });
+    }};
+};
+
 /* ---------- data: demo or uploaded files ---------- */
 const DEMO = JSON.parse(document.getElementById('data').textContent);
 const ASG = (() => { try { return JSON.parse(document.getElementById('asgdata').textContent); } catch (e) { return null; } })();
@@ -954,6 +1100,9 @@ const SLOTS = [
    ex: 'type,start,end,pct,line,sku,name\nprice,2027-01-03,2027-01-03,10,,,Price list January 2027\npromo,2026-11-01,2026-11-14,10,Padlocks,,Padlock autumn offer'},
   {k: 'orders', name: 'Confirmed future orders', req: false, cols: ['due_date', 'sku', 'qty'], opt: ['channel'],
    help: 'Project and export orders already in the order book. Added on top of the dealer forecast.', ex: 'due_date,sku,qty,channel\n2026-11-10,ASG-ME-06-SN-85X45,6000,project'},
+  {k: 'budget', name: 'Sales budget', req: false, cols: ['month', 'qty'], opt: ['line', 'channel', 'sku'],
+   help: 'Monthly budget units by family (line) and channel, or by SKU. It sets ABC class and priority instead of cost, and sits beside the forecast.',
+   ex: 'month,line,channel,qty\n2027-06,Door Handle Sets,dealer,52000\n2027-06,Door Handle Sets,export,6000'},
   {k: 'macro', name: 'Market data', req: false, cols: ['month'], opt: ['cement', 'usd_egp', 'cpi'],
    help: 'Monthly. Cement sales drive construction demand 6 months later. Big devaluations are treated as price rises.', ex: 'month,cement,usd_egp,cpi\n2026-09,4380,50.9,182.4'},
   {k: 'dealers', name: 'Dealer stock', req: false, cols: ['date', 'sku', 'stock', 'sell_out'], opt: ['dealer'],
@@ -1003,8 +1152,19 @@ async function takeFile(k, file){
   catch (e) { pending[k] = {file: file.name, err: e.message || 'Could not read this file.'}; }
   render();
 }
+let CONS = {}, NPI = {}, lastRaw = null, optKey = 'own';
+function loadOpts(key){ optKey = key;
+  try { CONS = JSON.parse(localStorage.getItem('asg-consensus-' + key) || '{}') || {}; NPI = JSON.parse(localStorage.getItem('asg-npi-' + key) || '{}') || {}; } catch (e) { CONS = {}; NPI = {}; } }
+function saveOpts(){ try { localStorage.setItem('asg-consensus-' + optKey, JSON.stringify(CONS)); localStorage.setItem('asg-npi-' + optKey, JSON.stringify(NPI)); } catch (e) {} }
+function rebuild(msg){
+  saveOpts();
+  const ov = document.createElement('div'); ov.className = 'busy'; ov.setAttribute('role', 'status'); ov.textContent = 'Rebuilding the forecast…'; document.body.appendChild(ov);
+  setTimeout(() => { try { D = ENGINE.build(lastRaw, {consensus: CONS, npi: NPI}); byId = Object.fromEntries(D.skus.map(s => [s.id, s])); render(); toast(msg); }
+    catch (e) { toast('Could not rebuild: ' + e.message); } finally { ov.remove(); } }, 40);
+}
 function useRaw(raw, info){
-  D = ENGINE.build(raw); INFO = info;
+  loadOpts(info.demo ? info.kind : 'own'); lastRaw = raw;
+  D = ENGINE.build(raw, {consensus: CONS, npi: NPI}); INFO = info;
   byId = Object.fromEntries(D.skus.map(s => [s.id, s]));
   const uniq = k => [...new Set(D.skus.map(s => s[k]))].sort();
   Object.keys(F).forEach(k => F[k] = ''); $('#fQ').value = ''; openLines = new Set(); openMonth = null;
@@ -1028,7 +1188,7 @@ function demoTables(){
 }
 /* expand ASG monthly series into weekly shipped rows: each month split across its weeks by day, totals kept exact */
 function asgTables(A, unpack, addDays){
-  const t = {items: unpack(A.items), stock: unpack(A.stock), sources: unpack(A.sources), sales: []};
+  const t = {items: unpack(A.items), stock: unpack(A.stock), sources: unpack(A.sources), budget: A.budget ? unpack(A.budget) : [], sales: []};
   const [y0, m0] = A.start.split('-').map(Number), iso = d => d.toISOString().slice(0, 10);
   const plan = [];
   for (let k = 0; k < A.months; k++){
@@ -1064,6 +1224,7 @@ function buildFromUploads(){
   const {raw, problems} = ENGINE.fromTables(tables);
   lastProblems = problems;
   if (!raw){ render(); toast('Fix the problems listed, then build again.'); return; }
+  try { localStorage.removeItem('asg-consensus-own'); localStorage.removeItem('asg-npi-own'); } catch (e) {}
   const info = {demo: false, files: SLOTS.filter(sl => pending[sl.k]?.rows).map(sl => pending[sl.k].file), at: new Date().toISOString().slice(0, 10)};
   try { useRaw(raw, info); }
   catch (e) { lastProblems = [...problems, 'The forecast could not be built: ' + e.message]; render(); return; }
@@ -1128,26 +1289,25 @@ let drawerOpenMonth = null;
 function openSku(id){
   const s = byId[id]; if (!s) return; const src = D.sources[s.src], h = D.H[id], f = D.F[id];
   const agg = aggregate([s]), pts = periods(agg), evs = eventsFor([s]);
-  const ch = demandChart(PER === 'month' ? pts : pts.slice(-40), evs, {h: 250});
+  const ch = demandChart(pts, evs, {h: 250});
   const fpm = futurePts(periods(agg, 'month'));
   const shortWeeks = h[2].filter(x => x > 0).length;
-  const mrow = p => `<tr class="grp"><td data-dm="${p.key}" tabindex="0"><span class="caret">${drawerOpenMonth === p.key ? '▾' : '▸'}</span>${esc(p.label)}</td><td class="n">${nf(p.d)}</td><td class="n">${nf(p.e)}</td><td class="n">${nf(p.p)}</td><td class="n"><b>${nf(p.f)}</b></td></tr>` +
-    (drawerOpenMonth === p.key ? p.weeks.map(w => `<tr class="sub"><td>&nbsp;&nbsp;&nbsp;w/c ${dlabel(w.ws, false)}${w.share < 1 ? ` (${Math.round(w.share * 7)} days)` : ''}</td><td class="n">${nf(f[3][w.k] * w.share)}</td><td class="n">${nf(f[4][w.k] * w.share)}</td><td class="n">${nf(f[5][w.k] * w.share)}</td><td class="n">${nf(f[0][w.k] * w.share)}</td></tr>`).join('') : '');
+  const mrow = p => `<tr class="grp"><td>${esc(p.label)}</td><td class="n">${nf(p.d)}</td><td class="n">${nf(p.e)}</td><td class="n">${nf(p.p)}</td><td class="n"><b>${nf(p.f)}</b></td></tr>`;
   $('#drawerRoot').innerHTML = `<div class="scrim" id="scrim"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle">
     <div class="drawer-head"><div><div class="eyebrow">${esc(s.line)} · ${esc(s.src)}</div><h2 id="dTitle">${esc(s.p)}</h2>
       <div class="note"><span style="font-family:var(--mono)">${esc(s.sku)}</span> · ${esc(s.c)} · ${esc(s.z)}</div></div>
       <button class="close" id="dClose" type="button" aria-label="Close">×</button></div>
     <div>${statusPill(s)} ${lifePill(s)} ${confPill(s.conf)} <span class="pill p-info">${esc(s.abc + s.xyz)} · ${s.svc}% service</span></div>
-    <div class="kv">${[['On hand', nf(s.oh)], ['Committed', nf(s.cm)], ['Incoming', nf(s.inc)], ['Days left', s.dl == null ? '–' : nf(s.dl)], ['Forecast / week', nf(s.wk)],
-      ['Reorder point', nf(s.rop)], ['Order up to', nf(s.tgt)], ['Unit cost EGP', s.cost ? nf(s.cost, 2) : 'missing'], ['Forecast error', nf(s.wape * 100, 1) + '%'], ['Demand type', esc(s.cls)], ['Short weeks', `${shortWeeks} of ${D.weeks.length}`], ['Dealer stock', s.dcov ? nf(s.dcov * 100) + '% of normal' : '–']]
+    <div class="kv">${[['On hand', nf(s.oh)], ['Committed', nf(s.cm)], ['Incoming', nf(s.inc)], ['Days left', s.dl == null ? '–' : nf(s.dl)], ['Forecast / month', nf(s.wk * 52 / 12)],
+      ['Reorder point', nf(s.rop)], ['Order up to', nf(s.tgt)], ['Unit cost EGP', s.cost ? nf(s.cost, 2) : 'missing'], ['Accuracy, monthly', s.macc == null ? '–' : nf(s.macc * 100) + '%'], ...(s.gate ? [['Launch gate', `${s.gate}, ${esc(D.gates[s.gate])}`]] : []), ['Demand type', esc(s.cls)], ['Short weeks', `${shortWeeks} of ${D.weeks.length}`], ['Dealer stock', s.dcov ? nf(s.dcov * 100) + '% of normal' : '–']]
       .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
     <div class="chart" id="dChart">${ch.svg}</div>${chartLegend}
     <div><h3 style="font:600 18px var(--display);margin:4px 0 8px">Forecast by month and channel</h3>
-      <div class="tblwrap"><table><thead><tr><th>Month (click for weeks)</th><th class="n">Dealer</th><th class="n">Export</th><th class="n">Project</th><th class="n">Total</th></tr></thead>
+      <div class="tblwrap"><table><thead><tr><th>Month</th><th class="n">Dealer</th><th class="n">Export</th><th class="n">Project</th><th class="n">Total</th></tr></thead>
       <tbody>${fpm.map(mrow).join('')}</tbody></table></div>
-      <p class="note">* the current month includes ${nf(fpm[0]?.actual || 0)} units already shipped. Weeks are cut at month ends.</p></div>
+      <p class="note">* the current month includes ${nf(fpm[0]?.actual || 0)} units already shipped.</p>${s.hold ? '<p class="note"><b>Not in the production plan yet:</b> this new product is before gate 3, Launch approved.</p>' : ''}</div>
     <div><h3 style="font:600 18px var(--display);margin:4px 0 8px">Why this forecast</h3>
-      <ul class="notes"><li><b>Model</b><span>${esc(s.model)}: ${esc(s.modelTxt)}. Picked from 8 models because it had the lowest error on 4 past 8 week windows (${nf(s.wape * 100, 1)}%).</span></li>
+      <ul class="notes"><li><b>Model</b><span>${esc(s.model)}: ${esc(s.modelTxt)}. It sets this SKU's share; the total for its family and channel comes from the monthly family forecast and the consensus inputs.</span></li>
       ${s.notes.map(([k, v]) => `<li><b>${esc(k)}</b><span>${esc(v)}</span></li>`).join('')}</ul></div>
     <div><h3 style="font:600 18px var(--display);margin:4px 0 8px">Plan</h3><div class="reason">${esc(s.reason)}</div></div>
     <div class="plancard"><label for="dQty">${src?.kind === 'import' ? 'Buy' : 'Make'} this week</label>
@@ -1161,27 +1321,26 @@ function openSku(id){
   const onKey = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', onKey);
   $('#scrim').addEventListener('click', close); $('#dClose').addEventListener('click', close);
-  $$('[data-dm]').forEach(td => { const go = () => { const sc = $('.drawer').scrollTop; drawerOpenMonth = drawerOpenMonth === td.dataset.dm ? null : td.dataset.dm; document.removeEventListener('keydown', onKey); openSku(id); $('.drawer').scrollTop = sc; };
-    td.addEventListener('click', go); td.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
-  if (!drawerOpenMonth) $('#dClose').focus();
+  $('#dClose').focus();
   $('#dSave').addEventListener('click', () => { let v = Math.max(0, Math.round(+$('#dQty').value || 0));
     if (v && v < (src?.moq || 0)) v = src.moq; if (v) v = Math.ceil(v / (src?.pack || 1)) * (src?.pack || 1);
     setEdit(s, {q: v}); toast(`${s.sku}: ${nf(v)} in the plan`); close(); render(); });
 }
 
 /* ---------- shell ---------- */
-const TABS = [['overview', 'Overview'], ['forecast', 'Forecast'], ['merch', 'Merchandise'], ['products', 'Products'], ['plan', 'Production plan'], ['health', 'Stock health'], ['drivers', 'Drivers'], ['pricing', 'Pricing'], ['issues', 'Data issues'], ['data', 'Upload data']];
-const NAV_GROUPS = [['Plan', ['overview', 'forecast', 'merch', 'products', 'plan']], ['Review', ['health', 'drivers', 'pricing', 'issues']], ['Data', ['data']]];
-const PAGE_SUB = {overview: 'Where demand is heading and what needs doing this week.', forecast: 'Monthly forecast that opens into weeks, by product line and SKU.',
+const TABS = [['overview', 'Overview'], ['forecast', 'Forecast'], ['consensus', 'Consensus'], ['npi', 'New products'], ['merch', 'Merchandise'], ['products', 'Products'], ['plan', 'Production plan'], ['health', 'Stock health'], ['drivers', 'Drivers'], ['pricing', 'Pricing'], ['issues', 'Data issues'], ['data', 'Upload data']];
+const NAV_GROUPS = [['Plan', ['overview', 'forecast', 'consensus', 'npi', 'merch', 'products', 'plan']], ['Review', ['health', 'drivers', 'pricing', 'issues']], ['Data', ['data']]];
+const PAGE_SUB = {overview: 'Where demand is heading and what needs doing this week.', forecast: 'Monthly forecast by product line, sales channel and SKU.', consensus: 'Statistical forecast plus sales, marketing and S&OP inputs, per family and channel, against budget.',
+  npi: 'New products: analogue launch curve or the team\'s inputs, behind launch gates.',
   merch: 'Sales by month side by side, with stock, forecast and what to order or clear.', products: 'Every SKU with its stock, forecast and status.',
   plan: 'This week\'s production and purchase orders, scheduled within capacity.', health: 'What runs out soon, what sits still, and cancelled orders.',
-  drivers: 'Price changes, promotions, market, calendar and dealer stock behind the forecast.', pricing: 'Discounts to clear excess and increases for short items.',
+  drivers: 'Seasonality, trends, price changes, promotions, market, calendar and dealer stock behind the forecast.', pricing: 'Discounts to clear excess and increases for short items.',
   issues: 'Records to fix before trusting the numbers.', data: 'Bring in your own exports to replace the demo data.'};
 function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 2400); }
 function render(){
   const list = filtered();
   const counts = {plan: list.filter(s => planQty(s) > 0).length, health: list.filter(s => isLow(s) || ['dead', 'longout', 'over'].includes(s.status)).length,
-    issues: D.issues.filter(r => !r.id || list.some(s => s.id === r.id)).length, products: list.length};
+    issues: D.issues.filter(r => !r.id || list.some(s => s.id === r.id)).length, products: list.length, npi: D.npi.length};
   const label = Object.fromEntries(TABS);
   $('#tabs').innerHTML = NAV_GROUPS.map(([g, ks]) => `<div class="grp-label">${g}</div>` + ks.map(k => `<button role="tab" id="t_${k}" data-k="${k}" aria-selected="${k === tab}" type="button">${icon(k)}<span>${label[k]}</span>${counts[k] != null ? `<span class="count">${counts[k]}</span>` : ''}</button>`).join('')).join('');
   $('#pageTitle').textContent = label[tab]; $('#pageSub').textContent = PAGE_SUB[tab] || ''; document.title = `${label[tab]} · ASG Planning Desk`;

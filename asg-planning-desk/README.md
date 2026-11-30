@@ -14,14 +14,26 @@ No server, packages or Docker needed. Everything runs in the browser.
 
 ## What it does
 
-* **Forecast by month or week.** The Month / Week switch at the top changes every chart and table. Months split into
-  weeks (click a month in the Forecast tab or in a SKU's drawer); weeks are cut at month ends so they add up.
-  The forecast runs 26 weeks ahead.
+* **Monthly forecast per family and sales channel.** Each product family is forecast on its own for dealer, project
+  and export, 6 months ahead, and the SKU forecasts are shared out under that total. Forecasts stop at months; only
+  the factory schedule in the Production plan is weekly.
+* **Accuracy target 80%.** Monthly accuracy (100% minus WAPE, tested 1 to 3 months ahead over the last 6 months) is
+  shown per family and channel against the 80% target.
+* **Consensus (S&OP):** statistical forecast + sales input + marketing input + S&OP constraint = final, per family,
+  channel and month, next to budget and last year. For example 1000 + 50 + 10 − 30 = 1030. Applying it rebuilds the
+  plan. Inputs are kept in this browser.
+* **New products:** an analogue product's launch curve (the copilot suggestion) or the averaged inputs of marketing,
+  sales, product management and demand planning, or a blend. Gates 1 Concept, 2 Development, 3 Launch approved,
+  4 Launched; before gate 3 the forecast is shown but not planned.
+* **Budget instead of cost:** an optional sales budget sets ABC class and priority (no budget: last 12 months' units).
+  Cost price is never used to rank or plan.
+* **Seasonality and trends** (Drivers tab): the monthly pattern per family and channel with its two peak months, and
+  the trend against the year before.
 * **Merchandise view:** a table with each SKU on the left, its monthly sales side by side, then total sales, stock,
   forecast (next 1, 3 or 6 months) and the order quantity or overstock quantity. Above it, sales per department per
   month with share, change on the year before and a trend line. Choose the last 12 or 24 months or any year, in units
   or EGP; click a department to show only its SKUs; sort by any column; copy as CSV.
-* **Tabs:** Overview, Forecast (lines and SKUs by period and channel), Merchandise, Products, Production plan (capacity schedule,
+* **Tabs:** Overview, Forecast (lines and SKUs by month and channel), Consensus, New products, Merchandise, Products, Production plan (capacity schedule,
   late orders, raw materials), Stock health, Drivers (everything that moves the forecast), Pricing, Data issues,
   Upload data.
 * Filters by product line, factory, finish and search apply to every tab. Every SKU opens a drawer that explains its
@@ -39,11 +51,16 @@ No server, packages or Docker needed. Everything runs in the browser.
 7. Construction activity: cement sales lead lock demand by 6 months; each line's elasticity is measured and applied.
    A devaluation of more than 5% in a month is treated as a coming price rise.
 8. Dealer stock above or below normal pulls the next 8 weeks down or up.
-9. New SKUs borrow their predecessor's demand (or start at 60% of a typical SKU in the line); phase outs stop at their end date.
-10. Export run rate and confirmed project and export orders are added on top. One off project orders are never extrapolated.
+9. New SKUs follow an analogue's launch curve (the SKU they replace, a chosen analogue, or the newest sibling launched in
+   the history) and/or the team's collaborative inputs; phase outs stop at their end date.
+10. Export run rate and confirmed project and export orders are added on top.
+11. Each family and channel is forecast monthly (seasonal naive, SES, damped Holt, 3 and 6 month averages, SBA, and for
+    dealer the sum of the SKU forecasts), backtested over the last 6 months; the most accurate wins. Consensus inputs
+    are added, and the SKU forecasts are scaled so they add up to the final in every month. Confirmed project orders
+    are kept as a floor.
 
 The plan then uses forecast demand over each source's lead time plus safety stock (service level by ABC and XYZ
-class), rounds to cartons and minimum batch, and schedules factory orders most urgent first within weekly capacity.
+class, ABC from budget units), rounds to cartons and minimum batch, and schedules factory orders most urgent first within weekly capacity.
 
 ## Use your own data
 
@@ -57,6 +74,7 @@ Open the **Upload data** tab and add CSV or Excel exports. Column names are matc
 | Factories and suppliers | no | **source, lead_time_days**, type, carton, min_batch, weekly_capacity, confirmed | lead times, batches, schedule |
 | Price changes and promotions | no | **type, start, pct**, end, line, sku, name | buy ahead, dips, promotion lift |
 | Confirmed future orders | no | **due_date, sku, qty**, channel | project and export orders |
+| Sales budget | no | **month, qty**, line, channel, sku | ABC by budget, forecast vs budget |
 | Market data | no | **month**, cement, usd_egp, cpi | construction lag, devaluations |
 | Dealer stock | no | **date, sku, stock, sell_out**, dealer | dealer overstock and understock |
 | Stockout days | no | **date, sku, days_out** | lost demand |

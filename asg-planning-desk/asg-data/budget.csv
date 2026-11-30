@@ -1,0 +1,265 @@
+month,line,channel,qty
+2026-10,Door Accessories,dealer,35644
+2026-11,Door Accessories,dealer,30592
+2026-12,Door Accessories,dealer,44955
+2027-01,Door Accessories,dealer,25947
+2027-02,Door Accessories,dealer,46948
+2027-03,Door Accessories,dealer,38122
+2027-04,Door Accessories,dealer,27930
+2027-05,Door Accessories,dealer,32326
+2027-06,Door Accessories,dealer,36843
+2027-07,Door Accessories,dealer,33597
+2027-08,Door Accessories,dealer,37650
+2027-09,Door Accessories,dealer,42625
+2026-10,Door Accessories,project,59301
+2026-11,Door Accessories,project,44048
+2026-12,Door Accessories,project,40054
+2027-01,Door Accessories,project,127743
+2027-02,Door Accessories,project,32419
+2027-03,Door Accessories,project,49773
+2027-04,Door Accessories,project,25297
+2027-05,Door Accessories,project,67140
+2027-06,Door Accessories,project,42688
+2027-07,Door Accessories,project,48248
+2027-08,Door Accessories,project,22050
+2027-09,Door Accessories,project,47196
+2026-10,Door Accessories,export,3575
+2026-11,Door Accessories,export,1591
+2026-12,Door Accessories,export,5954
+2027-01,Door Accessories,export,59
+2027-02,Door Accessories,export,9167
+2027-03,Door Accessories,export,99
+2027-04,Door Accessories,export,1959
+2027-05,Door Accessories,export,2364
+2027-06,Door Accessories,export,3469
+2027-07,Door Accessories,export,1069
+2027-08,Door Accessories,export,264
+2027-09,Door Accessories,export,502
+2026-10,Door Handle Sets,dealer,208040
+2026-11,Door Handle Sets,dealer,194449
+2026-12,Door Handle Sets,dealer,205150
+2027-01,Door Handle Sets,dealer,218079
+2027-02,Door Handle Sets,dealer,243450
+2027-03,Door Handle Sets,dealer,227480
+2027-04,Door Handle Sets,dealer,201115
+2027-05,Door Handle Sets,dealer,174140
+2027-06,Door Handle Sets,dealer,195832
+2027-07,Door Handle Sets,dealer,186718
+2027-08,Door Handle Sets,dealer,242547
+2027-09,Door Handle Sets,dealer,224223
+2026-10,Door Handle Sets,project,86364
+2026-11,Door Handle Sets,project,179938
+2026-12,Door Handle Sets,project,69148
+2027-01,Door Handle Sets,project,83212
+2027-02,Door Handle Sets,project,101886
+2027-03,Door Handle Sets,project,65660
+2027-04,Door Handle Sets,project,113663
+2027-05,Door Handle Sets,project,104808
+2027-06,Door Handle Sets,project,104317
+2027-07,Door Handle Sets,project,89526
+2027-08,Door Handle Sets,project,41184
+2027-09,Door Handle Sets,project,142102
+2026-10,Door Handle Sets,export,32616
+2026-11,Door Handle Sets,export,22629
+2026-12,Door Handle Sets,export,14805
+2027-01,Door Handle Sets,export,18462
+2027-02,Door Handle Sets,export,18985
+2027-03,Door Handle Sets,export,16689
+2027-04,Door Handle Sets,export,8613
+2027-05,Door Handle Sets,export,7360
+2027-06,Door Handle Sets,export,18896
+2027-07,Door Handle Sets,export,30949
+2027-08,Door Handle Sets,export,5171
+2027-09,Door Handle Sets,export,37730
+2026-10,Door Locks,dealer,444077
+2026-11,Door Locks,dealer,394573
+2026-12,Door Locks,dealer,245730
+2027-01,Door Locks,dealer,400916
+2027-02,Door Locks,dealer,613988
+2027-03,Door Locks,dealer,506889
+2027-04,Door Locks,dealer,465650
+2027-05,Door Locks,dealer,440029
+2027-06,Door Locks,dealer,400201
+2027-07,Door Locks,dealer,586202
+2027-08,Door Locks,dealer,277972
+2027-09,Door Locks,dealer,748557
+2026-10,Door Locks,project,291438
+2026-11,Door Locks,project,249083
+2026-12,Door Locks,project,367384
+2027-01,Door Locks,project,215857
+2027-02,Door Locks,project,289414
+2027-03,Door Locks,project,696586
+2027-04,Door Locks,project,400621
+2027-05,Door Locks,project,259412
+2027-06,Door Locks,project,699871
+2027-07,Door Locks,project,390646
+2027-08,Door Locks,project,347946
+2027-09,Door Locks,project,488530
+2026-10,Door Locks,export,792604
+2026-11,Door Locks,export,205471
+2026-12,Door Locks,export,169842
+2027-01,Door Locks,export,160120
+2027-02,Door Locks,export,337847
+2027-03,Door Locks,export,1343424
+2027-04,Door Locks,export,306777
+2027-05,Door Locks,export,390229
+2027-06,Door Locks,export,332262
+2027-07,Door Locks,export,331098
+2027-08,Door Locks,export,315143
+2027-09,Door Locks,export,859130
+2026-10,Hinges,dealer,129218
+2026-11,Hinges,dealer,96285
+2026-12,Hinges,dealer,124391
+2027-01,Hinges,dealer,148488
+2027-02,Hinges,dealer,53360
+2027-03,Hinges,dealer,77672
+2027-04,Hinges,dealer,91300
+2027-05,Hinges,dealer,86375
+2027-06,Hinges,dealer,100332
+2027-07,Hinges,dealer,108800
+2027-08,Hinges,dealer,92049
+2027-09,Hinges,dealer,100764
+2026-10,Hinges,project,134444
+2026-11,Hinges,project,118062
+2026-12,Hinges,project,79873
+2027-01,Hinges,project,66744
+2027-02,Hinges,project,102369
+2027-03,Hinges,project,48204
+2027-04,Hinges,project,115172
+2027-05,Hinges,project,78928
+2027-06,Hinges,project,95152
+2027-07,Hinges,project,127819
+2027-08,Hinges,project,148753
+2027-09,Hinges,project,133814
+2026-10,Hinges,export,12870
+2026-11,Hinges,export,1069
+2026-12,Hinges,export,3947
+2027-03,Hinges,export,350
+2027-05,Hinges,export,14771
+2027-08,Hinges,export,8639
+2027-09,Hinges,export,8012
+2026-11,Padlocks,dealer,54298
+2026-12,Padlocks,dealer,134105
+2027-01,Padlocks,dealer,29619
+2027-02,Padlocks,dealer,13912
+2027-03,Padlocks,dealer,12771
+2027-04,Padlocks,dealer,28918
+2027-05,Padlocks,dealer,25747
+2027-06,Padlocks,dealer,23185
+2027-07,Padlocks,dealer,15912
+2027-08,Padlocks,dealer,20347
+2027-09,Padlocks,dealer,57103
+2026-10,Padlocks,project,5101
+2026-11,Padlocks,project,883
+2026-12,Padlocks,project,2409
+2027-01,Padlocks,project,2055
+2027-02,Padlocks,project,4864
+2027-03,Padlocks,project,2630
+2027-04,Padlocks,project,5704
+2027-05,Padlocks,project,4918
+2027-06,Padlocks,project,2805
+2027-07,Padlocks,project,4752
+2027-08,Padlocks,project,14969
+2027-09,Padlocks,project,4167
+2026-10,Padlocks,export,6758
+2027-01,Padlocks,export,17114
+2027-02,Padlocks,export,3960
+2027-03,Padlocks,export,812
+2027-04,Padlocks,export,772
+2027-05,Padlocks,export,1280
+2027-06,Padlocks,export,1333
+2027-07,Padlocks,export,125
+2027-08,Padlocks,export,759
+2027-09,Padlocks,export,741
+2026-10,Smart Locks,dealer,1364
+2026-11,Smart Locks,dealer,28210
+2026-12,Smart Locks,dealer,13487
+2027-01,Smart Locks,dealer,10000
+2027-02,Smart Locks,dealer,1913
+2027-03,Smart Locks,dealer,16075
+2027-04,Smart Locks,dealer,21226
+2027-05,Smart Locks,dealer,49506
+2027-06,Smart Locks,dealer,1136
+2027-07,Smart Locks,dealer,493
+2027-08,Smart Locks,dealer,21925
+2027-09,Smart Locks,dealer,35242
+2026-10,Smart Locks,project,3582
+2026-11,Smart Locks,project,2594
+2026-12,Smart Locks,project,7361
+2027-01,Smart Locks,project,5518
+2027-02,Smart Locks,project,30433
+2027-03,Smart Locks,project,3762
+2027-04,Smart Locks,project,5114
+2027-05,Smart Locks,project,6553
+2027-06,Smart Locks,project,2977
+2027-07,Smart Locks,project,11095
+2027-08,Smart Locks,project,431
+2027-09,Smart Locks,project,17674
+2026-10,Spare Parts & Kits,dealer,56932
+2026-11,Spare Parts & Kits,dealer,19265
+2026-12,Spare Parts & Kits,dealer,35693
+2027-01,Spare Parts & Kits,dealer,30944
+2027-02,Spare Parts & Kits,dealer,23813
+2027-03,Spare Parts & Kits,dealer,21384
+2027-04,Spare Parts & Kits,dealer,78243
+2027-05,Spare Parts & Kits,dealer,28109
+2027-06,Spare Parts & Kits,dealer,17688
+2027-07,Spare Parts & Kits,dealer,99
+2026-10,Spare Parts & Kits,project,30170
+2026-11,Spare Parts & Kits,project,66079
+2026-12,Spare Parts & Kits,project,16031
+2027-01,Spare Parts & Kits,project,39215
+2027-02,Spare Parts & Kits,project,10884
+2027-03,Spare Parts & Kits,project,11628
+2027-04,Spare Parts & Kits,project,14259
+2027-05,Spare Parts & Kits,project,32710
+2027-06,Spare Parts & Kits,project,84100
+2027-07,Spare Parts & Kits,project,83470
+2027-08,Spare Parts & Kits,project,21569
+2027-09,Spare Parts & Kits,project,26607
+2026-10,Spare Parts & Kits,export,4455
+2026-11,Spare Parts & Kits,export,304
+2026-12,Spare Parts & Kits,export,4
+2027-02,Spare Parts & Kits,export,4633
+2027-03,Spare Parts & Kits,export,888
+2027-04,Spare Parts & Kits,export,61525
+2027-05,Spare Parts & Kits,export,3887
+2027-06,Spare Parts & Kits,export,3960
+2027-07,Spare Parts & Kits,export,1036
+2027-09,Spare Parts & Kits,export,1947
+2026-10,Window & Sliding Fittings,dealer,70826
+2026-11,Window & Sliding Fittings,dealer,95051
+2026-12,Window & Sliding Fittings,dealer,35132
+2027-01,Window & Sliding Fittings,dealer,119041
+2027-02,Window & Sliding Fittings,dealer,65914
+2027-03,Window & Sliding Fittings,dealer,64640
+2027-04,Window & Sliding Fittings,dealer,35971
+2027-05,Window & Sliding Fittings,dealer,31088
+2027-06,Window & Sliding Fittings,dealer,44496
+2027-07,Window & Sliding Fittings,dealer,85713
+2027-08,Window & Sliding Fittings,dealer,75418
+2027-09,Window & Sliding Fittings,dealer,76095
+2026-10,Window & Sliding Fittings,project,7041
+2026-11,Window & Sliding Fittings,project,2387
+2026-12,Window & Sliding Fittings,project,1324
+2027-01,Window & Sliding Fittings,project,6364
+2027-02,Window & Sliding Fittings,project,17564
+2027-03,Window & Sliding Fittings,project,5983
+2027-04,Window & Sliding Fittings,project,5677
+2027-05,Window & Sliding Fittings,project,4645
+2027-06,Window & Sliding Fittings,project,365
+2027-07,Window & Sliding Fittings,project,1893
+2027-08,Window & Sliding Fittings,project,1826
+2027-09,Window & Sliding Fittings,project,1365
+2026-10,Window & Sliding Fittings,export,52384
+2026-11,Window & Sliding Fittings,export,1961
+2026-12,Window & Sliding Fittings,export,5904
+2027-01,Window & Sliding Fittings,export,42867
+2027-02,Window & Sliding Fittings,export,9101
+2027-03,Window & Sliding Fittings,export,961
+2027-04,Window & Sliding Fittings,export,4085
+2027-05,Window & Sliding Fittings,export,18671
+2027-06,Window & Sliding Fittings,export,2231
+2027-07,Window & Sliding Fittings,export,2059
+2027-08,Window & Sliding Fittings,export,1478
+2027-09,Window & Sliding Fittings,export,77969

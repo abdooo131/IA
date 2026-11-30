@@ -97,6 +97,15 @@ LAUNCHES = [
     ("HG-FL", "Flag Hinge", "Hinges", F3, "SN", "100mm", 10, 36, "build", -10, None),
     ("SC-H04", "Sicuro Lever Handle H04", "Sicuro handles", SC, "AB", "STD", 4, 880, "build", 6, "SC-H02"),
     ("DG-04", "Smart Lock DG-04 Face Recognition", "Digital locks", OEM, "BK", "STD", .5, 9800, "flat", -8, None),
+    # handles launch often (about 16 a year): older launches serve as analogues for the new ones
+    ("AFM-HS", "AFM Lever Handle Slim", "AFM handles", F3, "SN BK", "STD", 6, 210, "build", -44, None),
+    ("SC-H05", "Sicuro Lever Handle H05", "Sicuro handles", SC, "CP", "STD", 3, 900, "build", -36, None),
+    ("AFM-HR", "AFM Round Rose Handle", "AFM handles", F3, "SN", "STD", 5, 220, "build", -30, None),
+    ("AFM-HK", "AFM Kids Room Handle", "AFM handles", F3, "SN", "STD", 3, 200, "build", -18, None),
+    ("AFM-HT", "AFM T Bar Handle", "AFM handles", F3, "BK", "STD", 5, 240, "build", -3, None),
+    ("AFM-HQ", "AFM Square Rose Handle", "AFM handles", F3, "SN", "STD", 4, 230, "build", 8, None),
+    ("AFM-HG", "AFM Lever Handle Gold Line", "AFM handles", F3, "PB", "STD", 4, 260, "build", 14, None),
+    ("SC-H06", "Sicuro Lever Handle H06", "Sicuro handles", SC, "BK", "STD", 3, 920, "build", 20, None),
 ]
 
 # price changes and promotions: (type, start, end, pct, line or "", name)
@@ -528,8 +537,22 @@ def main():
                       on_order=round(need[m] * (3 if m == "Brass rod" else rnd.uniform(0, 4))), lead_time_days=lts[m]) for m in sorted(need)]
 
     events = [dict(type=t, start=s0, end=e0, pct=p, line=l, sku="", name=n) for t, s0, e0, p, l, n in EVENTS]
+    # sales budget for the next 12 months: last year's same month by family and channel, plus 8%
+    budget, last_m = [], week(WEEKS - 1).isoformat()[:7]
+    ym = lambda y, m: f"{y + (m - 1) // 12}-{(m - 1) % 12 + 1:02d}"
+    ly, lm = int(last_m[:4]), int(last_m[5:7])
+    for line in sorted({s["line"] for s in skus}):
+        mem = [s for s in skus if s["line"] == line]
+        for ch in ("dealer", "project", "export"):
+            by = defaultdict(float)
+            for i in range(WEEKS):
+                by[week(i).isoformat()[:7]] += sum(s[ch][i] for s in mem)
+            for k in range(1, 13):
+                q = by.get(ym(ly - 1, lm + k), 0) * 1.08
+                if q >= 1:
+                    budget.append(dict(month=ym(ly, lm + k), line=line, channel=ch, qty=round(q)))
     tables = dict(items=items, sources=sources, sales=sales, stock=stock, stockouts=stockouts, events=events, orders=orders,
-                  macro=MACRO, dealers=dealers, bom=bom, materials=materials)
+                  macro=MACRO, dealers=dealers, bom=bom, materials=materials, budget=budget)
     here = Path(__file__).parent
     out = here / "sample-data"
     out.mkdir(exist_ok=True)
