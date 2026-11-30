@@ -8,6 +8,7 @@
 //   node send-orders.js --forever       keep going until you press Ctrl+C
 //   node send-orders.js --every 2       wait 2 seconds between rounds (default 5)
 //   node send-orders.js --per-key 3     each key sends 3 orders per round
+//   node send-orders.js --waybill      also download each order's waybill PDF and check it
 //   node send-orders.js --keep          do NOT cancel the orders after creating them
 //   node send-orders.js --types deliver,exchange,cash_collection
 //
@@ -31,6 +32,7 @@ const ROUNDS = flag('forever') ? Infinity : Math.max(1, parseInt(opt('rounds', '
 const EVERY_SEC = Math.max(0, parseFloat(opt('every', '5')));
 const PER_KEY = Math.max(1, parseInt(opt('per-key', '1'), 10));
 const KEEP = flag('keep');
+const WAYBILL = flag('waybill');
 const TYPES = opt('types', 'deliver,deliver,deliver,exchange,cash_collection').split(',').map((s) => s.trim()).filter(Boolean);
 
 // ---------- keys ----------
@@ -173,7 +175,7 @@ async function main() {
       const env = r.data?.api_key?.environment;
       const who = r.data?.merchant?.business_name_en || r.data?.merchant?.business_name_ar || '?';
       log(`${C.g}${name}${C.x}`, `ok  ${mask(key)}  ${env === 'live' ? C.y + 'LIVE' + C.x : 'test'}  "${r.data?.api_key?.name}"  merchant: ${who}  ${r.ms}ms`);
-      clients.push({ name, key, env, stats: { created: 0, replayed: 0, failed: 0, checked: 0, cancelled: 0, cancelFailed: 0, ms: [], address: {}, errors: {} } });
+      clients.push({ name, key, env, stats: { created: 0, replayed: 0, failed: 0, checked: 0, waybills: 0, waybillFailed: 0, cancelled: 0, cancelFailed: 0, ms: [], address: {}, errors: {} } });
     } else {
       log(`${C.r}${name}${C.x}`, `SKIPPED  ${mask(key)}  ${r.status} ${r.error?.code}: ${r.error?.message}`);
     }
@@ -213,7 +215,7 @@ async function main() {
     const s = c.stats, ms = s.ms.sort((a, b) => a - b);
     return {
       key: c.name, env: c.env, created: s.created, replayed: s.replayed, failed: s.failed,
-      checked: s.checked, cancelled: s.cancelled,
+      checked: s.checked, ...(WAYBILL ? { pdf: s.waybills, 'pdf failed': s.waybillFailed } : {}), cancelled: s.cancelled,
       'avg ms': ms.length ? Math.round(ms.reduce((a, b) => a + b, 0) / ms.length) : '',
       'max ms': ms.length ? ms[ms.length - 1] : '',
       address: Object.entries(s.address).map(([k, v]) => `${k}:${v}`).join(' '),
@@ -264,12 +266,53 @@ async function sendOne(c, extId, results) {
   else log(`${C.r}${c.name}${C.x}`, `read back failed for ${extId}: ${g.status} ${g.error?.code}`);
   entry.read_back = { status: g.status, order_status: g.data?.status };
 
+  if (WAYBILL) await checkWaybill(c, extId, o, entry);
+
   if (!KEEP) {
     const x = await call(c.key, 'POST', `/orders/${encodeURIComponent(extId)}/cancel`, { reason: 'Automated API test' });
     if (x.status === 200 && x.data?.status === 'cancelled') s.cancelled++;
     else { s.cancelFailed++; log(`${C.r}${c.name}${C.x}`, `cancel failed for ${extId}: ${x.status} ${x.error?.code}: ${x.error?.message}`); }
     entry.cancel = { status: x.status, order_status: x.data?.status, error: x.error };
   }
+}
+
+// GET /orders/{order}/waybill should return a PDF. Orders whose address needs clarification
+// can't be printed, so for those we expect a 409 error instead.
+async function checkWaybill(c, extId, o, entry) {
+  const s = c.stats;
+  const t0 = Date.now();
+  let res, buf;
+  try {
+    res = await fetch(`${BASE}/orders/${encodeURIComponent(extId)}/waybill`, {
+      headers: { Authorization: `Bearer ${c.key}`, Accept: 'application/pdf' },
+      signal: AbortSignal.timeout(30000),
+    });
+    buf = Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    s.waybillFailed++;
+    entry.waybill = { error: err.message };
+    return log(`${C.r}${c.name}${C.x}`, `waybill ${extId}: ${err.message}`);
+  }
+  const ms = Date.now() - t0;
+  const type = res.headers.get('content-type') || '';
+  const isPdf = res.status === 200 && type.includes('pdf') && buf.subarray(0, 5).toString() === '%PDF-';
+  const blocked = o.address_status !== 'ok';
+  entry.waybill = { status: res.status, ms, content_type: type, bytes: buf.length };
+
+  if (blocked) {
+    if (res.status === 409) { s.waybills++; return log(`   `, `waybill ${extId}: blocked as expected (address needs clarification) ${ms}ms`); }
+    s.waybillFailed++;
+    return log(`${C.r}${c.name}${C.x}`, `waybill ${extId}: expected 409 for an unclear address, got ${res.status} ${type}`);
+  }
+  if (!isPdf) {
+    s.waybillFailed++;
+    return log(`${C.r}${c.name}${C.x}`, `waybill ${extId}: not a PDF  ${res.status} ${type} ${buf.subarray(0, 120).toString().replace(/\s+/g, ' ')}`);
+  }
+  s.waybills++;
+  const dir = path.join(__dirname, 'results', 'waybills');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${o.order_number || extId}.pdf`), buf);
+  log(`   `, `waybill ${o.order_number} PDF ${Math.round(buf.length / 1024)}KB ${ms}ms`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });
