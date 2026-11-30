@@ -62,6 +62,17 @@ No server, packages or Docker needed. Everything runs in the browser.
 The plan then uses forecast demand over each source's lead time plus safety stock (service level by ABC and XYZ
 class, ABC from budget units), rounds to cartons and minimum batch, and schedules factory orders most urgent first within weekly capacity.
 
+## Put it online (AWS Amplify)
+
+`amplify.yml` at the repository root publishes this page and `sample-data/` as a static site; nothing else in the
+repository goes online. One time setup in the AWS console:
+
+1. Open **AWS Amplify**, choose **Create new app**, then **GitHub**, and allow Amplify to read `abdooo131/IA`.
+2. Pick the repository and the branch to publish. Leave "My app is a monorepo" unticked; `amplify.yml` is found.
+3. **Next**, then **Save and deploy**. After a minute or two the app shows its `amplifyapp.com` link.
+
+Every push to that branch redeploys the site automatically.
+
 ## Use your own data
 
 Open the **Upload data** tab and add CSV or Excel exports. Column names are matched loosely.
