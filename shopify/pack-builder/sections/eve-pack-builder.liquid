@@ -1,212 +1,282 @@
 {%- comment -%}
   Eve Chantelle pack builder.
-  A pack is only a display: on "Add pack to cart" the real solo variants are
+
+  A pack is only a display. On "Add pack to cart" the real solo variants are
   added to the cart, each tagged with a "Pack" line item property, so orders
-  and the ERP only ever see solo SKUs. The pack price comes from a Shopify
-  automatic discount that uses the same percentage as the "Pack discount" setting.
-  Add one "Piece" block per item in the pack. For a 3 Black pack, add 3 blocks
-  with the same product. For a multi color pack, pick a different color per block.
+  and the ERP only ever see solo SKUs.
+
+  Packs are created in Shopify admin > Content > Metaobjects > Packs.
+  Each pack entry gets its own page (templates/metaobject/pack.json). The same
+  section can also be dropped on any other page and pointed at a pack.
+
+  Pack fields used here: title, badge, description, image, products,
+  pieces, discount_percent, default_size_mode.
+
+  "products" + "pieces" work together: the products are repeated in order
+  until the pack has "pieces" items. One product and 3 pieces = a 3 of the
+  same pack. Three products and 3 pieces = one of each.
+
+  The price shown is display only. The real price at checkout comes from a
+  Shopify automatic discount with the same percentage.
 {%- endcomment -%}
 
 {%- liquid
-  assign pieces = section.blocks | where: 'type', 'piece'
-  assign section_id = section.id
+  assign pack = section.settings.pack
+  if pack == blank
+    assign pack = metaobject
+  endif
+
+  assign pack_title = pack.title.value
+  assign discount = pack.discount_percent.value | default: 0
+  assign default_mode = 'same'
+  if pack.default_size_mode.value == 'Mix sizes'
+    assign default_mode = 'mix'
+  endif
+
+  assign pack_products = pack.products.value
+  assign product_count = 0
+  for p in pack_products
+    assign product_count = product_count | plus: 1
+  endfor
+  assign piece_count = pack.pieces.value | default: product_count
+  if piece_count < product_count
+    assign piece_count = product_count
+  endif
+
+  assign heading_tag = 'h2'
+  if request.page_type == 'metaobject'
+    assign heading_tag = 'h1'
+  endif
 -%}
 
-<div class="eve-pack color-{{ section.settings.color_scheme }}" id="EvePack-{{ section_id }}" data-pack-id="{{ section_id }}" {{ section.shopify_attributes }}>
-  <div class="eve-pack__inner page-width">
-    <div class="eve-pack__media">
-      {%- if section.settings.image != blank -%}
-        {{ section.settings.image | image_url: width: 1200 | image_tag: loading: 'lazy', class: 'eve-pack__image', sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1000, 1200' }}
+<div class="section-padding section-bg" {% render 'section-attributes' %}>
+  <div class="{{ section.settings.section_width }}">
+    <div class="eve-pack" id="EvePack-{{ section.id }}" data-mode="{{ default_mode }}">
+      {%- if product_count == 0 -%}
+        <p class="eve-pack__empty">{{ section.settings.empty_text }}</p>
       {%- else -%}
-        <div class="eve-pack__thumbs">
-          {%- for block in pieces -%}
-            {%- if block.settings.product.featured_image -%}
-              {{ block.settings.product.featured_image | image_url: width: 600 | image_tag: loading: 'lazy', class: 'eve-pack__thumb', alt: block.settings.product.title }}
+        <div class="eve-pack__media">
+          {%- if pack.image.value != blank -%}
+            {{ pack.image.value | image_url: width: 1400 | image_tag: loading: 'eager', class: 'eve-pack__image', alt: pack_title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1000, 1400' }}
+          {%- else -%}
+            <div class="eve-pack__thumbs eve-pack__thumbs--{{ product_count }}">
+              {%- for p in pack_products -%}
+                {%- if p.featured_image -%}
+                  {{ p.featured_image | image_url: width: 1400 | image_tag: loading: 'eager', class: 'eve-pack__thumb', alt: p.title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1000, 1400' }}
+                {%- endif -%}
+              {%- endfor -%}
+            </div>
+          {%- endif -%}
+        </div>
+
+        <div class="eve-pack__info">
+          {%- if pack.badge.value != blank -%}
+            <p class="eve-pack__badge">{{ pack.badge.value }}</p>
+          {%- endif -%}
+          <{{ heading_tag }} class="eve-pack__title h2">{{ pack_title }}</{{ heading_tag }}>
+
+          <p class="eve-pack__price" aria-live="polite">
+            <span class="eve-pack__price-now" data-price-now></span>
+            <s class="eve-pack__price-was" data-price-was></s>
+            {%- if discount > 0 -%}
+              <span class="eve-pack__save">{{ section.settings.save_label | replace: '[percent]', discount }}</span>
+            {%- endif -%}
+          </p>
+
+          {%- if pack.description.value != blank -%}
+            <div class="eve-pack__text rte">{{ pack.description | metafield_tag }}</div>
+          {%- endif -%}
+
+          <fieldset class="eve-pack__group eve-pack__mode">
+            <legend class="eve-pack__label">{{ section.settings.mode_label }}</legend>
+            <div class="eve-pack__mode-options">
+              <label class="eve-pack__option eve-pack__option--mode">
+                <input type="radio" name="EvePackMode-{{ section.id }}" value="same" {% if default_mode == 'same' %}checked{% endif %}>
+                <span>{{ section.settings.same_label }}</span>
+              </label>
+              <label class="eve-pack__option eve-pack__option--mode">
+                <input type="radio" name="EvePackMode-{{ section.id }}" value="mix" {% if default_mode == 'mix' %}checked{% endif %}>
+                <span>{{ section.settings.mix_label }}</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div data-same-wrap>
+            <fieldset class="eve-pack__group">
+              <legend class="eve-pack__label">{{ section.settings.same_size_label }}</legend>
+              <div class="eve-pack__sizes" data-same-sizes></div>
+            </fieldset>
+            <p class="eve-pack__includes">
+              <span class="eve-pack__label">{{ section.settings.includes_label }}</span>
+              <span data-includes></span>
+            </p>
+          </div>
+
+          <ol class="eve-pack__pieces" data-mix-wrap></ol>
+
+          <p class="eve-pack__error" role="alert" data-error hidden></p>
+
+          <button type="button" class="eve-pack__add btn btn-primary button--full-width" data-add>
+            <span data-add-text>{{ section.settings.button_label }}</span>
+          </button>
+          {%- if discount > 0 and section.settings.note != blank -%}
+            <p class="eve-pack__note">{{ section.settings.note }}</p>
+          {%- endif -%}
+        </div>
+
+        <script type="application/json" data-pack-json>
+          {
+            "title": {{ pack_title | json }},
+            "discountPercent": {{ discount | json }},
+            "afterAdd": {{ section.settings.after_add | json }},
+            "moneyFormat": {{ shop.money_format | json }},
+            "cartAddUrl": {{ routes.cart_add_url | append: '.js' | json }},
+            "cartUrl": {{ routes.cart_url | json }},
+            "checkoutUrl": {{ routes.root_url | append: '/checkout' | replace: '//', '/' | json }},
+            "text": {
+              "choose": {{ section.settings.choose_error | json }},
+              "soldOut": {{ section.settings.sold_out_error | json }},
+              "adding": {{ section.settings.adding_label | json }},
+              "button": {{ section.settings.button_label | json }},
+              "piece": {{ section.settings.piece_label | json }}
+            }
+          }
+        </script>
+
+        {%- for i in (1..piece_count) -%}
+          {%- assign wanted = forloop.index0 | modulo: product_count -%}
+          {%- for p in pack_products -%}
+            {%- if forloop.index0 == wanted -%}
+              {%- liquid
+                assign size_index = -1
+                assign color_index = -1
+                for opt in p.options_with_values
+                  assign opt_name = opt.name | downcase
+                  if opt_name contains 'size'
+                    assign size_index = forloop.index0
+                  endif
+                  if opt_name contains 'color' or opt_name contains 'colour'
+                    assign color_index = forloop.index0
+                  endif
+                endfor
+                assign first_variant = p.variants.first
+                assign color = ''
+                if color_index >= 0
+                  assign color = first_variant.options[color_index]
+                endif
+                assign thumb = ''
+                if p.featured_image
+                  assign thumb = p.featured_image | image_url: width: 200
+                endif
+              -%}
+              <script type="application/json" data-piece-json>
+                {
+                  "title": {{ p.title | json }},
+                  "color": {{ color | json }},
+                  "image": {{ thumb | json }},
+                  "variants": [
+                    {%- for v in p.variants -%}
+                      {%- liquid
+                        if size_index >= 0
+                          assign v_size = v.options[size_index]
+                        else
+                          assign v_size = v.title
+                        endif
+                        assign limit = 999
+                        if v.inventory_management == 'shopify' and v.inventory_policy == 'deny'
+                          assign limit = v.inventory_quantity
+                        endif
+                        if v.available == false
+                          assign limit = 0
+                        endif
+                      -%}
+                      { "id": {{ v.id }}, "size": {{ v_size | json }}, "price": {{ v.price }}, "stock": {{ limit | at_least: 0 }} }{% unless forloop.last %},{% endunless %}
+                    {%- endfor -%}
+                  ]
+                }
+              </script>
             {%- endif -%}
           {%- endfor -%}
-        </div>
-      {%- endif -%}
-    </div>
-
-    <div class="eve-pack__info">
-      {%- if section.settings.badge != blank -%}<p class="eve-pack__badge">{{ section.settings.badge }}</p>{%- endif -%}
-      <h2 class="eve-pack__title">{{ section.settings.title }}</h2>
-      {%- if section.settings.text != blank -%}<div class="eve-pack__text rte">{{ section.settings.text }}</div>{%- endif -%}
-
-      <p class="eve-pack__price" aria-live="polite">
-        <span class="eve-pack__price-now" data-price-now></span>
-        <s class="eve-pack__price-was" data-price-was></s>
-        {%- if section.settings.discount_percent > 0 -%}
-          <span class="eve-pack__save">{{ section.settings.save_label | replace: '[percent]', section.settings.discount_percent }}</span>
-        {%- endif -%}
-      </p>
-
-      {%- if pieces.size == 0 -%}
-        <p class="eve-pack__empty">Add "Piece" blocks to this section and pick a product for each one.</p>
-      {%- else -%}
-        <fieldset class="eve-pack__mode">
-          <legend class="eve-pack__label">{{ section.settings.mode_label }}</legend>
-          <label class="eve-pack__mode-option">
-            <input type="radio" name="EvePackMode-{{ section_id }}" value="same" {% if section.settings.default_mode == 'same' %}checked{% endif %}>
-            <span>{{ section.settings.same_label }}</span>
-          </label>
-          <label class="eve-pack__mode-option">
-            <input type="radio" name="EvePackMode-{{ section_id }}" value="mix" {% if section.settings.default_mode == 'mix' %}checked{% endif %}>
-            <span>{{ section.settings.mix_label }}</span>
-          </label>
-        </fieldset>
-
-        <div class="eve-pack__same" data-same-wrap>
-          <p class="eve-pack__label">{{ section.settings.same_size_label }}</p>
-          <div class="eve-pack__sizes" role="radiogroup" aria-label="{{ section.settings.same_size_label | escape }}" data-same-sizes></div>
-        </div>
-
-        <ol class="eve-pack__pieces" data-mix-wrap>
-          {%- for block in pieces -%}
-            {%- assign p = block.settings.product -%}
-            <li class="eve-pack__piece" {{ block.shopify_attributes }}>
-              {%- if p.featured_image -%}
-                {{ p.featured_image | image_url: width: 160 | image_tag: loading: 'lazy', class: 'eve-pack__piece-img', alt: '' }}
-              {%- endif -%}
-              <div class="eve-pack__piece-body">
-                <p class="eve-pack__piece-title">
-                  {{ section.settings.piece_label | replace: '[n]', forloop.index }}:
-                  {{ p.title | default: 'Pick a product' }}{% if p.selected_or_first_available_variant.option1 and p.options.first == 'Color' %} · {{ p.selected_or_first_available_variant.option1 }}{% endif %}
-                </p>
-                <div class="eve-pack__sizes" role="radiogroup" aria-label="{{ section.settings.piece_label | replace: '[n]', forloop.index | escape }}" data-piece-sizes="{{ forloop.index0 }}"></div>
-              </div>
-            </li>
-          {%- endfor -%}
-        </ol>
-
-        <p class="eve-pack__error" role="alert" data-error hidden></p>
-
-        <button type="button" class="button button--primary eve-pack__add" data-add disabled>
-          <span data-add-text>{{ section.settings.button_label }}</span>
-        </button>
-        {%- if section.settings.note != blank -%}<p class="eve-pack__note">{{ section.settings.note }}</p>{%- endif -%}
+        {%- endfor -%}
       {%- endif -%}
     </div>
   </div>
-
-  <script type="application/json" data-pack-json>
-    {
-      "title": {{ section.settings.title | json }},
-      "discountPercent": {{ section.settings.discount_percent | json }},
-      "afterAdd": {{ section.settings.after_add | json }},
-      "defaultMode": {{ section.settings.default_mode | json }},
-      "moneyFormat": {{ shop.money_format | json }},
-      "text": {
-        "choose": {{ section.settings.choose_error | json }},
-        "soldOut": {{ section.settings.sold_out_error | json }},
-        "adding": {{ section.settings.adding_label | json }},
-        "button": {{ section.settings.button_label | json }}
-      },
-      "pieces": [
-        {%- for block in pieces -%}
-          {%- assign p = block.settings.product -%}
-          {%- assign size_index = -1 -%}
-          {%- if p -%}
-            {%- for opt in p.options_with_values -%}
-              {%- assign opt_name = opt.name | downcase -%}
-              {%- if opt_name contains 'size' -%}{%- assign size_index = forloop.index0 -%}{%- endif -%}
-            {%- endfor -%}
-          {%- endif -%}
-          {
-            "title": {{ p.title | json }},
-            "variants": [
-              {%- if p -%}
-                {%- for v in p.variants -%}
-                  {%- liquid
-                    if size_index >= 0
-                      assign v_size = v.options[size_index]
-                    else
-                      assign v_size = v.title
-                    endif
-                    assign limit = 999
-                    if v.inventory_management == 'shopify' and v.inventory_policy == 'deny'
-                      assign limit = v.inventory_quantity
-                    endif
-                    if v.available == false
-                      assign limit = 0
-                    endif
-                  -%}
-                  { "id": {{ v.id }}, "size": {{ v_size | json }}, "price": {{ v.price }}, "stock": {{ limit | at_least: 0 }} }{% unless forloop.last %},{% endunless %}
-                {%- endfor -%}
-              {%- endif -%}
-            ]
-          }{% unless forloop.last %},{% endunless %}
-        {%- endfor -%}
-      ]
-    }
-  </script>
 </div>
 
 <style>
-  #EvePack-{{ section_id }} { padding: {{ section.settings.padding_top }}px 0 {{ section.settings.padding_bottom }}px; }
-  .eve-pack__inner { display: grid; gap: 32px; align-items: start; }
-  @media (min-width: 990px) { .eve-pack__inner { grid-template-columns: 1fr 1fr; gap: 56px; } }
-  .eve-pack__image { width: 100%; height: auto; display: block; }
-  .eve-pack__thumbs { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
-  .eve-pack__thumb { width: 100%; height: auto; display: block; aspect-ratio: 3 / 4; object-fit: cover; }
-  .eve-pack__badge { display: inline-block; margin: 0 0 12px; padding: 4px 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; border: 1px solid currentColor; }
+  .eve-pack { display: grid; gap: 28px; align-items: start; }
+  @media (min-width: 990px) { .eve-pack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; } }
+  .eve-pack__image, .eve-pack__thumb { width: 100%; height: auto; display: block; }
+  .eve-pack__thumbs { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .eve-pack__thumbs--1 { grid-template-columns: 1fr; }
+  .eve-pack__thumb { aspect-ratio: 3 / 4; object-fit: cover; }
+  .eve-pack__badge { display: inline-block; margin: 0 0 12px; padding: 4px 10px; font-size: 12px; line-height: 1.4; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
   .eve-pack__title { margin: 0 0 12px; }
-  .eve-pack__text { margin-bottom: 16px; }
-  .eve-pack__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 0 0 24px; font-size: 22px; }
-  .eve-pack__price-was { opacity: .55; font-size: 16px; }
-  .eve-pack__save { font-size: 13px; padding: 2px 8px; background: rgba(var(--color-foreground, 0,0,0), .08); }
-  .eve-pack__mode { border: 0; padding: 0; margin: 0 0 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .eve-pack__label { font-weight: 600; margin: 0 0 10px; padding: 0; grid-column: 1 / -1; }
-  .eve-pack__mode-option { position: relative; cursor: pointer; }
-  .eve-pack__mode-option input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
-  .eve-pack__mode-option span { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 48px; padding: 8px 12px; border: 1px solid rgba(0,0,0,.25); }
-  .eve-pack__mode-option input:checked + span { border: 2px solid currentColor; font-weight: 600; }
-  .eve-pack__mode-option input:focus-visible + span { outline: 2px solid currentColor; outline-offset: 2px; }
+  .eve-pack__price { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 22px; line-height: 1.2; }
+  .eve-pack__price-now { font-weight: 600; }
+  .eve-pack__price-was { opacity: .6; font-size: 16px; }
+  .eve-pack__price-was:empty { display: none; }
+  .eve-pack__save { font-size: 13px; padding: 3px 8px; color: rgb(var(--color-price-discount-text, 227 0 36)); border: 1px solid currentColor; }
+  .eve-pack__text { margin: 0 0 24px; }
+  .eve-pack__group { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+  .eve-pack__label { display: block; float: none; width: 100%; padding: 0; margin: 0 0 10px; font-size: 14px; font-weight: 600; }
+  .eve-pack__mode-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .eve-pack__sizes { display: flex; flex-wrap: wrap; gap: 8px; }
-  .eve-pack__size { min-width: 48px; min-height: 44px; padding: 0 12px; border: 1px solid rgba(0,0,0,.25); background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  .eve-pack__size[aria-checked="true"] { border: 2px solid currentColor; font-weight: 600; }
-  .eve-pack__size:disabled { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
-  .eve-pack__size:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-  .eve-pack__same { margin-bottom: 24px; }
+  .eve-pack__option { position: relative; display: block; margin: 0; cursor: pointer; }
+  .eve-pack__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .eve-pack__option span { display: flex; align-items: center; justify-content: center; text-align: center; min-width: 48px; min-height: 44px; padding: 6px 12px; font-size: 14px; line-height: 1.2; border: 1px solid rgb(var(--color-foreground) / .3); border-radius: var(--inputs-radius, 0); background: rgb(var(--color-background)); color: rgb(var(--color-foreground)); }
+  .eve-pack__option--mode span { min-height: 48px; }
+  .eve-pack__option input:checked + span { background: rgb(var(--color-foreground)); border-color: rgb(var(--color-foreground)); color: rgb(var(--color-background)); }
+  .eve-pack__option input:focus-visible + span { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
+  .eve-pack__option input:disabled { cursor: not-allowed; }
+  .eve-pack__option input:disabled + span { opacity: .4; text-decoration: line-through; }
+  .eve-pack__includes { margin: 0 0 24px; font-size: 14px; }
+  .eve-pack__includes .eve-pack__label { margin-bottom: 4px; }
   .eve-pack__pieces { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 16px; }
-  .eve-pack__piece { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; }
+  .eve-pack__piece { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; padding: 0; margin: 0; }
   .eve-pack__piece-img { width: 64px; height: 85px; object-fit: cover; display: block; }
-  .eve-pack__piece-title { margin: 0 0 8px; font-weight: 600; }
-  .eve-pack__error { color: #b3261e; margin: 0 0 12px; }
+  .eve-pack__piece fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .eve-pack__error { margin: 0 0 12px; color: rgb(var(--color-price-discount-text, 179 38 30)); }
   .eve-pack__add { width: 100%; min-height: 52px; }
-  .eve-pack__note { font-size: 13px; opacity: .75; margin-top: 12px; }
-  [data-mode="same"] [data-mix-wrap] .eve-pack__sizes { display: none; }
-  [data-mode="same"] [data-mix-wrap] .eve-pack__piece-title { margin: 0; }
-  [data-mode="mix"] [data-same-wrap] { display: none; }
+  .eve-pack__add[aria-disabled="true"] { opacity: .5; }
+  .eve-pack__note { margin: 12px 0 0; font-size: 13px; opacity: .75; }
+  .eve-pack[data-mode="same"] [data-mix-wrap] { display: none; }
+  .eve-pack[data-mode="mix"] [data-same-wrap] { display: none; }
 </style>
 
 <script>
   (function () {
-    var root = document.getElementById('EvePack-{{ section_id }}');
+    var root = document.getElementById('EvePack-{{ section.id }}');
     if (!root || root.dataset.ready) return;
-    root.dataset.ready = '1';
     var dataEl = root.querySelector('[data-pack-json]');
     if (!dataEl) return;
+    root.dataset.ready = '1';
+
     var cfg = JSON.parse(dataEl.textContent);
-    var pieces = cfg.pieces.filter(function (p) { return p.variants.length; });
+    var pieces = [];
+    root.querySelectorAll('[data-piece-json]').forEach(function (el) {
+      var piece = JSON.parse(el.textContent);
+      if (piece.variants.length) pieces.push(piece);
+    });
     if (!pieces.length) return;
 
-    var state = { mode: cfg.defaultMode, same: null, mix: pieces.map(function () { return null; }) };
+    var uid = root.id;
+    var state = { mode: root.getAttribute('data-mode') || 'same', same: null, mix: pieces.map(function () { return null; }) };
     var addBtn = root.querySelector('[data-add]');
     var addText = root.querySelector('[data-add-text]');
     var errorEl = root.querySelector('[data-error]');
+    var busy = false;
 
     function money(cents) {
-      var f = cfg.moneyFormat || '{{ "{{amount}}" }}';
-      var n = (cents / 100);
-      var withDec = n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-      var noDec = Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-      return f.replace(/\{\{\s*(\w+)\s*\}\}/, function (_, k) {
-        if (k === 'amount_no_decimals') return noDec;
-        if (k === 'amount_with_comma_separator') return n.toFixed(2).replace('.', ',');
-        if (k === 'amount_no_decimals_with_comma_separator') return noDec.replace(/,/g, '.');
-        return withDec;
+      var n = cents / 100;
+      function group(str, sep) { return str.replace(/\B(?=(\d{3})+(?!\d))/g, sep); }
+      var dec = n.toFixed(2).split('.');
+      var whole = Math.round(n).toString();
+      return (cfg.moneyFormat || '{{ "{{amount}}" }}').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, key) {
+        if (key === 'amount_no_decimals') return group(whole, ',');
+        if (key === 'amount_with_comma_separator') return group(dec[0], '.') + ',' + dec[1];
+        if (key === 'amount_no_decimals_with_comma_separator') return group(whole, '.');
+        return group(dec[0], ',') + '.' + dec[1];
       });
     }
 
@@ -219,42 +289,23 @@
       for (var i = 0; i < piece.variants.length; i++) if (piece.variants[i].size === size) return piece.variants[i];
       return null;
     }
-
-    // Can this list of variants all be bought together, counting repeats of the same variant?
-    function fits(variants, extra) {
+    // Can all of these variants be bought together, counting repeats of the same variant?
+    function fits(variants) {
       var need = {};
-      variants.concat(extra || []).forEach(function (v) { if (v) need[v.id] = (need[v.id] || 0) + 1; });
-      return variants.concat(extra || []).every(function (v) { return v && need[v.id] <= v.stock; });
+      variants.forEach(function (v) { need[v.id] = (need[v.id] || 0) + 1; });
+      return variants.every(function (v) { return need[v.id] <= v.stock; });
     }
-
     function sameSizeOk(size) {
       var vs = pieces.map(function (p) { return variantFor(p, size); });
       return vs.every(Boolean) && fits(vs);
     }
     function mixSizeOk(index, size) {
       var v = variantFor(pieces[index], size);
-      if (!v || v.stock < 1) return false;
-      var others = state.mix.map(function (s, i) { return i === index || !s ? null : variantFor(pieces[i], s); }).filter(Boolean);
-      return fits(others, [v]);
+      if (!v) return false;
+      var vs = [v];
+      state.mix.forEach(function (s, i) { if (i !== index && s) vs.push(variantFor(pieces[i], s)); });
+      return fits(vs);
     }
-
-    function buildButtons(container, sizes, isOk, current, onPick) {
-      container.innerHTML = '';
-      sizes.forEach(function (size) {
-        var b = document.createElement('button');
-        b.type = 'button';
-        b.className = 'eve-pack__size';
-        b.setAttribute('role', 'radio');
-        b.textContent = size;
-        var ok = isOk(size);
-        b.disabled = !ok;
-        b.setAttribute('aria-checked', current === size ? 'true' : 'false');
-        if (!ok) b.setAttribute('aria-label', size + ', ' + cfg.text.soldOut);
-        b.addEventListener('click', function () { onPick(size); });
-        container.appendChild(b);
-      });
-    }
-
     function selected() {
       return pieces.map(function (p, i) {
         var size = state.mode === 'same' ? state.same : state.mix[i];
@@ -262,13 +313,85 @@
       });
     }
 
+    function buildSizes(container, name, sizes, onPick) {
+      return sizes.map(function (size) {
+        var label = document.createElement('label');
+        label.className = 'eve-pack__option';
+        var input = document.createElement('input');
+        input.type = 'radio';
+        input.name = name;
+        input.value = size;
+        var text = document.createElement('span');
+        text.textContent = size;
+        input.addEventListener('change', function () { onPick(size); });
+        label.appendChild(input);
+        label.appendChild(text);
+        container.appendChild(label);
+        return { size: size, input: input };
+      });
+    }
+    function syncSizes(options, current, isOk) {
+      options.forEach(function (o) {
+        var ok = isOk(o.size);
+        o.input.disabled = !ok && current !== o.size;
+        o.input.checked = current === o.size;
+        if (ok) o.input.removeAttribute('aria-label');
+        else o.input.setAttribute('aria-label', o.size + ', ' + cfg.text.soldOut);
+      });
+    }
+
+    var sameOptions = buildSizes(root.querySelector('[data-same-sizes]'), uid + '-same', sizesOf(pieces[0]), function (size) {
+      state.same = size;
+      render();
+    });
+
+    var mixWrap = root.querySelector('[data-mix-wrap]');
+    var mixOptions = pieces.map(function (piece, i) {
+      var li = document.createElement('li');
+      li.className = 'eve-pack__piece';
+      if (piece.image) {
+        var img = document.createElement('img');
+        img.className = 'eve-pack__piece-img';
+        img.src = piece.image;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.width = 64;
+        img.height = 85;
+        li.appendChild(img);
+      } else {
+        li.appendChild(document.createElement('span'));
+      }
+      var fieldset = document.createElement('fieldset');
+      var legend = document.createElement('legend');
+      legend.className = 'eve-pack__label';
+      legend.textContent = cfg.text.piece.replace('[n]', i + 1) + (piece.color ? ' · ' + piece.color : '');
+      var sizes = document.createElement('div');
+      sizes.className = 'eve-pack__sizes';
+      fieldset.appendChild(legend);
+      fieldset.appendChild(sizes);
+      li.appendChild(fieldset);
+      mixWrap.appendChild(li);
+      return buildSizes(sizes, uid + '-piece-' + i, sizesOf(piece), function (size) {
+        state.mix[i] = size;
+        render();
+      });
+    });
+
+    // "3 × Chantelle Dentelle Tanga · BLACK"
+    var groups = [];
+    pieces.forEach(function (piece) {
+      var name = piece.title + (piece.color ? ' · ' + piece.color : '');
+      var found = groups.filter(function (g) { return g.name === name; })[0];
+      if (found) found.count += 1;
+      else groups.push({ name: name, count: 1 });
+    });
+    root.querySelector('[data-includes]').textContent = groups.map(function (g) { return g.count + ' × ' + g.name; }).join(', ');
+
     function render() {
       root.setAttribute('data-mode', state.mode);
-      var sameWrap = root.querySelector('[data-same-sizes]');
-      buildButtons(sameWrap, sizesOf(pieces[0]), sameSizeOk, state.same, function (s) { state.same = s; render(); });
-      pieces.forEach(function (p, i) {
-        var c = root.querySelector('[data-piece-sizes="' + i + '"]');
-        if (c) buildButtons(c, sizesOf(p), function (s) { return mixSizeOk(i, s); }, state.mix[i], function (s) { state.mix[i] = s; render(); });
+      syncSizes(sameOptions, state.same, sameSizeOk);
+      mixOptions.forEach(function (options, i) {
+        syncSizes(options, state.mix[i], function (size) { return mixSizeOk(i, size); });
       });
 
       var vs = selected();
@@ -278,43 +401,63 @@
       root.querySelector('[data-price-now]').textContent = money(now);
       root.querySelector('[data-price-was]').textContent = cfg.discountPercent > 0 ? money(full) : '';
 
+      // The button stays focusable so a missing size can be explained on click.
       var ready = vs.every(Boolean) && fits(vs);
-      addBtn.disabled = !ready;
-      errorEl.hidden = true;
+      addBtn.setAttribute('aria-disabled', ready && !busy ? 'false' : 'true');
+      if (ready) errorEl.hidden = true;
     }
 
-    root.querySelectorAll('input[name="EvePackMode-{{ section_id }}"]').forEach(function (r) {
-      r.addEventListener('change', function () {
-        state.mode = r.value;
-        // Carry the shared size over to each piece when switching to mix, and back.
-        if (state.mode === 'mix' && state.same) state.mix = state.mix.map(function (s) { return s || state.same; });
+    root.querySelectorAll('input[name="EvePackMode-{{ section.id }}"]').forEach(function (radio) {
+      radio.addEventListener('change', function () {
+        if (!radio.checked) return;
+        state.mode = radio.value;
+        // Carry the shared size over to every piece when switching to mixed sizes.
+        if (state.mode === 'mix' && state.same) {
+          state.mix.forEach(function (s, i) {
+            if (!s && mixSizeOk(i, state.same)) state.mix[i] = state.same;
+          });
+        }
+        errorEl.hidden = true;
         render();
       });
     });
 
     addBtn.addEventListener('click', function () {
+      if (busy) return;
       var vs = selected();
-      if (!vs.every(Boolean)) { errorEl.textContent = cfg.text.choose; errorEl.hidden = false; return; }
+      if (!vs.every(Boolean) || !fits(vs)) {
+        errorEl.textContent = cfg.text.choose;
+        errorEl.hidden = false;
+        return;
+      }
+      // One reference per pack added, so two packs in the same cart stay apart.
       var packRef = 'P' + Date.now().toString(36).toUpperCase();
       var counts = {};
-      vs.forEach(function (v) { counts[v.id] = (counts[v.id] || 0) + 1; });
-      var items = Object.keys(counts).map(function (id) {
-        return { id: Number(id), quantity: counts[id], properties: { 'Pack': cfg.title, '_pack_ref': packRef } };
+      var order = [];
+      vs.forEach(function (v) {
+        if (!counts[v.id]) order.push(v.id);
+        counts[v.id] = (counts[v.id] || 0) + 1;
       });
-      addBtn.disabled = true;
+      var items = order.map(function (id) {
+        return { id: id, quantity: counts[id], properties: { 'Pack': cfg.title, '_pack_ref': packRef } };
+      });
+
+      busy = true;
       addText.textContent = cfg.text.adding;
-      fetch((window.Shopify && Shopify.routes ? Shopify.routes.root : '/') + 'cart/add.js', {
+      render();
+      fetch(cfg.cartAddUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
         body: JSON.stringify({ items: items })
-      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
+      })
+        .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
         .then(function (res) {
           if (!res.ok) throw new Error(res.body.description || res.body.message || cfg.text.soldOut);
           document.dispatchEvent(new CustomEvent('eve:pack-added', { detail: res.body }));
-          var root_url = (window.Shopify && Shopify.routes ? Shopify.routes.root : '/');
-          window.location.href = root_url + (cfg.afterAdd === 'checkout' ? 'checkout' : 'cart');
+          window.location.href = cfg.afterAdd === 'checkout' ? cfg.checkoutUrl : cfg.cartUrl;
         })
         .catch(function (e) {
+          busy = false;
           errorEl.textContent = e.message;
           errorEl.hidden = false;
           addText.textContent = cfg.text.button;
@@ -329,45 +472,61 @@
 {% schema %}
 {
   "name": "Pack builder",
-  "class": "section-eve-pack",
+  "tag": "section",
+  "class": "section",
   "settings": [
-    { "type": "text", "id": "title", "label": "Pack name (also shown on the order)", "default": "3 Black Pack" },
-    { "type": "text", "id": "badge", "label": "Badge", "default": "Pack of 3" },
-    { "type": "richtext", "id": "text", "label": "Description", "default": "<p>Your everyday favourite, three times over. Pick one size for all three or mix your sizes.</p>" },
-    { "type": "image_picker", "id": "image", "label": "Pack image", "info": "Leave empty to show the product photos of each piece" },
-    { "type": "range", "id": "discount_percent", "label": "Pack discount (%)", "min": 0, "max": 50, "step": 1, "unit": "%", "default": 15, "info": "Must match the automatic discount in Shopify admin, which gives the real price at checkout" },
-    { "type": "text", "id": "save_label", "label": "Saving label", "default": "Save [percent]%", "info": "[percent] is replaced with the discount" },
+    {
+      "type": "metaobject",
+      "id": "pack",
+      "label": "Pack",
+      "metaobject_type": "pack",
+      "info": "Leave empty on the pack page template, where the pack comes from the page itself. Pick a pack to show this section on any other page."
+    },
+    {
+      "type": "select",
+      "id": "section_width",
+      "label": "Width",
+      "options": [
+        { "value": "container", "label": "Boxed" },
+        { "value": "container-fluid", "label": "Wide" }
+      ],
+      "default": "container"
+    },
+    { "type": "header", "content": "Price" },
+    { "type": "text", "id": "save_label", "label": "Saving label", "default": "Save [percent]%", "info": "[percent] is replaced with the pack discount" },
+    { "type": "text", "id": "note", "label": "Small note under button", "default": "Pack price applied automatically at checkout.", "info": "Only shown when the pack has a discount" },
     { "type": "header", "content": "Sizes" },
     { "type": "text", "id": "mode_label", "label": "Size choice title", "default": "How do you want your sizes?" },
     { "type": "text", "id": "same_label", "label": "One size option", "default": "One size for all" },
     { "type": "text", "id": "mix_label", "label": "Mixed sizes option", "default": "Mix sizes" },
-    { "type": "select", "id": "default_mode", "label": "Selected by default", "default": "same", "options": [ { "value": "same", "label": "One size for all" }, { "value": "mix", "label": "Mix sizes" } ] },
     { "type": "text", "id": "same_size_label", "label": "One size title", "default": "Choose your size" },
+    { "type": "text", "id": "includes_label", "label": "Pack contents title", "default": "In this pack" },
     { "type": "text", "id": "piece_label", "label": "Piece label", "default": "Piece [n]", "info": "[n] is replaced with the piece number" },
     { "type": "header", "content": "Button" },
     { "type": "text", "id": "button_label", "label": "Button text", "default": "Add pack to cart" },
     { "type": "text", "id": "adding_label", "label": "Adding text", "default": "Adding..." },
     { "type": "text", "id": "choose_error", "label": "Missing size message", "default": "Please choose a size for every piece." },
     { "type": "text", "id": "sold_out_error", "label": "Sold out message", "default": "Sold out" },
-    { "type": "select", "id": "after_add", "label": "After adding", "default": "cart", "options": [ { "value": "cart", "label": "Go to cart" }, { "value": "checkout", "label": "Go to checkout" } ] },
-    { "type": "text", "id": "note", "label": "Small note under button", "default": "Pack price applied automatically at checkout." },
-    { "type": "header", "content": "Layout" },
-    { "type": "text", "id": "color_scheme", "label": "Color scheme class", "default": "background-1", "info": "Leave as is unless your theme uses another scheme name" },
-    { "type": "range", "id": "padding_top", "label": "Top padding", "min": 0, "max": 120, "step": 4, "unit": "px", "default": 40 },
-    { "type": "range", "id": "padding_bottom", "label": "Bottom padding", "min": 0, "max": 120, "step": 4, "unit": "px", "default": 40 }
-  ],
-  "blocks": [
     {
-      "type": "piece",
-      "name": "Piece",
-      "limit": 6,
-      "settings": [
-        { "type": "product", "id": "product", "label": "Product", "info": "Same product in every piece = single color pack. Different colors = multi color pack." }
+      "type": "select",
+      "id": "after_add",
+      "label": "After adding",
+      "default": "cart",
+      "options": [
+        { "value": "cart", "label": "Go to cart" },
+        { "value": "checkout", "label": "Go to checkout" }
       ]
-    }
+    },
+    { "type": "text", "id": "empty_text", "label": "Message when no pack is set", "default": "Pick a pack in this section's settings, or add products to the pack in Content > Metaobjects > Packs." },
+    { "type": "header", "content": "Colors" },
+    { "type": "color", "id": "bg_color", "label": "Background" },
+    { "type": "color", "id": "text_color", "label": "Text" },
+    { "type": "header", "content": "Section padding" },
+    { "type": "range", "id": "padding_top", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Top padding", "default": 40 },
+    { "type": "range", "id": "padding_bottom", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Bottom padding", "default": 60 }
   ],
   "presets": [
-    { "name": "Pack builder", "blocks": [ { "type": "piece" }, { "type": "piece" }, { "type": "piece" } ] }
+    { "name": "Pack builder" }
   ]
 }
 {% endschema %}
