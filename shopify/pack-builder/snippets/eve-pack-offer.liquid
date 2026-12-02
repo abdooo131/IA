@@ -46,6 +46,14 @@
       assign discount = pack.discount_percent.value | default: 0
       assign keep = 100 | minus: discount
       assign pack_price = full_price | times: keep | divided_by: 100.0 | round
+      assign fixed_price = pack.pack_price.value | default: 0 | times: 100 | round
+      if fixed_price > 0
+        assign pack_price = fixed_price
+        assign discount = 0
+        if full_price > pack_price
+          assign discount = full_price | minus: pack_price | times: 100.0 | divided_by: full_price | round
+        endif
+      endif
       assign pack_money = pack_price | money
       assign offer_shown = true
     -%}
@@ -54,7 +62,7 @@
         <span class="eve-pack-offer__title">{{ pack.title.value }}</span>
         <span class="eve-pack-offer__price">
           {{ offer_price_text | replace: '[count]', piece_count | replace: '[price]', pack_money }}
-          {%- if discount > 0 %} <s>{{ full_price | money }}</s>{%- endif -%}
+          {%- if full_price > pack_price %} <s>{{ full_price | money }}</s>{%- endif -%}
         </span>
       </span>
       {%- if discount > 0 -%}

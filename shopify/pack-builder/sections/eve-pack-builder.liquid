@@ -10,7 +10,7 @@
   section can also be dropped on any other page and pointed at a pack.
 
   Pack fields used here: title, badge, description, image, products,
-  pieces, discount_percent, default_size_mode.
+  pieces, discount_percent, pack_price (optional fixed price, wins over the percent), default_size_mode.
 
   "products" + "pieces" work together: the products are repeated in order
   until the pack has "pieces" items. One product and 3 pieces = a 3 of the
@@ -28,6 +28,7 @@
 
   assign pack_title = pack.title.value
   assign discount = pack.discount_percent.value | default: 0
+  assign fixed_price = pack.pack_price.value | default: 0 | times: 100 | round
   assign default_mode = 'same'
   if pack.default_size_mode.value == 'Mix sizes'
     assign default_mode = 'mix'
@@ -93,9 +94,7 @@
             <p class="eve-pack__price">
               <span class="eve-pack__price-now" data-price-now></span>
               <s class="eve-pack__price-was" data-price-was></s>
-              {%- if discount > 0 -%}
-                <span class="eve-pack__save">{{ section.settings.save_label | replace: '[percent]', discount }}</span>
-              {%- endif -%}
+              <span class="eve-pack__save" data-save hidden></span>
             </p>
             <p class="eve-pack__price-detail" data-price-detail></p>
           </div>
@@ -140,9 +139,9 @@
           <button type="button" class="eve-pack__add btn btn-primary button--full-width" data-add>
             <span data-add-text>{{ section.settings.button_label }}</span>
           </button>
-          {%- if discount > 0 and section.settings.note != blank -%}
+          {%- if section.settings.note != blank -%}{%- if discount > 0 or fixed_price > 0 -%}
             <p class="eve-pack__note">{{ section.settings.note }}</p>
-          {%- endif -%}
+          {%- endif -%}{%- endif -%}
 
           <div class="eve-pack__rows">
             {%- if section.settings.show_description and first_product.description != blank -%}
@@ -177,6 +176,8 @@
           {
             "title": {{ pack_title | json }},
             "discountPercent": {{ discount | json }},
+            "fixedPrice": {{ fixed_price | json }},
+            "saveLabel": {{ section.settings.save_label | json }},
             "afterAdd": {{ section.settings.after_add | json }},
             "moneyFormat": {{ shop.money_format | json }},
             "cartAddUrl": {{ routes.cart_add_url | append: '.js' | json }},
@@ -529,9 +530,14 @@
       var vs = selected();
       var full = 0;
       pieces.forEach(function (p, i) { full += (vs[i] || p.variants[0]).price; });
-      var now = Math.round(full * (100 - (cfg.discountPercent || 0)) / 100);
+      // A fixed pack price from the admin wins over the discount percent.
+      var now = cfg.fixedPrice > 0 ? cfg.fixedPrice : Math.round(full * (100 - (cfg.discountPercent || 0)) / 100);
+      var pct = full > now ? Math.round((full - now) * 100 / full) : 0;
+      var saveEl = root.querySelector('[data-save]');
+      saveEl.hidden = !(pct > 0 && cfg.saveLabel);
+      saveEl.textContent = (cfg.saveLabel || '').replace('[percent]', pct);
       root.querySelector('[data-price-now]').textContent = money(now);
-      root.querySelector('[data-price-was]').textContent = cfg.discountPercent > 0 ? money(full) : '';
+      root.querySelector('[data-price-was]').textContent = full > now ? money(full) : '';
       var detail = [];
       if (pieces.length > 1 && cfg.text.perPiece) detail.push(cfg.text.perPiece.replace('[price]', money(Math.round(now / pieces.length))));
       if (full > now && cfg.text.youSave) detail.push(cfg.text.youSave.replace('[amount]', money(full - now)));
