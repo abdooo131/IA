@@ -272,7 +272,7 @@
       function group(str, sep) { return str.replace(/\B(?=(\d{3})+(?!\d))/g, sep); }
       var dec = n.toFixed(2).split('.');
       var whole = Math.round(n).toString();
-      return (cfg.moneyFormat || '{{ "{{amount}}" }}').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, key) {
+      return (cfg.moneyFormat || '{' + '{amount}' + '}').replace(/\{\{\s*(\w+)\s*\}\}/, function (_, key) {
         if (key === 'amount_no_decimals') return group(whole, ',');
         if (key === 'amount_with_comma_separator') return group(dec[0], '.') + ',' + dec[1];
         if (key === 'amount_no_decimals_with_comma_separator') return group(whole, '.');
