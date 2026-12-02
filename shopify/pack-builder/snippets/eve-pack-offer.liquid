@@ -1,0 +1,80 @@
+{%- comment -%}
+  Pack offer for the product page.
+  Shows a link to every pack (Content > Metaobjects > Packs) that contains
+  this product. Renders nothing when the product is in no pack.
+
+  Usage, in a "Custom liquid" block of the product page:
+  {% render 'eve-pack-offer', product: product, price_text: '[count] for [price]', save_text: 'Save [percent]%' %}
+
+  Accepts:
+  - product: {Object} the product on the page.
+  - price_text: {String} "[count]" and "[price]" are replaced (optional).
+  - save_text: {String} "[percent]" is replaced (optional).
+{%- endcomment -%}
+{%- liquid
+  assign offer_price_text = price_text | default: '[count] for [price]'
+  assign offer_save_text = save_text | default: 'Save [percent]%'
+  assign offer_shown = false
+-%}
+{%- for pack in metaobjects.pack.values -%}
+  {%- liquid
+    assign pack_products = pack.products.value
+    assign product_count = 0
+    assign in_pack = false
+    for p in pack_products
+      assign product_count = product_count | plus: 1
+      if p.id == product.id
+        assign in_pack = true
+      endif
+    endfor
+  -%}
+  {%- if in_pack -%}
+    {%- liquid
+      assign piece_count = pack.pieces.value | default: product_count
+      if piece_count < product_count
+        assign piece_count = product_count
+      endif
+      assign full_price = 0
+      for i in (1..piece_count)
+        assign wanted = forloop.index0 | modulo: product_count
+        for p in pack_products
+          if forloop.index0 == wanted
+            assign full_price = full_price | plus: p.price
+          endif
+        endfor
+      endfor
+      assign discount = pack.discount_percent.value | default: 0
+      assign keep = 100 | minus: discount
+      assign pack_price = full_price | times: keep | divided_by: 100.0 | round
+      assign pack_money = pack_price | money
+      assign offer_shown = true
+    -%}
+    <a class="eve-pack-offer" href="{{ pack.system.url }}">
+      <span class="eve-pack-offer__text">
+        <span class="eve-pack-offer__title">{{ pack.title.value }}</span>
+        <span class="eve-pack-offer__price">
+          {{ offer_price_text | replace: '[count]', piece_count | replace: '[price]', pack_money }}
+          {%- if discount > 0 %} <s>{{ full_price | money }}</s>{%- endif -%}
+        </span>
+      </span>
+      {%- if discount > 0 -%}
+        <span class="eve-pack-offer__save">{{ offer_save_text | replace: '[percent]', discount }}</span>
+      {%- endif -%}
+      <svg class="eve-pack-offer__arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M5.5 2.5 11 8l-5.5 5.5" stroke="currentColor" stroke-width="1.2"/></svg>
+    </a>
+  {%- endif -%}
+{%- endfor -%}
+{%- if offer_shown -%}
+  <style>
+    .eve-pack-offer { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border: 1px solid rgb(var(--color-foreground)); color: rgb(var(--color-foreground)); text-decoration: none; transition: background-color .15s ease, color .15s ease; }
+    .eve-pack-offer:hover { background: rgb(var(--color-foreground)); color: rgb(var(--color-background)); }
+    .eve-pack-offer:focus-visible { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 3px; }
+    .eve-pack-offer__text { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+    .eve-pack-offer__title { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+    .eve-pack-offer__price { font-size: 14px; }
+    .eve-pack-offer__price s { opacity: .6; }
+    .eve-pack-offer__save { flex: 0 0 auto; padding: 4px 9px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #fff; background: rgb(var(--color-price-discount-text, 227 0 36)); }
+    .eve-pack-offer__arrow { flex: 0 0 auto; }
+    @media (prefers-reduced-motion: reduce) { .eve-pack-offer { transition: none; } }
+  </style>
+{%- endif -%}

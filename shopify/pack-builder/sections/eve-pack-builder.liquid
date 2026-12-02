@@ -35,12 +35,21 @@
 
   assign pack_products = pack.products.value
   assign product_count = 0
+  assign first_product = blank
   for p in pack_products
+    if product_count == 0
+      assign first_product = p
+    endif
     assign product_count = product_count | plus: 1
   endfor
   assign piece_count = pack.pieces.value | default: product_count
   if piece_count < product_count
     assign piece_count = product_count
+  endif
+
+  assign photos_per_product = 4
+  if product_count > 1
+    assign photos_per_product = 2
   endif
 
   assign heading_tag = 'h2'
@@ -55,18 +64,23 @@
       {%- if product_count == 0 -%}
         <p class="eve-pack__empty">{{ section.settings.empty_text }}</p>
       {%- else -%}
-        <div class="eve-pack__media">
+        <div class="eve-pack__gallery" data-gallery>
           {%- if pack.image.value != blank -%}
-            {{ pack.image.value | image_url: width: 1400 | image_tag: loading: 'eager', class: 'eve-pack__image', alt: pack_title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1000, 1400' }}
-          {%- else -%}
-            <div class="eve-pack__thumbs eve-pack__thumbs--{{ product_count }}">
-              {%- for p in pack_products -%}
-                {%- if p.featured_image -%}
-                  {{ p.featured_image | image_url: width: 1400 | image_tag: loading: 'eager', class: 'eve-pack__thumb', alt: p.title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1000, 1400' }}
-                {%- endif -%}
-              {%- endfor -%}
+            <div class="eve-pack__photo">
+              {{ pack.image.value | image_url: width: 1600 | image_tag: loading: 'eager', fetchpriority: 'high', alt: pack_title, sizes: '(min-width: 990px) 55vw, 90vw', widths: '400, 600, 800, 1100, 1600' }}
             </div>
           {%- endif -%}
+          {%- for p in pack_products -%}
+            {%- assign shown = 0 -%}
+            {%- for media in p.media -%}
+              {%- if media.media_type == 'image' and shown < photos_per_product -%}
+                {%- assign shown = shown | plus: 1 -%}
+                <div class="eve-pack__photo">
+                  {{ media | image_url: width: 1600 | image_tag: loading: 'lazy', alt: p.title, sizes: '(min-width: 990px) 55vw, 90vw', widths: '400, 600, 800, 1100, 1600' }}
+                </div>
+              {%- endif -%}
+            {%- endfor -%}
+          {%- endfor -%}
         </div>
 
         <div class="eve-pack__info">
@@ -75,41 +89,48 @@
           {%- endif -%}
           <{{ heading_tag }} class="eve-pack__title h2">{{ pack_title }}</{{ heading_tag }}>
 
-          <p class="eve-pack__price" aria-live="polite">
-            <span class="eve-pack__price-now" data-price-now></span>
-            <s class="eve-pack__price-was" data-price-was></s>
-            {%- if discount > 0 -%}
-              <span class="eve-pack__save">{{ section.settings.save_label | replace: '[percent]', discount }}</span>
-            {%- endif -%}
-          </p>
+          <div class="eve-pack__pricing" aria-live="polite">
+            <p class="eve-pack__price">
+              <span class="eve-pack__price-now" data-price-now></span>
+              <s class="eve-pack__price-was" data-price-was></s>
+              {%- if discount > 0 -%}
+                <span class="eve-pack__save">{{ section.settings.save_label | replace: '[percent]', discount }}</span>
+              {%- endif -%}
+            </p>
+            <p class="eve-pack__price-detail" data-price-detail></p>
+          </div>
 
           {%- if pack.description.value != blank -%}
             <div class="eve-pack__text rte">{{ pack.description | metafield_tag }}</div>
           {%- endif -%}
 
-          <fieldset class="eve-pack__group eve-pack__mode">
-            <legend class="eve-pack__label">{{ section.settings.mode_label }}</legend>
-            <div class="eve-pack__mode-options">
-              <label class="eve-pack__option eve-pack__option--mode">
+          <div class="eve-pack__contents">
+            <p class="eve-pack__label" id="EvePackContents-{{ section.id }}">{{ section.settings.includes_label }}</p>
+            <ul class="eve-pack__tray" aria-labelledby="EvePackContents-{{ section.id }}" data-tray></ul>
+          </div>
+
+          <div class="eve-pack__group" role="radiogroup" aria-labelledby="EvePackModeLabel-{{ section.id }}">
+            <div class="eve-pack__label-row">
+              <p class="eve-pack__label" id="EvePackModeLabel-{{ section.id }}">{{ section.settings.mode_label }}</p>
+              {%- if section.settings.show_size_guide -%}
+                <button type="button" class="eve-pack__guide" data-size-guide hidden>{{ section.settings.size_guide_label }}</button>
+              {%- endif -%}
+            </div>
+            <div class="eve-pack__segments">
+              <label class="eve-pack__segment">
                 <input type="radio" name="EvePackMode-{{ section.id }}" value="same" {% if default_mode == 'same' %}checked{% endif %}>
                 <span>{{ section.settings.same_label }}</span>
               </label>
-              <label class="eve-pack__option eve-pack__option--mode">
+              <label class="eve-pack__segment">
                 <input type="radio" name="EvePackMode-{{ section.id }}" value="mix" {% if default_mode == 'mix' %}checked{% endif %}>
                 <span>{{ section.settings.mix_label }}</span>
               </label>
             </div>
-          </fieldset>
+          </div>
 
-          <div data-same-wrap>
-            <fieldset class="eve-pack__group">
-              <legend class="eve-pack__label">{{ section.settings.same_size_label }}</legend>
-              <div class="eve-pack__sizes" data-same-sizes></div>
-            </fieldset>
-            <p class="eve-pack__includes">
-              <span class="eve-pack__label">{{ section.settings.includes_label }}</span>
-              <span data-includes></span>
-            </p>
+          <div class="eve-pack__group" role="radiogroup" aria-labelledby="EvePackSameLabel-{{ section.id }}" data-same-wrap>
+            <p class="eve-pack__label" id="EvePackSameLabel-{{ section.id }}">{{ section.settings.same_size_label }}</p>
+            <div class="eve-pack__sizes" data-same-sizes></div>
           </div>
 
           <ol class="eve-pack__pieces" data-mix-wrap></ol>
@@ -122,6 +143,34 @@
           {%- if discount > 0 and section.settings.note != blank -%}
             <p class="eve-pack__note">{{ section.settings.note }}</p>
           {%- endif -%}
+
+          <div class="eve-pack__rows">
+            {%- if section.settings.show_description and first_product.description != blank -%}
+              <details class="eve-pack__row">
+                <summary>{{ section.settings.description_label }}</summary>
+                <div class="eve-pack__row-body rte">{{ first_product.description }}</div>
+              </details>
+            {%- endif -%}
+            {%- for block in section.blocks -%}
+              {%- if block.settings.heading != blank -%}
+                <details class="eve-pack__row" {{ block.shopify_attributes }}>
+                  <summary>{{ block.settings.heading }}</summary>
+                  <div class="eve-pack__row-body rte">{{ block.settings.content }}</div>
+                </details>
+              {%- endif -%}
+            {%- endfor -%}
+            {%- if section.settings.product_link_label != blank and product_count == 1 -%}
+              <a class="eve-pack__solo-link" href="{{ first_product.url }}">{{ section.settings.product_link_label }}</a>
+            {%- endif -%}
+          </div>
+        </div>
+
+        <div class="eve-pack__bar" data-bar hidden>
+          <div class="eve-pack__bar-text">
+            <span class="eve-pack__bar-title">{{ pack_title }}</span>
+            <span class="eve-pack__bar-price" data-bar-price></span>
+          </div>
+          <button type="button" class="eve-pack__bar-add btn btn-primary" data-bar-add>{{ section.settings.button_label }}</button>
         </div>
 
         <script type="application/json" data-pack-json>
@@ -138,7 +187,10 @@
               "soldOut": {{ section.settings.sold_out_error | json }},
               "adding": {{ section.settings.adding_label | json }},
               "button": {{ section.settings.button_label | json }},
-              "piece": {{ section.settings.piece_label | json }}
+              "piece": {{ section.settings.piece_label | json }},
+              "perPiece": {{ section.settings.per_piece_label | json }},
+              "youSave": {{ section.settings.you_save_label | json }},
+              "noSize": {{ section.settings.no_size_label | json }}
             }
           }
         </script>
@@ -166,7 +218,7 @@
                 endif
                 assign thumb = ''
                 if p.featured_image
-                  assign thumb = p.featured_image | image_url: width: 200
+                  assign thumb = p.featured_image | image_url: width: 240
                 endif
               -%}
               <script type="application/json" data-piece-json>
@@ -200,48 +252,112 @@
         {%- endfor -%}
       {%- endif -%}
     </div>
+
+    {%- comment -%} The store's own size guide popup. Its button is hidden, ours opens it. {%- endcomment -%}
+    {%- if section.settings.show_size_guide and product_count > 0 -%}
+      <div class="eve-pack__guide-source">{% render 'size-chart-dynamic', product: first_product %}</div>
+    {%- endif -%}
   </div>
 </div>
 
 <style>
-  .eve-pack { display: grid; gap: 28px; align-items: start; }
-  @media (min-width: 990px) { .eve-pack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; } }
-  .eve-pack__image, .eve-pack__thumb { width: 100%; height: auto; display: block; }
-  .eve-pack__thumbs { display: grid; gap: 6px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .eve-pack__thumbs--1 { grid-template-columns: 1fr; }
-  .eve-pack__thumb { aspect-ratio: 3 / 4; object-fit: cover; }
-  .eve-pack__badge { display: inline-block; margin: 0 0 12px; padding: 4px 10px; font-size: 12px; line-height: 1.4; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
-  .eve-pack__title { margin: 0 0 12px; }
-  .eve-pack__price { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 22px; line-height: 1.2; }
-  .eve-pack__price-now { font-weight: 600; }
-  .eve-pack__price-was { opacity: .6; font-size: 16px; }
+  .eve-pack { display: grid; gap: 24px; align-items: start; }
+  .eve-pack p { margin-top: 0; }
+
+  /* Gallery: swipe on phones, editorial grid on desktop */
+  .eve-pack__gallery { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .eve-pack__gallery::-webkit-scrollbar { display: none; }
+  .eve-pack__photo { flex: 0 0 84%; scroll-snap-align: center; background: rgb(var(--color-foreground) / .04); }
+  .eve-pack__photo:only-child { flex-basis: 100%; }
+  .eve-pack__photo img { display: block; width: 100%; height: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+
+  .eve-pack__badge { display: inline-block; margin: 0 0 14px; padding: 5px 10px; font-size: 11px; line-height: 1.3; letter-spacing: .14em; text-transform: uppercase; border: 1px solid rgb(var(--color-foreground)); }
+  .eve-pack__title { margin: 0 0 14px; }
+  .eve-pack__pricing { margin: 0 0 20px; }
+  .eve-pack__price { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 4px; line-height: 1.2; }
+  .eve-pack__price-now { font-size: 26px; font-weight: 600; }
+  .eve-pack__price-was { font-size: 16px; opacity: .55; }
   .eve-pack__price-was:empty { display: none; }
-  .eve-pack__save { font-size: 13px; padding: 3px 8px; color: rgb(var(--color-price-discount-text, 227 0 36)); border: 1px solid currentColor; }
+  .eve-pack__save { padding: 4px 9px; font-size: 12px; font-weight: 600; letter-spacing: .04em; color: #fff; background: rgb(var(--color-price-discount-text, 227 0 36)); }
+  .eve-pack__price-detail { margin: 0; font-size: 14px; opacity: .75; }
+  .eve-pack__price-detail:empty { display: none; }
   .eve-pack__text { margin: 0 0 24px; }
-  .eve-pack__group { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
-  .eve-pack__label { display: block; float: none; width: 100%; padding: 0; margin: 0 0 10px; font-size: 14px; font-weight: 600; }
-  .eve-pack__mode-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .eve-pack__text > :last-child { margin-bottom: 0; }
+
+  .eve-pack__label { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+  .eve-pack__label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .eve-pack__guide { padding: 0 0 2px; margin: 0 0 10px; border: 0; border-bottom: 1px solid currentColor; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; }
+  .eve-pack__guide-source .ec-size-chart-btn-wrap { display: none; }
+  .eve-pack__group, .eve-pack__contents { margin: 0 0 24px; }
+
+  /* What is in the pack */
+  .eve-pack__tray { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+  .eve-pack__slot { position: relative; width: 72px; margin: 0; padding: 0; }
+  .eve-pack__slot img, .eve-pack__slot-blank { display: block; width: 72px; height: 96px; object-fit: cover; background: rgb(var(--color-foreground) / .06); }
+  .eve-pack__slot-size { position: absolute; left: 0; top: 76px; min-width: 28px; padding: 2px 6px; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
+  .eve-pack__slot-size[data-empty] { color: rgb(var(--color-foreground)); background: rgb(var(--color-background) / .9); }
+  .eve-pack__slot-name { display: block; margin-top: 6px; font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+
+  /* One size for all / Mix sizes */
+  .eve-pack__segments { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid rgb(var(--color-foreground)); }
+  .eve-pack__segment { position: relative; display: block; margin: 0; cursor: pointer; }
+  .eve-pack__segment input, .eve-pack__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .eve-pack__segment span { display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 8px 10px; font-size: 14px; line-height: 1.2; text-align: center; transition: background-color .15s ease, color .15s ease; }
+  .eve-pack__segment input:checked + span { color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
+  .eve-pack__segment input:focus-visible + span, .eve-pack__option input:focus-visible + span { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 3px; }
+
   .eve-pack__sizes { display: flex; flex-wrap: wrap; gap: 8px; }
   .eve-pack__option { position: relative; display: block; margin: 0; cursor: pointer; }
-  .eve-pack__option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-  .eve-pack__option span { display: flex; align-items: center; justify-content: center; text-align: center; min-width: 48px; min-height: 44px; padding: 6px 12px; font-size: 14px; line-height: 1.2; border: 1px solid rgb(var(--color-foreground) / .3); border-radius: var(--inputs-radius, 0); background: rgb(var(--color-background)); color: rgb(var(--color-foreground)); }
-  .eve-pack__option--mode span { min-height: 48px; }
-  .eve-pack__option input:checked + span { background: rgb(var(--color-foreground)); border-color: rgb(var(--color-foreground)); color: rgb(var(--color-background)); }
-  .eve-pack__option input:focus-visible + span { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
+  .eve-pack__option span { display: flex; align-items: center; justify-content: center; min-width: 52px; min-height: 48px; padding: 6px 12px; font-size: 14px; line-height: 1.2; border: 1px solid rgb(var(--color-foreground) / .25); border-radius: var(--inputs-radius, 0); transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+  .eve-pack__option:hover input:not(:disabled) + span { border-color: rgb(var(--color-foreground)); }
+  .eve-pack__option input:checked + span { color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); border-color: rgb(var(--color-foreground)); }
   .eve-pack__option input:disabled { cursor: not-allowed; }
-  .eve-pack__option input:disabled + span { opacity: .4; text-decoration: line-through; }
-  .eve-pack__includes { margin: 0 0 24px; font-size: 14px; }
-  .eve-pack__includes .eve-pack__label { margin-bottom: 4px; }
-  .eve-pack__pieces { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 16px; }
-  .eve-pack__piece { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: start; padding: 0; margin: 0; }
-  .eve-pack__piece-img { width: 64px; height: 85px; object-fit: cover; display: block; }
-  .eve-pack__piece fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-  .eve-pack__error { margin: 0 0 12px; color: rgb(var(--color-price-discount-text, 179 38 30)); }
-  .eve-pack__add { width: 100%; min-height: 52px; }
-  .eve-pack__add[aria-disabled="true"] { opacity: .5; }
-  .eve-pack__note { margin: 12px 0 0; font-size: 13px; opacity: .75; }
+  .eve-pack__option input:disabled + span { color: rgb(var(--color-foreground) / .4); border-color: rgb(var(--color-foreground) / .12); background: linear-gradient(to top right, transparent calc(50% - .5px), rgb(var(--color-foreground) / .25) calc(50% - .5px), rgb(var(--color-foreground) / .25) calc(50% + .5px), transparent calc(50% + .5px)); }
+
+  .eve-pack__pieces { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 18px; }
+  .eve-pack__piece { margin: 0; padding: 0; }
+
+  .eve-pack__error { margin: 0 0 12px; font-size: 14px; color: rgb(var(--color-price-discount-text, 179 38 30)); }
+  .eve-pack__add { width: 100%; min-height: 54px; }
+  .eve-pack__add[aria-disabled="true"], .eve-pack__bar-add[aria-disabled="true"] { opacity: .45; }
+  .eve-pack__note { margin: 12px 0 0; font-size: 13px; text-align: center; opacity: .7; }
+
+  /* Collapsible rows */
+  .eve-pack__rows { margin-top: 32px; border-bottom: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-pack__rows:empty { display: none; }
+  .eve-pack__row { border-top: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-pack__row summary { position: relative; display: block; padding: 16px 32px 16px 0; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; list-style: none; }
+  .eve-pack__row summary::-webkit-details-marker { display: none; }
+  .eve-pack__row summary::before, .eve-pack__row summary::after { content: ""; position: absolute; right: 4px; top: 50%; width: 12px; height: 1px; background: currentColor; transition: transform .2s ease; }
+  .eve-pack__row summary::after { transform: rotate(90deg); }
+  .eve-pack__row[open] summary::after { transform: rotate(0deg); }
+  .eve-pack__row summary:focus-visible { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
+  .eve-pack__row-body { padding: 0 0 20px; font-size: 14px; }
+  .eve-pack__row-body img { max-width: 100%; height: auto; }
+  .eve-pack__solo-link { display: block; padding: 16px 0; border-top: 1px solid rgb(var(--color-foreground) / .15); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; color: inherit; }
+
+  /* Sticky button on phones */
+  .eve-pack__bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; align-items: center; gap: 12px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgb(var(--color-background)); border-top: 1px solid rgb(var(--color-foreground) / .15); transform: translateY(110%); transition: transform .25s ease; }
+  .eve-pack__bar[data-visible] { transform: none; }
+  .eve-pack__bar-text { flex: 1 1 auto; min-width: 0; display: grid; }
+  .eve-pack__bar-title { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; opacity: .75; }
+  .eve-pack__bar-price { font-size: 16px; font-weight: 600; }
+  .eve-pack__bar-add { flex: 0 0 auto; min-height: 46px; }
+
   .eve-pack[data-mode="same"] [data-mix-wrap] { display: none; }
   .eve-pack[data-mode="mix"] [data-same-wrap] { display: none; }
+
+  @media (min-width: 990px) {
+    .eve-pack { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 64px; }
+    .eve-pack__gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; overflow: visible; }
+    .eve-pack__photo:first-child, .eve-pack__photo:last-child:nth-child(even) { grid-column: 1 / -1; }
+    .eve-pack__info { position: sticky; top: calc(var(--header-height, 0px) + 24px); max-width: 520px; }
+    .eve-pack__price-now { font-size: 30px; }
+    .eve-pack__bar { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .eve-pack__bar, .eve-pack__segment span, .eve-pack__option span, .eve-pack__row summary::after { transition: none; }
+  }
 </style>
 
 <script>
@@ -265,6 +381,8 @@
     var addBtn = root.querySelector('[data-add]');
     var addText = root.querySelector('[data-add-text]');
     var errorEl = root.querySelector('[data-error]');
+    var bar = root.querySelector('[data-bar]');
+    var barAdd = root.querySelector('[data-bar-add]');
     var busy = false;
 
     function money(cents) {
@@ -306,11 +424,9 @@
       state.mix.forEach(function (s, i) { if (i !== index && s) vs.push(variantFor(pieces[i], s)); });
       return fits(vs);
     }
+    function sizeOf(index) { return state.mode === 'same' ? state.same : state.mix[index]; }
     function selected() {
-      return pieces.map(function (p, i) {
-        var size = state.mode === 'same' ? state.same : state.mix[i];
-        return size ? variantFor(p, size) : null;
-      });
+      return pieces.map(function (p, i) { var size = sizeOf(i); return size ? variantFor(p, size) : null; });
     }
 
     function buildSizes(container, name, sizes, onPick) {
@@ -349,27 +465,16 @@
     var mixOptions = pieces.map(function (piece, i) {
       var li = document.createElement('li');
       li.className = 'eve-pack__piece';
-      if (piece.image) {
-        var img = document.createElement('img');
-        img.className = 'eve-pack__piece-img';
-        img.src = piece.image;
-        img.alt = '';
-        img.loading = 'lazy';
-        img.width = 64;
-        img.height = 85;
-        li.appendChild(img);
-      } else {
-        li.appendChild(document.createElement('span'));
-      }
-      var fieldset = document.createElement('fieldset');
-      var legend = document.createElement('legend');
-      legend.className = 'eve-pack__label';
-      legend.textContent = cfg.text.piece.replace('[n]', i + 1) + (piece.color ? ' · ' + piece.color : '');
+      var label = document.createElement('p');
+      label.className = 'eve-pack__label';
+      label.id = uid + '-piece-label-' + i;
+      label.textContent = cfg.text.piece.replace('[n]', i + 1) + (piece.color ? ' · ' + piece.color : '');
       var sizes = document.createElement('div');
       sizes.className = 'eve-pack__sizes';
-      fieldset.appendChild(legend);
-      fieldset.appendChild(sizes);
-      li.appendChild(fieldset);
+      sizes.setAttribute('role', 'radiogroup');
+      sizes.setAttribute('aria-labelledby', label.id);
+      li.appendChild(label);
+      li.appendChild(sizes);
       mixWrap.appendChild(li);
       return buildSizes(sizes, uid + '-piece-' + i, sizesOf(piece), function (size) {
         state.mix[i] = size;
@@ -377,15 +482,34 @@
       });
     });
 
-    // "3 × Chantelle Dentelle Tanga · BLACK"
-    var groups = [];
-    pieces.forEach(function (piece) {
-      var name = piece.title + (piece.color ? ' · ' + piece.color : '');
-      var found = groups.filter(function (g) { return g.name === name; })[0];
-      if (found) found.count += 1;
-      else groups.push({ name: name, count: 1 });
+    // One slot per piece, showing its photo and the size chosen for it.
+    var tray = root.querySelector('[data-tray]');
+    var slots = pieces.map(function (piece) {
+      var li = document.createElement('li');
+      li.className = 'eve-pack__slot';
+      var media;
+      if (piece.image) {
+        media = document.createElement('img');
+        media.src = piece.image;
+        media.alt = '';
+        media.width = 72;
+        media.height = 96;
+        media.loading = 'lazy';
+      } else {
+        media = document.createElement('span');
+        media.className = 'eve-pack__slot-blank';
+      }
+      var size = document.createElement('span');
+      size.className = 'eve-pack__slot-size';
+      var name = document.createElement('span');
+      name.className = 'eve-pack__slot-name';
+      name.textContent = piece.color || piece.title;
+      li.appendChild(media);
+      li.appendChild(size);
+      li.appendChild(name);
+      tray.appendChild(li);
+      return { el: li, size: size, piece: piece };
     });
-    root.querySelector('[data-includes]').textContent = groups.map(function (g) { return g.count + ' × ' + g.name; }).join(', ');
 
     function render() {
       root.setAttribute('data-mode', state.mode);
@@ -394,16 +518,31 @@
         syncSizes(options, state.mix[i], function (size) { return mixSizeOk(i, size); });
       });
 
+      slots.forEach(function (slot, i) {
+        var size = sizeOf(i);
+        slot.size.textContent = size || '?';
+        if (size) slot.size.removeAttribute('data-empty');
+        else slot.size.setAttribute('data-empty', '');
+        slot.el.setAttribute('aria-label', slot.piece.title + (slot.piece.color ? ', ' + slot.piece.color : '') + ', ' + (size || cfg.text.noSize));
+      });
+
       var vs = selected();
       var full = 0;
       pieces.forEach(function (p, i) { full += (vs[i] || p.variants[0]).price; });
       var now = Math.round(full * (100 - (cfg.discountPercent || 0)) / 100);
       root.querySelector('[data-price-now]').textContent = money(now);
       root.querySelector('[data-price-was]').textContent = cfg.discountPercent > 0 ? money(full) : '';
+      var detail = [];
+      if (pieces.length > 1 && cfg.text.perPiece) detail.push(cfg.text.perPiece.replace('[price]', money(Math.round(now / pieces.length))));
+      if (full > now && cfg.text.youSave) detail.push(cfg.text.youSave.replace('[amount]', money(full - now)));
+      root.querySelector('[data-price-detail]').textContent = detail.join(' · ');
+      if (bar) root.querySelector('[data-bar-price]').textContent = money(now);
 
-      // The button stays focusable so a missing size can be explained on click.
+      // The buttons stay focusable so a missing size can be explained on click.
       var ready = vs.every(Boolean) && fits(vs);
-      addBtn.setAttribute('aria-disabled', ready && !busy ? 'false' : 'true');
+      var disabled = ready && !busy ? 'false' : 'true';
+      addBtn.setAttribute('aria-disabled', disabled);
+      if (barAdd) barAdd.setAttribute('aria-disabled', disabled);
       if (ready) errorEl.hidden = true;
     }
 
@@ -422,12 +561,27 @@
       });
     });
 
-    addBtn.addEventListener('click', function () {
+    function showError(message) {
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
+
+    function finish() {
+      busy = false;
+      addText.textContent = cfg.text.button;
+      render();
+    }
+
+    function addPack(trigger) {
       if (busy) return;
       var vs = selected();
       if (!vs.every(Boolean) || !fits(vs)) {
-        errorEl.textContent = cfg.text.choose;
-        errorEl.hidden = false;
+        showError(cfg.text.choose);
+        if (trigger === barAdd) {
+          var target = root.querySelector('.eve-pack__segments');
+          var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+        }
         return;
       }
       // One reference per pack added, so two packs in the same cart stay apart.
@@ -438,32 +592,68 @@
         if (!counts[v.id]) order.push(v.id);
         counts[v.id] = (counts[v.id] || 0) + 1;
       });
-      var items = order.map(function (id) {
-        return { id: id, quantity: counts[id], properties: { 'Pack': cfg.title, '_pack_ref': packRef } };
-      });
+      var payload = {
+        items: order.map(function (id) {
+          return { id: id, quantity: counts[id], properties: { 'Pack': cfg.title, '_pack_ref': packRef } };
+        })
+      };
+      // Same flow as the theme's own product form: ask for the cart drawer markup with the add.
+      var drawer = cfg.afterAdd === 'drawer' ? document.querySelector('cart-drawer') : null;
+      if (drawer && typeof drawer.getSectionsToRender === 'function' && typeof drawer.renderContents === 'function') {
+        payload.sections = drawer.getSectionsToRender().map(function (s) { return s.id; });
+        payload.sections_url = window.location.pathname;
+      } else {
+        drawer = null;
+      }
 
       busy = true;
       addText.textContent = cfg.text.adding;
       render();
       fetch(cfg.cartAddUrl, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-        body: JSON.stringify({ items: items })
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify(payload)
       })
         .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
         .then(function (res) {
           if (!res.ok) throw new Error(res.body.description || res.body.message || cfg.text.soldOut);
           document.dispatchEvent(new CustomEvent('eve:pack-added', { detail: res.body }));
+          if (drawer && res.body.sections) {
+            try {
+              if (typeof drawer.setActiveElement === 'function') drawer.setActiveElement(trigger);
+              drawer.renderContents(res.body);
+              if (drawer.classList.contains('is-empty')) drawer.classList.remove('is-empty');
+              finish();
+              return;
+            } catch (e) { /* fall back to the cart page */ }
+          }
           window.location.href = cfg.afterAdd === 'checkout' ? cfg.checkoutUrl : cfg.cartUrl;
         })
         .catch(function (e) {
-          busy = false;
-          errorEl.textContent = e.message;
-          errorEl.hidden = false;
-          addText.textContent = cfg.text.button;
-          render();
+          showError(e.message);
+          finish();
         });
-    });
+    }
+
+    addBtn.addEventListener('click', function () { addPack(addBtn); });
+    if (barAdd) barAdd.addEventListener('click', function () { addPack(barAdd); });
+
+    // The sticky bar shows once the main button has scrolled off screen.
+    if (bar && 'IntersectionObserver' in window) {
+      bar.hidden = false;
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) bar.removeAttribute('data-visible');
+        else bar.setAttribute('data-visible', '');
+      }).observe(addBtn);
+    }
+
+    // Our size guide link opens the store's own size guide popup.
+    var guide = root.querySelector('[data-size-guide]');
+    var guideSource = document.getElementById('ecSizeChartOpen');
+    if (guide && guideSource) {
+      guide.hidden = false;
+      guide.addEventListener('click', function () { guideSource.click(); });
+    }
 
     render();
   })();
@@ -494,14 +684,19 @@
     },
     { "type": "header", "content": "Price" },
     { "type": "text", "id": "save_label", "label": "Saving label", "default": "Save [percent]%", "info": "[percent] is replaced with the pack discount" },
+    { "type": "text", "id": "per_piece_label", "label": "Price per piece", "default": "[price] per piece", "info": "[price] is replaced. Leave empty to hide." },
+    { "type": "text", "id": "you_save_label", "label": "Amount saved", "default": "You save [amount]", "info": "[amount] is replaced. Leave empty to hide." },
     { "type": "text", "id": "note", "label": "Small note under button", "default": "Pack price applied automatically at checkout.", "info": "Only shown when the pack has a discount" },
     { "type": "header", "content": "Sizes" },
+    { "type": "text", "id": "includes_label", "label": "Pack contents title", "default": "In this pack" },
+    { "type": "text", "id": "no_size_label", "label": "No size chosen yet", "default": "size not chosen", "info": "Read out by screen readers" },
     { "type": "text", "id": "mode_label", "label": "Size choice title", "default": "How do you want your sizes?" },
     { "type": "text", "id": "same_label", "label": "One size option", "default": "One size for all" },
     { "type": "text", "id": "mix_label", "label": "Mixed sizes option", "default": "Mix sizes" },
     { "type": "text", "id": "same_size_label", "label": "One size title", "default": "Choose your size" },
-    { "type": "text", "id": "includes_label", "label": "Pack contents title", "default": "In this pack" },
     { "type": "text", "id": "piece_label", "label": "Piece label", "default": "Piece [n]", "info": "[n] is replaced with the piece number" },
+    { "type": "checkbox", "id": "show_size_guide", "label": "Show the size guide link", "default": true, "info": "Opens the same size guide as the product page" },
+    { "type": "text", "id": "size_guide_label", "label": "Size guide link", "default": "Size guide" },
     { "type": "header", "content": "Button" },
     { "type": "text", "id": "button_label", "label": "Button text", "default": "Add pack to cart" },
     { "type": "text", "id": "adding_label", "label": "Adding text", "default": "Adding..." },
@@ -511,19 +706,34 @@
       "type": "select",
       "id": "after_add",
       "label": "After adding",
-      "default": "cart",
+      "default": "drawer",
       "options": [
+        { "value": "drawer", "label": "Open the cart drawer" },
         { "value": "cart", "label": "Go to cart" },
         { "value": "checkout", "label": "Go to checkout" }
       ]
     },
+    { "type": "header", "content": "Details" },
+    { "type": "checkbox", "id": "show_description", "label": "Show the product description", "default": true },
+    { "type": "text", "id": "description_label", "label": "Description title", "default": "Description" },
+    { "type": "text", "id": "product_link_label", "label": "Link to the single product", "default": "Buy a single piece instead", "info": "Leave empty to hide" },
     { "type": "text", "id": "empty_text", "label": "Message when no pack is set", "default": "Pick a pack in this section's settings, or add products to the pack in Content > Metaobjects > Packs." },
     { "type": "header", "content": "Colors" },
     { "type": "color", "id": "bg_color", "label": "Background" },
     { "type": "color", "id": "text_color", "label": "Text" },
     { "type": "header", "content": "Section padding" },
-    { "type": "range", "id": "padding_top", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Top padding", "default": 40 },
-    { "type": "range", "id": "padding_bottom", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Bottom padding", "default": 60 }
+    { "type": "range", "id": "padding_top", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Top padding", "default": 32 },
+    { "type": "range", "id": "padding_bottom", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Bottom padding", "default": 72 }
+  ],
+  "blocks": [
+    {
+      "type": "row",
+      "name": "Collapsible row",
+      "settings": [
+        { "type": "text", "id": "heading", "label": "Heading", "default": "Delivery and returns" },
+        { "type": "richtext", "id": "content", "label": "Content" }
+      ]
+    }
   ],
   "presets": [
     { "name": "Pack builder" }
