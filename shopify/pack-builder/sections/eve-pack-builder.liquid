@@ -86,18 +86,19 @@
       {%- if product_count == 0 -%}
         <p class="eve-pack__empty">{{ section.settings.empty_text }}</p>
       {%- else -%}
-        <div class="eve-pack__gallery" data-gallery>
+        <div class="eve-pack__gallery{% if auto_colors %} eve-pack__gallery--auto{% endif %}" data-gallery>
           {%- if pack.image.value != blank -%}
             <div class="eve-pack__photo">
               {{ pack.image.value | image_url: width: 1600 | image_tag: loading: 'eager', fetchpriority: 'high', alt: pack_title, sizes: '(min-width: 990px) 55vw, 90vw', widths: '400, 600, 800, 1100, 1600' }}
             </div>
           {%- endif -%}
+          {%- if auto_colors -%}{%- assign photos_per_product = 1 -%}{%- endif -%}
           {%- for p in pack_products -%}
             {%- assign shown = 0 -%}
             {%- for media in p.media -%}
               {%- if media.media_type == 'image' and shown < photos_per_product -%}
                 {%- assign shown = shown | plus: 1 -%}
-                <div class="eve-pack__photo">
+                <div class="eve-pack__photo"{% if auto_colors %} data-pool-photo="{{ p.id }}"{% if forloop.parentloop.index > piece_count %} hidden{% endif %}{% endif %}>
                   {{ media | image_url: width: 1600 | image_tag: loading: 'lazy', alt: p.title, sizes: '(min-width: 990px) 55vw, 90vw', widths: '400, 600, 800, 1100, 1600' }}
                 </div>
               {%- endif -%}
@@ -269,6 +270,7 @@
               -%}
               <script type="application/json" data-piece-json>
                 {
+                  "id": {{ p.id | json }},
                   "title": {{ p.title | json }},
                   "color": {{ color | json }},
                   "swatch": {{ swatch | append: '' | json }},
@@ -315,6 +317,9 @@
   .eve-pack__gallery { display: flex; gap: 8px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .eve-pack__gallery::-webkit-scrollbar { display: none; }
   .eve-pack__photo { flex: 0 0 84%; scroll-snap-align: center; background: rgb(var(--color-foreground) / .04); }
+  .eve-pack__photo { position: relative; }
+  .eve-pack__photo[hidden] { display: none; }
+  .eve-pack__photo-tag { position: absolute; left: 12px; bottom: 12px; padding: 5px 10px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--color-foreground)); background: rgb(var(--color-background)); }
   .eve-pack__photo:only-child { flex-basis: 100%; }
   .eve-pack__photo img { display: block; width: 100%; height: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
 
@@ -332,7 +337,7 @@
   .eve-pack__text > :last-child { margin-bottom: 0; }
 
   .eve-pack__slot img[hidden], .eve-pack__slot-blank[hidden] { display: none; }
-  .eve-pack__auto-note { margin: 10px 0 0; font-size: 13px; opacity: .75; }
+  .eve-pack__auto-note { margin: 12px 0 0; font-size: 13px; opacity: .75; }
   .eve-pack__label { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
   .eve-pack__label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .eve-pack__guide { padding: 0 0 2px; margin: 0 0 10px; border: 0; border-bottom: 1px solid currentColor; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; }
@@ -340,14 +345,14 @@
   .eve-pack__group, .eve-pack__contents { margin: 0 0 24px; }
 
   /* What is in the pack */
-  .eve-pack__tray { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 0; }
-  .eve-pack__slot { position: relative; width: 64px; margin: 0; padding: 0; }
-  .eve-pack__slot img, .eve-pack__slot-blank { display: block; box-sizing: border-box; width: 48px; height: 48px; object-fit: cover; border: 1px solid rgb(var(--color-foreground) / .25); background: rgb(var(--color-foreground) / .06); }
+  .eve-pack__tray { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; }
+  .eve-pack__slot { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 12px 6px 6px; border: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-pack__slot img, .eve-pack__slot-blank { display: block; flex: 0 0 auto; box-sizing: border-box; width: 24px; height: 24px; object-fit: cover; border: 1px solid rgb(var(--color-foreground) / .2); background: rgb(var(--color-foreground) / .06); }
   .eve-pack__slot-blank[data-unknown] { border-style: dashed; background: none; }
-  .eve-pack__slot-size { display: none; position: absolute; left: 30px; top: 30px; min-width: 24px; padding: 1px 5px; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
+  .eve-pack__slot-size { display: none; order: 3; min-width: 22px; padding: 1px 5px; font-size: 11px; font-weight: 600; line-height: 16px; text-align: center; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
   .eve-pack[data-mode="mix"] .eve-pack__slot-size { display: block; }
-  .eve-pack__slot-size[data-empty] { color: rgb(var(--color-foreground)); background: rgb(var(--color-background)); outline: 1px solid rgb(var(--color-foreground) / .25); }
-  .eve-pack__slot-name { display: block; margin-top: 6px; font-size: 11px; line-height: 1.3; letter-spacing: .04em; text-transform: uppercase; opacity: .75; }
+  .eve-pack__slot-size[data-empty] { color: rgb(var(--color-foreground)); background: none; outline: 1px solid rgb(var(--color-foreground) / .25); }
+  .eve-pack__slot-name { font-size: 12px; line-height: 1.3; letter-spacing: .06em; text-transform: uppercase; }
 
   /* One size for all / Mix sizes */
   .eve-pack__segments { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid rgb(var(--color-foreground)); }
@@ -402,6 +407,8 @@
     .eve-pack { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 64px; }
     .eve-pack__gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; overflow: visible; }
     .eve-pack__photo:first-child, .eve-pack__photo:last-child:nth-child(even) { grid-column: 1 / -1; }
+    .eve-pack__gallery--auto { grid-template-columns: repeat(3, 1fr); }
+    .eve-pack__gallery.eve-pack__gallery--auto .eve-pack__photo:nth-child(n) { grid-column: auto; }
     .eve-pack__info { position: sticky; top: calc(var(--header-height, 0px) + 24px); max-width: 520px; }
     .eve-pack__price-now { font-size: 30px; }
     .eve-pack__bar { display: none; }
@@ -601,8 +608,8 @@
       li.className = 'eve-pack__slot';
       var img = document.createElement('img');
       img.alt = '';
-      img.width = 48;
-      img.height = 48;
+      img.width = 24;
+      img.height = 24;
       img.hidden = true;
       var blank = document.createElement('span');
       blank.className = 'eve-pack__slot-blank';
@@ -617,6 +624,45 @@
       tray.appendChild(li);
       return { el: li, size: size, img: img, blank: blank, name: name };
     });
+
+    // Automatic colours: the gallery shows the photos of the colours in the pack right now.
+    var gallery = root.querySelector('[data-gallery]');
+    var poolPhotos = {};
+    if (auto) {
+      root.querySelectorAll('[data-pool-photo]').forEach(function (el) {
+        var id = el.getAttribute('data-pool-photo');
+        poolPhotos[id] = el;
+        pool.forEach(function (p) {
+          if (String(p.id) !== id || !p.color) return;
+          var tag = document.createElement('span');
+          tag.className = 'eve-pack__photo-tag';
+          tag.textContent = p.color;
+          el.appendChild(tag);
+        });
+      });
+    }
+    var shownPhotos = '';
+    function showPhotos(list) {
+      var key = list.map(function (p) { return p.id; }).join(',');
+      if (!list.length || key === shownPhotos) return;
+      shownPhotos = key;
+      Object.keys(poolPhotos).forEach(function (id) { poolPhotos[id].hidden = true; });
+      list.forEach(function (p) {
+        var el = poolPhotos[p.id];
+        if (!el) return;
+        el.hidden = false;
+        gallery.appendChild(el);
+      });
+      gallery.scrollLeft = 0;
+    }
+    // Before a size is picked: the colours with the most stock overall.
+    function topColors() {
+      return pool.map(function (p, k) {
+        var total = 0;
+        p.variants.forEach(function (v) { total += v.stock; });
+        return { p: p, k: k, total: total };
+      }).sort(function (x, y) { return y.total - x.total || x.k - y.k; }).slice(0, count).map(function (c) { return c.p; });
+    }
 
     function render() {
       root.setAttribute('data-mode', state.mode);
@@ -646,6 +692,11 @@
         slot.el.setAttribute('aria-label', (piece ? piece.title + ', ' : '') + colour + ', ' + (size || cfg.text.noSize));
         if (auto) mixLabels[i].textContent = cfg.text.piece.replace('[n]', i + 1) + (piece && piece.color ? ' · ' + piece.color : '');
       });
+
+      if (auto) {
+        var known = cur.filter(Boolean);
+        showPhotos(known.length === count ? known : topColors());
+      }
 
       var vs = selected(cur);
       var full = 0;
