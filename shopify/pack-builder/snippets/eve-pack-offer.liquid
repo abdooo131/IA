@@ -72,6 +72,22 @@
     </a>
   {%- endif -%}
 {%- endfor -%}
+{%- for ms in metaobjects.pack_style.values -%}
+  {%- assign in_style = false -%}
+  {%- for mp in ms.products.value -%}
+    {%- if mp.id == product.id -%}{%- assign in_style = true -%}{%- endif -%}
+  {%- endfor -%}
+  {%- if in_style -%}
+    {%- assign offer_shown = true -%}
+    <a class="eve-pack-offer" href="{{ ms.system.url }}">
+      <span class="eve-pack-offer__text">
+        <span class="eve-pack-offer__title">{{ maker_title | default: 'Make your own pack' }}</span>
+        <span class="eve-pack-offer__price">{{ maker_text | default: 'Choose your colors and save' }}</span>
+      </span>
+      <svg class="eve-pack-offer__arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M5.5 2.5 11 8l-5.5 5.5" stroke="currentColor" stroke-width="1.2"/></svg>
+    </a>
+  {%- endif -%}
+{%- endfor -%}
 {%- if offer_shown -%}
   <style>
     .eve-pack-offer { display: flex; align-items: center; gap: 12px; margin: 12px 0; padding: 12px 14px; border: 1px solid rgb(var(--color-foreground)); color: rgb(var(--color-foreground)); text-decoration: none; transition: background-color .15s ease, color .15s ease; }

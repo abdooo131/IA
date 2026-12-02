@@ -193,6 +193,17 @@
                 </details>
               {%- endif -%}
             {%- endfor -%}
+            {%- if section.settings.maker_link_label != blank -%}
+              {%- assign maker_url = '' -%}
+              {%- for ms in metaobjects.pack_style.values -%}
+                {%- for mp in ms.products.value -%}
+                  {%- if mp.id == first_product.id -%}{%- assign maker_url = ms.system.url -%}{%- endif -%}
+                {%- endfor -%}
+              {%- endfor -%}
+              {%- if maker_url != blank -%}
+                <a class="eve-pack__solo-link" href="{{ maker_url }}">{{ section.settings.maker_link_label }}</a>
+              {%- endif -%}
+            {%- endif -%}
             {%- if section.settings.product_link_label != blank and product_count == 1 -%}
               <a class="eve-pack__solo-link" href="{{ first_product.url }}">{{ section.settings.product_link_label }}</a>
             {%- endif -%}
@@ -897,6 +908,7 @@
     { "type": "checkbox", "id": "show_description", "label": "Show the product description", "default": true },
     { "type": "text", "id": "description_label", "label": "Description title", "default": "Description" },
     { "type": "text", "id": "product_link_label", "label": "Link to the single product", "default": "Buy a single piece instead", "info": "Leave empty to hide" },
+    { "type": "text", "id": "maker_link_label", "label": "Make your own pack link", "default": "Or make your own pack" },
     { "type": "text", "id": "empty_text", "label": "Message when no pack is set", "default": "Pick a pack in this section's settings, or add products to the pack in Content > Metaobjects > Packs." },
     { "type": "header", "content": "Colors" },
     { "type": "color", "id": "bg_color", "label": "Background" },
