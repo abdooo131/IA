@@ -44,13 +44,33 @@
     assign product_count = product_count | plus: 1
   endfor
   assign piece_count = pack.pieces.value | default: product_count
-  if piece_count < product_count
-    assign piece_count = product_count
+
+  comment
+    Automatic colours: the products are a pool, and the builder gives the
+    shopper different colours that are in stock in the size she picks.
+  endcomment
+  assign auto_colors = false
+  if pack.auto_colors.value == true and product_count > 1
+    assign auto_colors = true
+  endif
+  if auto_colors
+    if piece_count > product_count
+      assign piece_count = product_count
+    endif
+    assign emit_count = product_count
+  else
+    if piece_count < product_count
+      assign piece_count = product_count
+    endif
+    assign emit_count = piece_count
   endif
 
   assign photos_per_product = 4
   if product_count > 1
     assign photos_per_product = 2
+  endif
+  if product_count > 4
+    assign photos_per_product = 1
   endif
 
   assign heading_tag = 'h2'
@@ -106,6 +126,9 @@
           <div class="eve-pack__contents">
             <p class="eve-pack__label" id="EvePackContents-{{ section.id }}">{{ section.settings.includes_label }}</p>
             <ul class="eve-pack__tray" aria-labelledby="EvePackContents-{{ section.id }}" data-tray></ul>
+            {%- if auto_colors and section.settings.auto_note != blank -%}
+              <p class="eve-pack__auto-note">{{ section.settings.auto_note | replace: '[count]', piece_count }}</p>
+            {%- endif -%}
           </div>
 
           <div class="eve-pack__group" role="radiogroup" aria-labelledby="EvePackModeLabel-{{ section.id }}">
@@ -177,6 +200,8 @@
             "title": {{ pack_title | json }},
             "discountPercent": {{ discount | json }},
             "fixedPrice": {{ fixed_price | json }},
+            "autoColors": {{ auto_colors | json }},
+            "pieceCount": {{ piece_count | json }},
             "saveLabel": {{ section.settings.save_label | json }},
             "afterAdd": {{ section.settings.after_add | json }},
             "moneyFormat": {{ shop.money_format | json }},
@@ -191,12 +216,13 @@
               "piece": {{ section.settings.piece_label | json }},
               "perPiece": {{ section.settings.per_piece_label | json }},
               "youSave": {{ section.settings.you_save_label | json }},
-              "noSize": {{ section.settings.no_size_label | json }}
+              "noSize": {{ section.settings.no_size_label | json }},
+              "autoColor": {{ section.settings.auto_color_label | json }}
             }
           }
         </script>
 
-        {%- for i in (1..piece_count) -%}
+        {%- for i in (1..emit_count) -%}
           {%- assign wanted = forloop.index0 | modulo: product_count -%}
           {%- for p in pack_products -%}
             {%- if forloop.index0 == wanted -%}
@@ -285,6 +311,8 @@
   .eve-pack__text { margin: 0 0 24px; }
   .eve-pack__text > :last-child { margin-bottom: 0; }
 
+  .eve-pack__slot img[hidden], .eve-pack__slot-blank[hidden] { display: none; }
+  .eve-pack__auto-note { margin: 10px 0 0; font-size: 13px; opacity: .75; }
   .eve-pack__label { margin: 0 0 10px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
   .eve-pack__label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
   .eve-pack__guide { padding: 0 0 2px; margin: 0 0 10px; border: 0; border-bottom: 1px solid currentColor; background: none; color: inherit; font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer; }
@@ -370,15 +398,22 @@
     root.dataset.ready = '1';
 
     var cfg = JSON.parse(dataEl.textContent);
-    var pieces = [];
+    var pool = [];
     root.querySelectorAll('[data-piece-json]').forEach(function (el) {
       var piece = JSON.parse(el.textContent);
-      if (piece.variants.length) pieces.push(piece);
+      if (piece.variants.length) pool.push(piece);
     });
-    if (!pieces.length) return;
+    if (!pool.length) return;
+
+    // Fixed packs: one pool entry per piece. Automatic colours: the pool is
+    // every colour on offer and each piece gets one that is in stock.
+    var auto = !!cfg.autoColors && pool.length > 1;
+    var count = auto ? Math.max(1, Math.min(cfg.pieceCount || pool.length, pool.length)) : pool.length;
+    var indexes = [];
+    for (var n = 0; n < count; n++) indexes.push(n);
 
     var uid = root.id;
-    var state = { mode: root.getAttribute('data-mode') || 'same', same: null, mix: pieces.map(function () { return null; }) };
+    var state = { mode: root.getAttribute('data-mode') || 'same', same: null, mix: indexes.map(function () { return null; }) };
     var addBtn = root.querySelector('[data-add]');
     var addText = root.querySelector('[data-add-text]');
     var errorEl = root.querySelector('[data-error]');
@@ -414,20 +449,59 @@
       variants.forEach(function (v) { need[v.id] = (need[v.id] || 0) + 1; });
       return variants.every(function (v) { return need[v.id] <= v.stock; });
     }
+    function allSizes() {
+      var seen = [];
+      pool.forEach(function (p) { sizesOf(p).forEach(function (s) { if (seen.indexOf(s) === -1) seen.push(s); }); });
+      return seen;
+    }
+    // Give every piece that has a size a different colour in stock in that size.
+    // Colours earlier in the pack's product list are used first. Null when impossible.
+    function assignColors(sizes) {
+      var used = {};
+      var result = sizes.map(function () { return null; });
+      function go(i) {
+        if (i === sizes.length) return true;
+        if (!sizes[i]) return go(i + 1);
+        for (var k = 0; k < pool.length; k++) {
+          if (used[k]) continue;
+          var v = variantFor(pool[k], sizes[i]);
+          if (!v || v.stock < 1) continue;
+          used[k] = true;
+          result[i] = pool[k];
+          if (go(i + 1)) return true;
+          used[k] = false;
+          result[i] = null;
+        }
+        return false;
+      }
+      return go(0) ? result : null;
+    }
     function sameSizeOk(size) {
-      var vs = pieces.map(function (p) { return variantFor(p, size); });
+      if (auto) return !!assignColors(indexes.map(function () { return size; }));
+      var vs = pool.map(function (p) { return variantFor(p, size); });
       return vs.every(Boolean) && fits(vs);
     }
     function mixSizeOk(index, size) {
-      var v = variantFor(pieces[index], size);
+      if (auto) {
+        var sizes = state.mix.slice();
+        sizes[index] = size;
+        return !!assignColors(sizes);
+      }
+      var v = variantFor(pool[index], size);
       if (!v) return false;
       var vs = [v];
-      state.mix.forEach(function (s, i) { if (i !== index && s) vs.push(variantFor(pieces[i], s)); });
+      state.mix.forEach(function (s, i) { if (i !== index && s) vs.push(variantFor(pool[i], s)); });
       return fits(vs);
     }
     function sizeOf(index) { return state.mode === 'same' ? state.same : state.mix[index]; }
-    function selected() {
-      return pieces.map(function (p, i) { var size = sizeOf(i); return size ? variantFor(p, size) : null; });
+    // The product behind each piece right now (null while its colour is not known yet).
+    function current() {
+      if (!auto) return pool;
+      return assignColors(indexes.map(sizeOf)) || indexes.map(function () { return null; });
+    }
+    function selected(cur) {
+      cur = cur || current();
+      return indexes.map(function (i) { var size = sizeOf(i); return size && cur[i] ? variantFor(cur[i], size) : null; });
     }
 
     function buildSizes(container, name, sizes, onPick) {
@@ -457,19 +531,22 @@
       });
     }
 
-    var sameOptions = buildSizes(root.querySelector('[data-same-sizes]'), uid + '-same', sizesOf(pieces[0]), function (size) {
+    var sameOptions = buildSizes(root.querySelector('[data-same-sizes]'), uid + '-same', auto ? allSizes() : sizesOf(pool[0]), function (size) {
       state.same = size;
       render();
     });
 
     var mixWrap = root.querySelector('[data-mix-wrap]');
-    var mixOptions = pieces.map(function (piece, i) {
+    var mixLabels = [];
+    var mixOptions = indexes.map(function (i) {
+      var piece = auto ? null : pool[i];
       var li = document.createElement('li');
       li.className = 'eve-pack__piece';
       var label = document.createElement('p');
       label.className = 'eve-pack__label';
       label.id = uid + '-piece-label-' + i;
-      label.textContent = cfg.text.piece.replace('[n]', i + 1) + (piece.color ? ' · ' + piece.color : '');
+      label.textContent = cfg.text.piece.replace('[n]', i + 1) + (piece && piece.color ? ' · ' + piece.color : '');
+      mixLabels.push(label);
       var sizes = document.createElement('div');
       sizes.className = 'eve-pack__sizes';
       sizes.setAttribute('role', 'radiogroup');
@@ -477,7 +554,7 @@
       li.appendChild(label);
       li.appendChild(sizes);
       mixWrap.appendChild(li);
-      return buildSizes(sizes, uid + '-piece-' + i, sizesOf(piece), function (size) {
+      return buildSizes(sizes, uid + '-piece-' + i, auto ? allSizes() : sizesOf(piece), function (size) {
         state.mix[i] = size;
         render();
       });
@@ -485,31 +562,26 @@
 
     // One slot per piece, showing its photo and the size chosen for it.
     var tray = root.querySelector('[data-tray]');
-    var slots = pieces.map(function (piece) {
+    var slots = indexes.map(function () {
       var li = document.createElement('li');
       li.className = 'eve-pack__slot';
-      var media;
-      if (piece.image) {
-        media = document.createElement('img');
-        media.src = piece.image;
-        media.alt = '';
-        media.width = 72;
-        media.height = 96;
-        media.loading = 'lazy';
-      } else {
-        media = document.createElement('span');
-        media.className = 'eve-pack__slot-blank';
-      }
+      var img = document.createElement('img');
+      img.alt = '';
+      img.width = 72;
+      img.height = 96;
+      img.hidden = true;
+      var blank = document.createElement('span');
+      blank.className = 'eve-pack__slot-blank';
       var size = document.createElement('span');
       size.className = 'eve-pack__slot-size';
       var name = document.createElement('span');
       name.className = 'eve-pack__slot-name';
-      name.textContent = piece.color || piece.title;
-      li.appendChild(media);
+      li.appendChild(img);
+      li.appendChild(blank);
       li.appendChild(size);
       li.appendChild(name);
       tray.appendChild(li);
-      return { el: li, size: size, piece: piece };
+      return { el: li, size: size, img: img, blank: blank, name: name };
     });
 
     function render() {
@@ -519,17 +591,26 @@
         syncSizes(options, state.mix[i], function (size) { return mixSizeOk(i, size); });
       });
 
+      var cur = current();
       slots.forEach(function (slot, i) {
         var size = sizeOf(i);
+        var piece = cur[i];
         slot.size.textContent = size || '?';
         if (size) slot.size.removeAttribute('data-empty');
         else slot.size.setAttribute('data-empty', '');
-        slot.el.setAttribute('aria-label', slot.piece.title + (slot.piece.color ? ', ' + slot.piece.color : '') + ', ' + (size || cfg.text.noSize));
+        var hasImage = !!(piece && piece.image);
+        if (hasImage && slot.img.getAttribute('src') !== piece.image) slot.img.src = piece.image;
+        slot.img.hidden = !hasImage;
+        slot.blank.hidden = hasImage;
+        var colour = piece ? (piece.color || piece.title) : cfg.text.autoColor;
+        slot.name.textContent = colour;
+        slot.el.setAttribute('aria-label', (piece ? piece.title + ', ' : '') + colour + ', ' + (size || cfg.text.noSize));
+        if (auto) mixLabels[i].textContent = cfg.text.piece.replace('[n]', i + 1) + (piece && piece.color ? ' · ' + piece.color : '');
       });
 
-      var vs = selected();
+      var vs = selected(cur);
       var full = 0;
-      pieces.forEach(function (p, i) { full += (vs[i] || p.variants[0]).price; });
+      indexes.forEach(function (i) { full += (vs[i] || (cur[i] || pool[0]).variants[0]).price; });
       // A fixed pack price from the admin wins over the discount percent.
       var now = cfg.fixedPrice > 0 ? cfg.fixedPrice : Math.round(full * (100 - (cfg.discountPercent || 0)) / 100);
       var pct = full > now ? Math.round((full - now) * 100 / full) : 0;
@@ -539,7 +620,7 @@
       root.querySelector('[data-price-now]').textContent = money(now);
       root.querySelector('[data-price-was]').textContent = full > now ? money(full) : '';
       var detail = [];
-      if (pieces.length > 1 && cfg.text.perPiece) detail.push(cfg.text.perPiece.replace('[price]', money(Math.round(now / pieces.length))));
+      if (count > 1 && cfg.text.perPiece) detail.push(cfg.text.perPiece.replace('[price]', money(Math.round(now / count))));
       if (full > now && cfg.text.youSave) detail.push(cfg.text.youSave.replace('[amount]', money(full - now)));
       root.querySelector('[data-price-detail]').textContent = detail.join(' · ');
       if (bar) root.querySelector('[data-bar-price]').textContent = money(now);
@@ -695,6 +776,8 @@
     { "type": "text", "id": "note", "label": "Small note under button", "default": "Pack price applied automatically at checkout.", "info": "Only shown when the pack has a discount" },
     { "type": "header", "content": "Sizes" },
     { "type": "text", "id": "includes_label", "label": "Pack contents title", "default": "In this pack" },
+    { "type": "text", "id": "auto_note", "label": "Automatic colours note", "default": "Pick your size and we choose [count] different colors in stock for you. You see them here before you add to cart.", "info": "Only shown on packs with automatic colours. [count] is the number of pieces" },
+    { "type": "text", "id": "auto_color_label", "label": "Colour not known yet", "default": "Pick a size" },
     { "type": "text", "id": "no_size_label", "label": "No size chosen yet", "default": "size not chosen", "info": "Read out by screen readers" },
     { "type": "text", "id": "mode_label", "label": "Size choice title", "default": "How do you want your sizes?" },
     { "type": "text", "id": "same_label", "label": "One size option", "default": "One size for all" },
