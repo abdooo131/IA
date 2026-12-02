@@ -40,8 +40,18 @@
 
   assign style_count = 0
   for s in metaobjects.pack_style.values
-    assign style_count = style_count | plus: 1
+    assign s_first = s.products.value | first
+    if s_first != blank
+      assign style_count = style_count | plus: 1
+    endif
   endfor
+  comment
+    An entry without products is the start page: it only shows the products to choose from.
+  endcomment
+  assign hub = false
+  if product_count == 0 and style_count > 0
+    assign hub = true
+  endif
 
   assign heading_tag = 'h2'
   if request.page_type == 'metaobject'
@@ -51,21 +61,44 @@
 
 <div class="section-padding section-bg" {% render 'section-attributes' %}>
   <div class="{{ section.settings.section_width }}">
-    {%- if style_count > 1 -%}
-      <nav class="eve-maker__styles" aria-label="{{ section.settings.styles_label | escape }}">
-        <p class="eve-maker__label">{{ section.settings.styles_label }}</p>
+    {%- if hub -%}
+      <div class="eve-maker__intro">
+        <{{ heading_tag }} class="eve-maker__intro-title">{{ style_title | default: section.settings.eyebrow }}</{{ heading_tag }}>
+        {%- if style.description.value != blank -%}
+          <div class="eve-maker__intro-text rte">{{ style.description | metafield_tag }}</div>
+        {%- elsif section.settings.intro_text != blank -%}
+          <p class="eve-maker__intro-text">{{ section.settings.intro_text }}</p>
+        {%- endif -%}
+      </div>
+    {%- endif -%}
+    {%- if style_count > 0 and section.settings.show_styles -%}
+      <nav class="eve-maker__styles{% if hub %} eve-maker__styles--hub{% endif %}" aria-label="{{ section.settings.styles_label | escape }}">
+        <p class="eve-maker__step"><span>1</span>{{ section.settings.styles_label }}</p>
         <ul class="eve-maker__style-list">
           {%- for s in metaobjects.pack_style.values -%}
             {%- liquid
               assign s_first = s.products.value | first
+              if s_first == blank
+                continue
+              endif
               assign s_image = s.image.value | default: s_first.featured_image
+              assign s_pieces = s.tier_1_pieces.value | default: 3
+              assign s_price = s.tier_1_price.value | default: 0 | times: 100 | round
+              if s_price == 0
+                assign s_keep = 100 | minus: s.tier_1_discount.value
+                assign s_price = s_first.price | times: s_pieces | times: s_keep | divided_by: 100.0 | round
+              endif
+              assign s_colors = s.products.value.size
+              assign s_money = s_price | money
             -%}
             <li>
-              <a class="eve-maker__style" href="{{ s.system.url }}"{% if s.system.handle == style.system.handle %} aria-current="page"{% endif %}>
+              <a class="eve-maker__style" href="{{ s.system.url }}#EveMaker-{{ section.id }}"{% if s.system.handle == style.system.handle %} aria-current="page"{% endif %}>
                 {%- if s_image != blank -%}
-                  {{ s_image | image_url: width: 400 | image_tag: loading: 'lazy', alt: '', widths: '200, 400', sizes: '140px' }}
+                  {{ s_image | image_url: width: 600 | image_tag: loading: 'lazy', alt: '', widths: '200, 400, 600', sizes: '(min-width: 990px) 240px, 160px' }}
                 {%- endif -%}
-                <span>{{ s.title.value }}</span>
+                <span class="eve-maker__style-name">{{ s.title.value }}</span>
+                <span class="eve-maker__style-meta">{{ section.settings.style_price | replace: '[count]', s_pieces | replace: '[price]', s_money }}{% if s_colors > 1 %} · {{ section.settings.style_colors | replace: '[count]', s_colors }}{% endif %}</span>
+                <span class="eve-maker__style-cta">{% if s.system.handle == style.system.handle %}{{ section.settings.style_selected }}{% else %}{{ section.settings.style_choose }}{% endif %}</span>
               </a>
             </li>
           {%- endfor -%}
@@ -73,6 +106,10 @@
       </nav>
     {%- endif -%}
 
+    {%- unless hub -%}
+    {%- if style_count > 0 and section.settings.show_styles -%}
+      <p class="eve-maker__step"><span>2</span>{{ section.settings.build_label }}</p>
+    {%- endif -%}
     <div class="eve-maker" id="EveMaker-{{ section.id }}">
       {%- if product_count == 0 -%}
         <p class="eve-maker__empty">{{ section.settings.empty_text }}</p>
@@ -279,6 +316,8 @@
       {%- endif -%}
     </div>
 
+    {%- endunless -%}
+
     {%- if section.settings.show_size_guide and product_count > 0 -%}
       <div class="eve-maker__guide-source">{% render 'size-chart-dynamic', product: first_product %}</div>
     {%- endif -%}
@@ -286,17 +325,30 @@
 </div>
 
 <style>
-  .eve-maker { display: grid; gap: 24px; align-items: start; }
+  .eve-maker { display: grid; gap: 24px; align-items: start; scroll-margin-top: calc(var(--header-height, 0px) + 56px); }
   .eve-maker__empty { margin: 0; padding: 40px 0; text-align: center; }
   .eve-maker__guide-source .ec-size-chart-btn-wrap { display: none; }
 
-  .eve-maker__styles { margin: 0 0 24px; }
-  .eve-maker__style-list { display: flex; gap: 12px; list-style: none; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scrollbar-width: none; }
+  .eve-maker__intro { margin: 0 0 24px; padding-top: 24px; }
+  .eve-maker__intro-title { margin: 0 0 8px; font-size: 28px; font-weight: 500; line-height: 1.2; letter-spacing: 0; text-transform: none; }
+  .eve-maker__intro-text { margin: 0; max-width: 560px; font-size: 15px; }
+  .eve-maker__step { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+  .eve-maker__step span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; letter-spacing: 0; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
+  .eve-maker__styles { margin: 0 0 32px; padding-top: 16px; }
+  .eve-maker__style-list { display: flex; gap: 12px; list-style: none; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
   .eve-maker__style-list::-webkit-scrollbar { display: none; }
-  .eve-maker__style { display: block; width: 132px; color: inherit; text-decoration: none; font-size: 12px; line-height: 1.35; }
-  .eve-maker__style img { display: block; width: 100%; height: auto; aspect-ratio: 3 / 4; object-fit: cover; margin-bottom: 8px; border: 1px solid transparent; }
-  .eve-maker__style[aria-current] img { border-color: rgb(var(--color-foreground)); }
-  .eve-maker__style[aria-current] span { font-weight: 600; }
+  .eve-maker__style-list li { flex: 0 0 auto; width: 150px; margin: 0; padding: 0; scroll-snap-align: start; }
+  .eve-maker__styles--hub .eve-maker__style-list li { width: 62vw; max-width: 280px; }
+  .eve-maker__style { display: block; height: 100%; padding: 0 0 12px; border: 1px solid rgb(var(--color-foreground) / .15); color: inherit; text-decoration: none; transition: border-color .15s ease; }
+  .eve-maker__style:hover, .eve-maker__style[aria-current] { border-color: rgb(var(--color-foreground)); }
+  .eve-maker__style[aria-current] { box-shadow: inset 0 0 0 1px rgb(var(--color-foreground)); }
+  .eve-maker__style:focus-visible { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
+  .eve-maker__style img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; margin-bottom: 10px; }
+  .eve-maker__style span { display: block; padding: 0 10px; }
+  .eve-maker__style-name { font-size: 13px; font-weight: 500; line-height: 1.35; }
+  .eve-maker__style-meta { margin-top: 2px; font-size: 12px; line-height: 1.4; opacity: .75; }
+  .eve-maker__style-cta { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; }
+  .eve-maker__style[aria-current] .eve-maker__style-cta { text-decoration: none; }
 
   .eve-maker__stage { margin: 0 -16px; }
   .eve-maker__hero { position: relative; background: rgb(var(--color-foreground) / .04); overflow: hidden; }
@@ -398,6 +450,9 @@
     .eve-maker__stage { margin: 0; position: sticky; top: calc(var(--header-height, 0px) + 24px); }
     .eve-maker__info { padding: 8px 0 0; max-width: 560px; }
     .eve-maker__style-list { margin: 0; padding: 0 0 4px; }
+    .eve-maker__style-list li { width: 180px; }
+    .eve-maker__styles--hub .eve-maker__style-list li { width: 260px; }
+    .eve-maker__intro-title { font-size: 34px; }
     .eve-maker__sticky { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -856,7 +911,14 @@
     },
     { "type": "header", "content": "Texts" },
     { "type": "text", "id": "eyebrow", "label": "Small title", "default": "Make your own pack" },
-    { "type": "text", "id": "styles_label", "label": "Style picker title", "default": "Choose your style" },
+    { "type": "checkbox", "id": "show_styles", "label": "Show the product picker", "default": true },
+    { "type": "text", "id": "styles_label", "label": "Step 1 title", "default": "Choose your product" },
+    { "type": "text", "id": "build_label", "label": "Step 2 title", "default": "Make your pack" },
+    { "type": "text", "id": "intro_text", "label": "Start page text", "default": "Pick a product, choose your size and colors, and save on every piece." },
+    { "type": "text", "id": "style_price", "label": "Product card price", "default": "[count] for [price]" },
+    { "type": "text", "id": "style_colors", "label": "Product card colors", "default": "[count] colors" },
+    { "type": "text", "id": "style_choose", "label": "Product card link", "default": "Make a pack" },
+    { "type": "text", "id": "style_selected", "label": "Product card, selected", "default": "Selected" },
     { "type": "text", "id": "tier_label", "label": "Pack size title", "default": "Pack size" },
     { "type": "text", "id": "tier_name", "label": "Pack size name", "default": "[count] pack" },
     { "type": "text", "id": "each_label", "label": "Price per piece", "default": "[price] each" },
