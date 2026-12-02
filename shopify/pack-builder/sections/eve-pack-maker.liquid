@@ -1,15 +1,21 @@
 {% comment %}
   Eve Chantelle - Make your own pack
 
-  The shopper picks a pack size, one size, then taps the colours she wants
-  (the same colour can be picked more than once). The solo variants go to
-  the cart tagged with the pack name, like the ready packs.
+  A small shopping flow in three steps:
+    1. Catalog: the shopper selects one or more products.
+    2. Build: for each selected product, one after the other, she picks a
+       pack size, one size, then taps the colours she wants (the same
+       colour can be picked more than once).
+    3. Review: every pack with its price, then cart or checkout.
 
-  Content comes from a "pack_style" metaobject (Content > Metaobjects >
-  Make your own pack): one entry per product style, holding the colour
-  products and up to two pack sizes with their prices. Each entry has its
-  own page, rendered by templates/metaobject/pack_style.json. When there is
-  more than one entry, a row of style cards lets the shopper switch.
+  The solo variants go to the cart tagged with the pack name, like the
+  ready packs.
+
+  Content comes from "pack_style" metaobjects (Content > Metaobjects >
+  Make your own pack): one entry per product, holding its colour products
+  and up to two pack sizes with their prices. The entry without products
+  is the start page (catalog first). Any other entry's page opens with
+  that product already selected.
 
   Prices are display only. The real checkout price needs a Shopify
   automatic discount that matches.
@@ -20,38 +26,31 @@
   if style == blank
     assign style = metaobject
   endif
-  assign style_title = style.title.value
-  assign style_products = style.products.value
-  assign product_count = 0
-  assign first_product = blank
-  for p in style_products
-    if product_count == 0
-      assign first_product = p
-    endif
-    assign product_count = product_count | plus: 1
-  endfor
-
-  assign t1_pieces = style.tier_1_pieces.value | default: 3
-  assign t1_price = style.tier_1_price.value | default: 0 | times: 100 | round
-  assign t1_discount = style.tier_1_discount.value | default: 0
-  assign t2_pieces = style.tier_2_pieces.value | default: 0
-  assign t2_price = style.tier_2_price.value | default: 0 | times: 100 | round
-  assign t2_discount = style.tier_2_discount.value | default: 0
+  assign start_handle = ''
+  assign start_first = style.products.value | first
+  if start_first != blank
+    assign start_handle = style.system.handle
+  endif
+  assign page_title = section.settings.title
+  if start_handle == '' and style.title.value != blank
+    assign page_title = style.title.value
+  endif
 
   assign style_count = 0
+  assign guide_product = blank
   for s in metaobjects.pack_style.values
     assign s_first = s.products.value | first
     if s_first != blank
       assign style_count = style_count | plus: 1
+      if guide_product == blank
+        assign guide_product = s_first
+      endif
     endif
   endfor
-  comment
-    An entry without products is the start page: it only shows the products to choose from.
-  endcomment
-  assign hub = false
-  if product_count == 0 and style_count > 0
-    assign hub = true
+  if start_first != blank
+    assign guide_product = start_first
   endif
+  assign guide_chart = guide_product.metafields.custom.size_chart_type.value
 
   assign heading_tag = 'h2'
   if request.page_type == 'metaobject'
@@ -61,176 +60,153 @@
 
 <div class="section-padding section-bg" {% render 'section-attributes' %}>
   <div class="{{ section.settings.section_width }}">
-    {%- if hub -%}
-      <div class="eve-maker__intro">
-        <{{ heading_tag }} class="eve-maker__intro-title">{{ style_title | default: section.settings.eyebrow }}</{{ heading_tag }}>
-        {%- if style.description.value != blank -%}
-          <div class="eve-maker__intro-text rte">{{ style.description | metafield_tag }}</div>
-        {%- elsif section.settings.intro_text != blank -%}
-          <p class="eve-maker__intro-text">{{ section.settings.intro_text }}</p>
-        {%- endif -%}
-      </div>
-    {%- endif -%}
-    {%- if style_count > 0 and section.settings.show_styles -%}
-      <nav class="eve-maker__styles{% if hub %} eve-maker__styles--hub{% endif %}" aria-label="{{ section.settings.styles_label | escape }}">
-        <p class="eve-maker__step"><span>1</span>{{ section.settings.styles_label }}</p>
-        <ul class="eve-maker__style-list">
-          {%- for s in metaobjects.pack_style.values -%}
-            {%- liquid
-              assign s_first = s.products.value | first
-              if s_first == blank
-                continue
-              endif
-              assign s_image = s.image.value | default: s_first.featured_image
-              assign s_pieces = s.tier_1_pieces.value | default: 3
-              assign s_price = s.tier_1_price.value | default: 0 | times: 100 | round
-              if s_price == 0
-                assign s_keep = 100 | minus: s.tier_1_discount.value
-                assign s_price = s_first.price | times: s_pieces | times: s_keep | divided_by: 100.0 | round
-              endif
-              assign s_colors = s.products.value.size
-              assign s_money = s_price | money
-            -%}
-            <li>
-              <a class="eve-maker__style" href="{{ s.system.url }}#EveMaker-{{ section.id }}"{% if s.system.handle == style.system.handle %} aria-current="page"{% endif %}>
-                {%- if s_image != blank -%}
-                  {{ s_image | image_url: width: 600 | image_tag: loading: 'lazy', alt: '', widths: '200, 400, 600', sizes: '(min-width: 990px) 240px, 160px' }}
-                {%- endif -%}
-                <span class="eve-maker__style-name">{{ s.title.value }}</span>
-                <span class="eve-maker__style-meta">{{ section.settings.style_price | replace: '[count]', s_pieces | replace: '[price]', s_money }}{% if s_colors > 1 %} · {{ section.settings.style_colors | replace: '[count]', s_colors }}{% endif %}</span>
-                <span class="eve-maker__style-cta">{% if s.system.handle == style.system.handle %}{{ section.settings.style_selected }}{% else %}{{ section.settings.style_choose }}{% endif %}</span>
-              </a>
-            </li>
-          {%- endfor -%}
-        </ul>
-      </nav>
-    {%- endif -%}
-
-    {%- unless hub -%}
-    {%- if style_count > 0 and section.settings.show_styles -%}
-      <p class="eve-maker__step"><span>2</span>{{ section.settings.build_label }}</p>
-    {%- endif -%}
-    <div class="eve-maker" id="EveMaker-{{ section.id }}">
-      {%- if product_count == 0 -%}
+    <div class="eve-maker-app" id="EveMaker-{{ section.id }}" data-view="{% if start_handle != '' %}build{% else %}pick{% endif %}">
+      {%- if style_count == 0 -%}
         <p class="eve-maker__empty">{{ section.settings.empty_text }}</p>
       {%- else -%}
-        <div class="eve-maker__stage">
-          <div class="eve-maker__hero" data-hero>
-            {%- if style.image.value != blank -%}
-              {{ style.image.value | image_url: width: 1600 | image_tag: loading: 'eager', fetchpriority: 'high', alt: style_title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1100, 1600' }}
-            {%- elsif first_product.featured_image -%}
-              {{ first_product.featured_image | image_url: width: 1600 | image_tag: loading: 'eager', fetchpriority: 'high', alt: style_title, sizes: '(min-width: 990px) 50vw, 100vw', widths: '400, 600, 800, 1100, 1600' }}
-            {%- endif -%}
-            <span class="eve-maker__hero-tag" data-hero-tag hidden></span>
+        <header class="eve-maker__intro">
+          <{{ heading_tag }} class="eve-maker__intro-title">{{ page_title }}</{{ heading_tag }}>
+          {%- if section.settings.intro_text != blank -%}
+            <p class="eve-maker__intro-text">{{ section.settings.intro_text }}</p>
+          {%- endif -%}
+          <ol class="eve-maker__steps" data-steps>
+            <li data-step="pick"><button type="button" data-go="pick"><span>1</span>{{ section.settings.step_pick }}</button></li>
+            <li data-step="build"><button type="button" data-go="build"><span>2</span>{{ section.settings.step_build }}</button></li>
+            <li data-step="review"><button type="button" data-go="review"><span>3</span>{{ section.settings.step_review }}</button></li>
+          </ol>
+        </header>
+
+        {%- comment -%} Step 1: catalog {%- endcomment -%}
+        <div class="eve-maker__view" data-view-pick>
+          <p class="eve-maker__lead">{{ section.settings.pick_lead }}</p>
+          <ul class="eve-maker__catalog" data-catalog></ul>
+          <div class="eve-maker__pick-foot">
+            <p class="eve-maker__pick-count" data-pick-count></p>
+            <button type="button" class="eve-maker__start btn btn-primary" data-start></button>
           </div>
         </div>
 
-        <div class="eve-maker__info">
-          {%- if section.settings.eyebrow != blank -%}
-            <p class="eve-maker__eyebrow">{{ section.settings.eyebrow }}</p>
-          {%- endif -%}
-          <{{ heading_tag }} class="eve-maker__title">{{ style_title }}</{{ heading_tag }}>
-          <p class="eve-maker__price" aria-live="polite">
-            <span class="eve-maker__price-now" data-price-now></span>
-            <s class="eve-maker__price-was" data-price-was></s>
-            <span class="eve-maker__price-save" data-price-save></span>
-          </p>
-          {%- if style.description.value != blank -%}
-            <div class="eve-maker__text rte">{{ style.description | metafield_tag }}</div>
-          {%- endif -%}
+        {%- comment -%} Step 2: one pack at a time {%- endcomment -%}
+        <div class="eve-maker__view" data-view-build hidden>
+          <ul class="eve-maker__tabs" data-tabs></ul>
+          <div class="eve-maker">
+            <div class="eve-maker__stage">
+              <div class="eve-maker__hero" data-hero>
+                <img alt="" data-hero-img>
+                <span class="eve-maker__hero-tag" data-hero-tag hidden></span>
+              </div>
+            </div>
 
-          <div class="eve-maker__group" data-tier-group>
-            <p class="eve-maker__label" id="EveMakerTier-{{ section.id }}">{{ section.settings.tier_label }}</p>
-            <div class="eve-maker__tiers" role="radiogroup" aria-labelledby="EveMakerTier-{{ section.id }}" data-tiers></div>
-          </div>
+            <div class="eve-maker__info">
+              <p class="eve-maker__eyebrow" data-eyebrow></p>
+              <h2 class="eve-maker__title" data-title></h2>
+              <p class="eve-maker__price" aria-live="polite">
+                <span class="eve-maker__price-now" data-price-now></span>
+                <s class="eve-maker__price-was" data-price-was></s>
+                <span class="eve-maker__price-save" data-price-save></span>
+              </p>
 
-          <div class="eve-maker__group">
-            <div class="eve-maker__label-row">
-              <p class="eve-maker__label" id="EveMakerSize-{{ section.id }}">{{ section.settings.size_label }}</p>
-              {%- if section.settings.show_size_guide -%}
-                <button type="button" class="eve-maker__link" data-size-guide hidden>{{ section.settings.size_guide_label }}</button>
+              <div class="eve-maker__group" data-tier-group>
+                <p class="eve-maker__label" id="EveMakerTier-{{ section.id }}">{{ section.settings.tier_label }}</p>
+                <div class="eve-maker__tiers" role="radiogroup" aria-labelledby="EveMakerTier-{{ section.id }}" data-tiers></div>
+              </div>
+
+              <div class="eve-maker__group">
+                <div class="eve-maker__label-row">
+                  <p class="eve-maker__label" id="EveMakerSize-{{ section.id }}">{{ section.settings.size_label }}</p>
+                  {%- if section.settings.show_size_guide -%}
+                    <button type="button" class="eve-maker__link" data-size-guide hidden>{{ section.settings.size_guide_label }}</button>
+                  {%- endif -%}
+                </div>
+                <div class="eve-maker__sizes" role="radiogroup" aria-labelledby="EveMakerSize-{{ section.id }}" data-sizes></div>
+              </div>
+
+              <div class="eve-maker__group">
+                <div class="eve-maker__label-row">
+                  <p class="eve-maker__label"><span id="EveMakerColor-{{ section.id }}">{{ section.settings.color_label }}</span> <span class="eve-maker__label-value" data-color-name></span></p>
+                  <button type="button" class="eve-maker__link" data-surprise>{{ section.settings.surprise_label }}</button>
+                </div>
+                <div class="eve-maker__colors" role="group" aria-labelledby="EveMakerColor-{{ section.id }}" data-colors></div>
+                <p class="eve-maker__hint" data-color-hint></p>
+              </div>
+
+              <div class="eve-maker__pack">
+                <div class="eve-maker__label-row">
+                  <p class="eve-maker__label">{{ section.settings.pack_label }}</p>
+                  <p class="eve-maker__count" data-count></p>
+                </div>
+                <ul class="eve-maker__slots" data-slots></ul>
+                <div class="eve-maker__bar" aria-hidden="true"><i data-bar-fill></i></div>
+                <p class="eve-maker__progress" aria-live="polite" data-progress></p>
+              </div>
+
+              <p class="eve-maker__error" role="alert" data-error hidden></p>
+              <button type="button" class="eve-maker__add btn btn-primary button--full-width" data-next>
+                <span data-next-text></span>
+              </button>
+              <button type="button" class="eve-maker__back" data-go="pick">{{ section.settings.back_label }}</button>
+
+              {%- if section.settings.box_heading != blank or section.settings.box_text != blank -%}
+                <div class="eve-maker__box">
+                  {%- if section.settings.box_heading != blank -%}
+                    <p class="eve-maker__box-heading">{{ section.settings.box_heading }}</p>
+                  {%- endif -%}
+                  {%- if section.settings.box_text != blank -%}
+                    <div class="eve-maker__box-text rte">{{ section.settings.box_text }}</div>
+                  {%- endif -%}
+                </div>
               {%- endif -%}
             </div>
-            <div class="eve-maker__sizes" role="radiogroup" aria-labelledby="EveMakerSize-{{ section.id }}" data-sizes></div>
           </div>
+        </div>
 
-          <div class="eve-maker__group">
-            <div class="eve-maker__label-row">
-              <p class="eve-maker__label"><span id="EveMakerColor-{{ section.id }}">{{ section.settings.color_label }}</span> <span class="eve-maker__label-value" data-color-name></span></p>
-              <button type="button" class="eve-maker__link" data-surprise>{{ section.settings.surprise_label }}</button>
-            </div>
-            <div class="eve-maker__colors" role="group" aria-labelledby="EveMakerColor-{{ section.id }}" data-colors></div>
-            <p class="eve-maker__hint" data-color-hint></p>
-          </div>
-
-          <div class="eve-maker__pack">
-            <div class="eve-maker__label-row">
-              <p class="eve-maker__label">{{ section.settings.pack_label }}</p>
-              <p class="eve-maker__count" data-count></p>
-            </div>
-            <ul class="eve-maker__slots" data-slots></ul>
-            <div class="eve-maker__bar" aria-hidden="true"><i data-bar-fill></i></div>
-            <p class="eve-maker__progress" aria-live="polite" data-progress></p>
-          </div>
-
-          <p class="eve-maker__error" role="alert" data-error hidden></p>
-          <button type="button" class="eve-maker__add btn btn-primary button--full-width" data-add>
-            <span data-add-text></span>
-          </button>
-          {%- if section.settings.note != blank -%}
-            <p class="eve-maker__note">{{ section.settings.note }}</p>
-          {%- endif -%}
-
-          {%- if section.settings.box_heading != blank or section.settings.box_text != blank -%}
-            <div class="eve-maker__box">
-              {%- if section.settings.box_heading != blank -%}
-                <p class="eve-maker__box-heading">{{ section.settings.box_heading }}</p>
+        {%- comment -%} Step 3: review {%- endcomment -%}
+        <div class="eve-maker__view" data-view-review hidden>
+          <div class="eve-maker__review">
+            <ul class="eve-maker__packs" data-packs></ul>
+            <div class="eve-maker__summary">
+              <p class="eve-maker__label">{{ section.settings.summary_label }}</p>
+              <dl class="eve-maker__totals">
+                <div><dt>{{ section.settings.total_was_label }}</dt><dd data-total-was></dd></div>
+                <div><dt>{{ section.settings.total_save_label }}</dt><dd class="eve-maker__totals-save" data-total-save></dd></div>
+                <div class="eve-maker__totals-main"><dt>{{ section.settings.total_label }}</dt><dd data-total></dd></div>
+              </dl>
+              <p class="eve-maker__error" role="alert" data-review-error hidden></p>
+              <button type="button" class="eve-maker__add btn btn-primary button--full-width" data-checkout>
+                <span data-checkout-text></span>
+              </button>
+              {%- if section.settings.note != blank -%}
+                <p class="eve-maker__note">{{ section.settings.note }}</p>
               {%- endif -%}
-              {%- if section.settings.box_text != blank -%}
-                <div class="eve-maker__box-text rte">{{ section.settings.box_text }}</div>
-              {%- endif -%}
+              <button type="button" class="eve-maker__back" data-go="pick">{{ section.settings.more_products_label }}</button>
             </div>
-          {%- endif -%}
-
-          <div class="eve-maker__rows">
-            {%- if section.settings.show_description and first_product.description != blank -%}
-              <details class="eve-maker__row">
-                <summary>{{ section.settings.description_label }}</summary>
-                <div class="eve-maker__row-body rte">{{ first_product.description }}</div>
-              </details>
-            {%- endif -%}
-            {%- for block in section.blocks -%}
-              {%- if block.settings.heading != blank -%}
-                <details class="eve-maker__row" {{ block.shopify_attributes }}>
-                  <summary>{{ block.settings.heading }}</summary>
-                  <div class="eve-maker__row-body rte">{{ block.settings.content }}</div>
-                </details>
-              {%- endif -%}
-            {%- endfor -%}
           </div>
         </div>
 
         <div class="eve-maker__sticky" data-sticky hidden>
           <ul class="eve-maker__dots" aria-hidden="true" data-dots></ul>
-          <button type="button" class="eve-maker__sticky-add btn btn-primary" data-sticky-add></button>
+          <button type="button" class="eve-maker__sticky-add btn btn-primary" data-sticky-btn></button>
         </div>
 
         <script type="application/json" data-maker-json>
           {
-            "title": {{ style_title | json }},
+            "start": {{ start_handle | json }},
+            "guideChart": {{ guide_chart | append: '' | json }},
             "packName": {{ section.settings.pack_name | json }},
-            "tiers": [
-              { "pieces": {{ t1_pieces | json }}, "price": {{ t1_price | json }}, "discount": {{ t1_discount | json }} }
-              {%- if t2_pieces > 0 -%}
-                , { "pieces": {{ t2_pieces | json }}, "price": {{ t2_price | json }}, "discount": {{ t2_discount | json }} }
-              {%- endif -%}
-            ],
             "afterAdd": {{ section.settings.after_add | json }},
             "moneyFormat": {{ shop.money_format | json }},
             "cartAddUrl": {{ routes.cart_add_url | append: '.js' | json }},
             "cartUrl": {{ routes.cart_url | json }},
             "checkoutUrl": {{ routes.root_url | append: '/checkout' | replace: '//', '/' | json }},
             "text": {
+              "eyebrow": {{ section.settings.eyebrow | json }},
+              "cardPrice": {{ section.settings.style_price | json }},
+              "cardColors": {{ section.settings.style_colors | json }},
+              "select": {{ section.settings.style_choose | json }},
+              "selected": {{ section.settings.style_selected | json }},
+              "pickNone": {{ section.settings.pick_none | json }},
+              "pickCount": {{ section.settings.pick_count | json }},
+              "start": {{ section.settings.start_label | json }},
               "tier": {{ section.settings.tier_name | json }},
               "each": {{ section.settings.each_label | json }},
               "best": {{ section.settings.best_label | json }},
@@ -240,74 +216,117 @@
               "complete": {{ section.settings.complete_label | json }},
               "pickSize": {{ section.settings.pick_size_label | json }},
               "addMore": {{ section.settings.add_more_label | json }},
-              "button": {{ section.settings.button_label | json }},
+              "next": {{ section.settings.next_label | json }},
+              "review": {{ section.settings.review_label | json }},
+              "checkout": {{ section.settings.checkout_label | json }},
               "adding": {{ section.settings.adding_label | json }},
               "soldOut": {{ section.settings.sold_out_label | json }},
               "left": {{ section.settings.left_label | json }},
               "hint": {{ section.settings.color_hint | json }},
               "remove": {{ section.settings.remove_label | json }},
-              "empty": {{ section.settings.slot_label | json }}
+              "empty": {{ section.settings.slot_label | json }},
+              "size": {{ section.settings.size_label | json }},
+              "edit": {{ section.settings.edit_label | json }},
+              "removePack": {{ section.settings.remove_pack_label | json }},
+              "unfinished": {{ section.settings.unfinished_label | json }},
+              "finish": {{ section.settings.finish_label | json }}
             }
           }
         </script>
 
-        {%- for p in style_products -%}
+        {%- for s in metaobjects.pack_style.values -%}
           {%- liquid
-            assign size_index = -1
-            assign color_index = -1
-            for opt in p.options_with_values
-              assign opt_name = opt.name | downcase
-              if opt_name contains 'size'
-                assign size_index = forloop.index0
-              endif
-              if opt_name contains 'color' or opt_name contains 'colour'
-                assign color_index = forloop.index0
-              endif
-            endfor
-            assign first_variant = p.variants.first
-            assign color = p.title
-            if color_index >= 0
-              assign color = first_variant.options[color_index]
+            assign s_first = s.products.value | first
+            if s_first == blank
+              continue
             endif
-            assign swatch = ''
-            if color_index >= 0
-              for val in p.options_with_values[color_index].values
-                if val.name == color and val.swatch.color
-                  assign swatch = val.swatch.color
-                endif
-              endfor
+            assign s_image = s.image.value | default: s_first.featured_image
+            assign s_card = ''
+            assign s_hero = ''
+            if s_image != blank
+              assign s_card = s_image | image_url: width: 700
+              assign s_hero = s_image | image_url: width: 1400
             endif
-            assign thumb = ''
-            assign photo = ''
-            if p.featured_image
-              assign thumb = p.featured_image | image_url: width: 240
-              assign photo = p.featured_image | image_url: width: 1400
-            endif
+            assign t1_pieces = s.tier_1_pieces.value | default: 3
+            assign t1_price = s.tier_1_price.value | default: 0 | times: 100 | round
+            assign t1_discount = s.tier_1_discount.value | default: 0
+            assign t2_pieces = s.tier_2_pieces.value | default: 0
+            assign t2_price = s.tier_2_price.value | default: 0 | times: 100 | round
+            assign t2_discount = s.tier_2_discount.value | default: 0
           -%}
-          <script type="application/json" data-color-json>
+          <script type="application/json" data-style-json>
             {
-              "id": {{ p.id | json }},
-              "color": {{ color | json }},
-              "swatch": {{ swatch | append: '' | json }},
-              "thumb": {{ thumb | json }},
-              "photo": {{ photo | json }},
-              "variants": [
-                {%- for v in p.variants -%}
+              "handle": {{ s.system.handle | json }},
+              "title": {{ s.title.value | json }},
+              "card": {{ s_card | json }},
+              "hero": {{ s_hero | json }},
+              "chart": {{ s_first.metafields.custom.size_chart_type.value | append: '' | json }},
+              "tiers": [
+                { "pieces": {{ t1_pieces | json }}, "price": {{ t1_price | json }}, "discount": {{ t1_discount | json }} }
+                {%- if t2_pieces > 0 -%}
+                  , { "pieces": {{ t2_pieces | json }}, "price": {{ t2_price | json }}, "discount": {{ t2_discount | json }} }
+                {%- endif -%}
+              ],
+              "colors": [
+                {%- for p in s.products.value -%}
                   {%- liquid
-                    if size_index >= 0
-                      assign v_size = v.options[size_index]
-                    else
-                      assign v_size = v.title
+                    assign size_index = -1
+                    assign color_index = -1
+                    for opt in p.options_with_values
+                      assign opt_name = opt.name | downcase
+                      if opt_name contains 'size'
+                        assign size_index = forloop.index0
+                      endif
+                      if opt_name contains 'color' or opt_name contains 'colour'
+                        assign color_index = forloop.index0
+                      endif
+                    endfor
+                    assign first_variant = p.variants.first
+                    assign color = p.title
+                    if color_index >= 0
+                      assign color = first_variant.options[color_index]
                     endif
-                    assign limit = 999
-                    if v.inventory_management == 'shopify' and v.inventory_policy == 'deny'
-                      assign limit = v.inventory_quantity
+                    assign swatch = ''
+                    if color_index >= 0
+                      for val in p.options_with_values[color_index].values
+                        if val.name == color and val.swatch.color
+                          assign swatch = val.swatch.color
+                        endif
+                      endfor
                     endif
-                    if v.available == false
-                      assign limit = 0
+                    assign thumb = ''
+                    assign photo = ''
+                    if p.featured_image
+                      assign thumb = p.featured_image | image_url: width: 240
+                      assign photo = p.featured_image | image_url: width: 1400
                     endif
                   -%}
-                  { "id": {{ v.id }}, "size": {{ v_size | json }}, "price": {{ v.price }}, "stock": {{ limit | at_least: 0 }} }{% unless forloop.last %},{% endunless %}
+                  {
+                    "id": {{ p.id | json }},
+                    "color": {{ color | json }},
+                    "swatch": {{ swatch | append: '' | json }},
+                    "thumb": {{ thumb | json }},
+                    "photo": {{ photo | json }},
+                    "variants": [
+                      {%- for v in p.variants -%}
+                        {%- liquid
+                          if size_index >= 0
+                            assign v_size = v.options[size_index]
+                          else
+                            assign v_size = v.title
+                          endif
+                          assign limit = 999
+                          if v.inventory_management == 'shopify' and v.inventory_policy == 'deny'
+                            assign limit = v.inventory_quantity
+                          endif
+                          if v.available == false
+                            assign limit = 0
+                          endif
+                        -%}
+                        { "id": {{ v.id }}, "size": {{ v_size | json }}, "price": {{ v.price }}, "stock": {{ limit | at_least: 0 }} }{% unless forloop.last %},{% endunless %}
+                      {%- endfor -%}
+                    ]
+                  }{% unless forloop.last %},{% endunless %}
                 {%- endfor -%}
               ]
             }
@@ -316,10 +335,8 @@
       {%- endif -%}
     </div>
 
-    {%- endunless -%}
-
-    {%- if section.settings.show_size_guide and product_count > 0 -%}
-      <div class="eve-maker__guide-source">{% render 'size-chart-dynamic', product: first_product %}</div>
+    {%- if section.settings.show_size_guide and guide_product != blank -%}
+      <div class="eve-maker__guide-source">{% render 'size-chart-dynamic', product: guide_product %}</div>
     {%- endif -%}
   </div>
 </div>
@@ -328,27 +345,6 @@
   .eve-maker { display: grid; gap: 24px; align-items: start; scroll-margin-top: calc(var(--header-height, 0px) + 56px); }
   .eve-maker__empty { margin: 0; padding: 40px 0; text-align: center; }
   .eve-maker__guide-source .ec-size-chart-btn-wrap { display: none; }
-
-  .eve-maker__intro { margin: 0 0 24px; padding-top: 24px; }
-  .eve-maker__intro-title { margin: 0 0 8px; font-size: 28px; font-weight: 500; line-height: 1.2; letter-spacing: 0; text-transform: none; }
-  .eve-maker__intro-text { margin: 0; max-width: 560px; font-size: 15px; }
-  .eve-maker__step { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
-  .eve-maker__step span { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; letter-spacing: 0; color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
-  .eve-maker__styles { margin: 0 0 32px; padding-top: 16px; }
-  .eve-maker__style-list { display: flex; gap: 12px; list-style: none; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .eve-maker__style-list::-webkit-scrollbar { display: none; }
-  .eve-maker__style-list li { flex: 0 0 auto; width: 150px; margin: 0; padding: 0; scroll-snap-align: start; }
-  .eve-maker__styles--hub .eve-maker__style-list li { width: 62vw; max-width: 280px; }
-  .eve-maker__style { display: block; height: 100%; padding: 0 0 12px; border: 1px solid rgb(var(--color-foreground) / .15); color: inherit; text-decoration: none; transition: border-color .15s ease; }
-  .eve-maker__style:hover, .eve-maker__style[aria-current] { border-color: rgb(var(--color-foreground)); }
-  .eve-maker__style[aria-current] { box-shadow: inset 0 0 0 1px rgb(var(--color-foreground)); }
-  .eve-maker__style:focus-visible { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
-  .eve-maker__style img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; margin-bottom: 10px; }
-  .eve-maker__style span { display: block; padding: 0 10px; }
-  .eve-maker__style-name { font-size: 13px; font-weight: 500; line-height: 1.35; }
-  .eve-maker__style-meta { margin-top: 2px; font-size: 12px; line-height: 1.4; opacity: .75; }
-  .eve-maker__style-cta { margin-top: 8px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; text-decoration: underline; text-underline-offset: 3px; }
-  .eve-maker__style[aria-current] .eve-maker__style-cta { text-decoration: none; }
 
   .eve-maker__stage { margin: 0 -16px; }
   .eve-maker__hero { position: relative; background: rgb(var(--color-foreground) / .04); overflow: hidden; }
@@ -449,15 +445,93 @@
     .eve-maker { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
     .eve-maker__stage { margin: 0; position: sticky; top: calc(var(--header-height, 0px) + 24px); }
     .eve-maker__info { padding: 8px 0 0; max-width: 560px; }
-    .eve-maker__style-list { margin: 0; padding: 0 0 4px; }
-    .eve-maker__style-list li { width: 180px; }
-    .eve-maker__styles--hub .eve-maker__style-list li { width: 260px; }
-    .eve-maker__intro-title { font-size: 34px; }
     .eve-maker__sticky { display: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     .eve-maker__hero img.is-in, .eve-maker__slot img, .eve-maker__slot-swatch { animation: none; }
     .eve-maker__bar i, .eve-maker__sticky { transition: none; }
+  }
+
+  .eve-maker-app { scroll-margin-top: calc(var(--header-height, 0px) + 16px); }
+  .eve-maker__view[hidden] { display: none; }
+  .eve-maker__intro { margin: 0 0 24px; padding-top: 24px; }
+  .eve-maker__intro-title { margin: 0 0 8px; font-size: 28px; font-weight: 500; line-height: 1.2; letter-spacing: 0; text-transform: none; }
+  .eve-maker__intro-text { margin: 0; max-width: 560px; font-size: 15px; }
+  .eve-maker__steps { display: flex; gap: 0; list-style: none; margin: 20px 0 0; padding: 0; border-bottom: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-maker__steps li { flex: 1 1 0; margin: 0; padding: 0; }
+  .eve-maker__steps button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 0; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; text-align: left; cursor: pointer; opacity: .5; }
+  .eve-maker__steps button:disabled { cursor: default; }
+  .eve-maker__steps button span { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid currentColor; font-size: 11px; letter-spacing: 0; }
+  .eve-maker__steps li[aria-current] button { opacity: 1; border-bottom-color: rgb(var(--color-foreground)); }
+  .eve-maker__steps li[aria-current] button span { color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); border-color: rgb(var(--color-foreground)); }
+
+  .eve-maker__lead { margin: 0 0 16px; font-size: 14px; }
+  .eve-maker__catalog { display: flex; gap: 12px; list-style: none; margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .eve-maker__catalog::-webkit-scrollbar { display: none; }
+  .eve-maker__catalog li { flex: 0 0 68%; max-width: 300px; margin: 0; padding: 0; scroll-snap-align: start; }
+  .eve-maker__card { position: relative; display: block; width: 100%; height: 100%; padding: 0 0 14px; border: 1px solid rgb(var(--color-foreground) / .15); background: rgb(var(--color-background)); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+  .eve-maker__card:hover { border-color: rgb(var(--color-foreground) / .5); }
+  .eve-maker__card[aria-pressed="true"] { border-color: rgb(var(--color-foreground)); box-shadow: inset 0 0 0 1px rgb(var(--color-foreground)); }
+  .eve-maker__card:focus-visible { outline: 2px solid rgb(var(--color-foreground)); outline-offset: 2px; }
+  .eve-maker__card:disabled { opacity: .45; cursor: not-allowed; }
+  .eve-maker__card > span { display: block; padding: 0 12px; }
+  .eve-maker__card .eve-maker__card-media { position: relative; padding: 0; margin-bottom: 12px; background: rgb(var(--color-foreground) / .04); }
+  .eve-maker__card-media img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 5; object-fit: cover; }
+  .eve-maker__card-check { position: absolute; right: 10px; top: 10px; width: 26px; height: 26px; border-radius: 50%; border: 1px solid rgb(var(--color-foreground) / .4); background: rgb(var(--color-background)); }
+  .eve-maker__card[aria-pressed="true"] .eve-maker__card-check { border-color: rgb(var(--color-foreground)); background: rgb(var(--color-foreground)); }
+  .eve-maker__card[aria-pressed="true"] .eve-maker__card-check::after { content: ""; position: absolute; left: 9px; top: 5px; width: 6px; height: 11px; border: solid rgb(var(--color-background)); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .eve-maker__card-name { font-size: 14px; font-weight: 500; line-height: 1.35; }
+  .eve-maker__card-meta { margin-top: 2px; font-size: 13px; opacity: .75; }
+  .eve-maker__card-dots { display: flex !important; gap: 4px; margin-top: 10px; }
+  .eve-maker__card-dots i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgb(var(--color-foreground) / .2); background-size: cover; }
+  .eve-maker__card-cta { margin-top: 12px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; }
+  .eve-maker__card:not([aria-pressed="true"]) .eve-maker__card-cta { text-decoration: underline; text-underline-offset: 3px; }
+  .eve-maker__pick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 24px; }
+  .eve-maker__pick-count { margin: 0; font-size: 14px; }
+  .eve-maker__start { min-height: 52px; padding-left: 32px; padding-right: 32px; }
+  .eve-maker__start:disabled { opacity: .4; cursor: not-allowed; }
+
+  .eve-maker__tabs { display: flex; gap: 8px; list-style: none; margin: 0 -16px 20px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .eve-maker__tabs[hidden] { display: none; }
+  .eve-maker__tabs::-webkit-scrollbar { display: none; }
+  .eve-maker__tabs li { flex: 0 0 auto; margin: 0; padding: 0; }
+  .eve-maker__tab { display: flex; align-items: center; gap: 8px; padding: 8px 14px 8px 8px; border: 1px solid rgb(var(--color-foreground) / .2); background: none; color: inherit; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+  .eve-maker__tab[aria-current] { border-color: rgb(var(--color-foreground)); box-shadow: inset 0 0 0 1px rgb(var(--color-foreground)); font-weight: 500; }
+  .eve-maker__tab-n { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; font-size: 11px; background: rgb(var(--color-foreground) / .08); }
+  .eve-maker__tab[data-done] .eve-maker__tab-n { color: rgb(var(--color-background)); background: rgb(var(--color-foreground)); }
+  .eve-maker__back { display: block; margin: 14px auto 0; padding: 0 0 1px; border: 0; border-bottom: 1px solid currentColor; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+
+  .eve-maker__review { display: grid; gap: 24px; align-items: start; }
+  .eve-maker__packs { list-style: none; margin: 0; padding: 0; border-top: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-maker__line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: start; margin: 0; padding: 16px 0; border-bottom: 1px solid rgb(var(--color-foreground) / .15); }
+  .eve-maker__line-thumbs { display: grid; grid-template-columns: repeat(2, 34px); gap: 3px; }
+  .eve-maker__line-thumbs img, .eve-maker__line-thumbs i { display: block; width: 34px; height: 44px; object-fit: cover; border: 1px solid rgb(var(--color-foreground) / .12); }
+  .eve-maker__line-body > span { display: block; }
+  .eve-maker__line-title { font-size: 15px; font-weight: 500; line-height: 1.3; }
+  .eve-maker__line-meta { margin-top: 2px; font-size: 13px; opacity: .8; }
+  .eve-maker__line-warn { color: rgb(var(--color-price-discount-text, 179 38 30)); opacity: 1; }
+  .eve-maker__line-actions { display: flex !important; gap: 16px; margin-top: 10px; }
+  .eve-maker__line-actions .eve-maker__link { margin: 0; font-weight: 400; }
+  .eve-maker__line-price { text-align: right; font-size: 15px; font-weight: 500; white-space: nowrap; }
+  .eve-maker__line-price s { display: block; font-size: 13px; font-weight: 300; opacity: .55; }
+  .eve-maker__summary { padding: 20px; background: rgb(var(--color-foreground) / .04); }
+  .eve-maker__totals { margin: 0; }
+  .eve-maker__totals div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 14px; }
+  .eve-maker__totals dt, .eve-maker__totals dd { margin: 0; font-weight: inherit; }
+  .eve-maker__totals-save { color: rgb(var(--color-price-discount-text, 179 38 30)); }
+  .eve-maker__totals .eve-maker__totals-main { margin-top: 8px; padding-top: 12px; border-top: 1px solid rgb(var(--color-foreground) / .15); font-size: 18px; font-weight: 500; }
+
+  .eve-maker__sticky[data-mode=""] { display: none; }
+  @media (min-width: 990px) {
+    .eve-maker__intro-title { font-size: 34px; }
+    .eve-maker__steps { max-width: 640px; }
+    .eve-maker__catalog { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0; overflow: visible; }
+    .eve-maker__catalog li { max-width: none; }
+    .eve-maker__tabs { margin: 0 0 24px; padding: 0; }
+    .eve-maker__review { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 56px; }
+    .eve-maker__summary { position: sticky; top: calc(var(--header-height, 0px) + 24px); }
+    .eve-maker__line-thumbs { grid-template-columns: repeat(5, 40px); }
+    .eve-maker__line-thumbs img, .eve-maker__line-thumbs i { width: 40px; height: 52px; }
   }
 </style>
 
@@ -470,27 +544,37 @@
     root.dataset.ready = '1';
 
     var cfg = JSON.parse(dataEl.textContent);
-    var colors = [];
-    root.querySelectorAll('[data-color-json]').forEach(function (el) {
-      var c = JSON.parse(el.textContent);
-      if (c.variants.length) colors.push(c);
+    var T = cfg.text;
+    var styles = [];
+    root.querySelectorAll('[data-style-json]').forEach(function (el) {
+      var s = JSON.parse(el.textContent);
+      s.colors = s.colors.filter(function (c) { return c.variants.length; });
+      s.tiers = s.tiers.filter(function (t) { return t.pieces > 0; });
+      if (!s.colors.length || !s.tiers.length) return;
+      s.sizes = [];
+      s.colors.forEach(function (c) { c.variants.forEach(function (v) { if (s.sizes.indexOf(v.size) === -1) s.sizes.push(v.size); }); });
+      s.base = s.colors[0].variants[0].price;
+      styles.push(s);
     });
-    var tiers = cfg.tiers.filter(function (t) { return t.pieces > 0; });
-    if (!colors.length || !tiers.length) return;
+    if (!styles.length) return;
 
     var uid = root.id;
-    var state = { tier: 0, size: null, picked: [] };
-    var busy = false;
-    var lastColor = null;
     var q = function (sel) { return root.querySelector(sel); };
-    var addBtn = q('[data-add]');
-    var addText = q('[data-add-text]');
-    var errorEl = q('[data-error]');
-    var sticky = q('[data-sticky]');
-    var stickyAdd = q('[data-sticky-add]');
-    var hero = q('[data-hero]');
-    var heroImg = hero.querySelector('img');
-    var heroTag = q('[data-hero-tag]');
+    var byHandle = {};
+    styles.forEach(function (s) { byHandle[s.handle] = s; });
+
+    // What the shopper has chosen so far.
+    var selected = [];            // style handles, in the order they were picked
+    var packs = {};               // handle -> { tier, size, picked: [colour index] }
+    var view = 'pick';
+    var current = 0;              // index in `selected` of the pack being built
+    var lastColor = null;
+    var busy = false;
+
+    function packOf(handle) {
+      if (!packs[handle]) packs[handle] = { tier: 0, size: null, picked: [] };
+      return packs[handle];
+    }
 
     function money(cents) {
       var n = cents / 100;
@@ -507,223 +591,286 @@
     function fill(text, map) {
       return String(text || '').replace(/\[(\w+)\]/g, function (m, key) { return map[key] === undefined ? m : map[key]; });
     }
-
-    var NAMED = { black: '#111111', white: '#ffffff', 'off white': '#f3ede2', offwhite: '#f3ede2', ivory: '#f4efe1', cream: '#f1e9d6', beige: '#d9c4a5', nude: '#d8b59a', skin: '#d8b59a', red: '#b3121f', burgundy: '#6d1024', wine: '#6d1024', pink: '#f1b6c6', rose: '#e39aa9', fuchsia: '#c2187a', navy: '#1c2742', blue: '#2f5fa8', 'light blue': '#a9c7e8', gray: '#9b9b9b', grey: '#9b9b9b', silver: '#c4c4c4', brown: '#6b4a34', coffee: '#6b4a34', camel: '#b98c5a', green: '#2f6b4a', olive: '#6b6b3a', mint: '#bfe3d0', purple: '#6a3f8f', lilac: '#c8b3e0', lavender: '#c8b3e0', yellow: '#f1d24a', orange: '#e57a2c', coral: '#f0826d', turquoise: '#2aa7a0' };
-    function paint(el, c) {
-      var hex = c.swatch || NAMED[(c.color || '').toLowerCase().replace(/\s+/g, ' ').trim()];
-      if (hex) el.style.background = hex;
-      else if (c.thumb) el.style.backgroundImage = 'url("' + c.thumb + '")';
+    function el(tag, cls, text) {
+      var node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
     }
 
-    var sizes = [];
-    colors.forEach(function (c) { c.variants.forEach(function (v) { if (sizes.indexOf(v.size) === -1) sizes.push(v.size); }); });
+    var NAMED = { black: '#111111', white: '#ffffff', 'off white': '#f3ede2', offwhite: '#f3ede2', ivory: '#f4efe1', cream: '#f1e9d6', beige: '#d9c4a5', nude: '#d8b59a', skin: '#d8b59a', red: '#b3121f', burgundy: '#6d1024', wine: '#6d1024', pink: '#f1b6c6', rose: '#e39aa9', fuchsia: '#c2187a', navy: '#1c2742', blue: '#2f5fa8', 'light blue': '#a9c7e8', gray: '#9b9b9b', grey: '#9b9b9b', silver: '#c4c4c4', brown: '#6b4a34', coffee: '#6b4a34', camel: '#b98c5a', green: '#2f6b4a', olive: '#6b6b3a', mint: '#bfe3d0', purple: '#6a3f8f', lilac: '#c8b3e0', lavender: '#c8b3e0', yellow: '#f1d24a', orange: '#e57a2c', coral: '#f0826d', turquoise: '#2aa7a0' };
+    function paint(node, c) {
+      var hex = c.swatch || NAMED[(c.color || '').toLowerCase().replace(/\s+/g, ' ').trim()];
+      node.style.background = '';
+      node.style.backgroundImage = '';
+      if (hex) node.style.background = hex;
+      else if (c.thumb) node.style.backgroundImage = 'url("' + c.thumb + '")';
+    }
+
     function variantFor(c, size) {
       for (var i = 0; i < c.variants.length; i++) if (c.variants[i].size === size) return c.variants[i];
       return null;
     }
-    function stockOf(k, size) { var v = variantFor(colors[k], size); return v ? v.stock : 0; }
-    function pickedCount(k) { return state.picked.filter(function (p) { return p === k; }).length; }
-    function leftOf(k) { return state.size ? stockOf(k, state.size) - pickedCount(k) : 0; }
-    function tier() { return tiers[state.tier]; }
-    function basePrice() { return colors[0].variants[0].price; }
+    function stockOf(s, k, size) { var v = variantFor(s.colors[k], size); return v ? v.stock : 0; }
     function tierPrice(t, full) { return t.price > 0 ? t.price : Math.round(full * (100 - (t.discount || 0)) / 100); }
-    function sizeOk(size, pieces) {
+    function sizeOk(s, size, pieces) {
       var total = 0;
-      colors.forEach(function (c, k) { total += stockOf(k, size); });
+      s.colors.forEach(function (c, k) { total += stockOf(s, k, size); });
       return total >= pieces;
     }
-
-    // Pack sizes
-    var tierGroup = q('[data-tier-group]');
-    var tiersEl = q('[data-tiers]');
-    var perPiece = tiers.map(function (t) { return tierPrice(t, t.pieces * basePrice()) / t.pieces; });
-    var best = -1;
-    if (tiers.length > 1) {
-      best = perPiece[1] < perPiece[0] ? 1 : (perPiece[0] < perPiece[1] ? 0 : -1);
-    } else {
-      tierGroup.hidden = true;
+    function totalStock(s) {
+      var total = 0;
+      s.colors.forEach(function (c) { c.variants.forEach(function (v) { total += v.stock; }); });
+      return total;
     }
-    var tierInputs = tiers.map(function (t, i) {
-      var full = t.pieces * basePrice();
-      var now = tierPrice(t, full);
-      var label = document.createElement('label');
-      label.className = 'eve-maker__tier';
-      var input = document.createElement('input');
-      input.type = 'radio';
-      input.name = uid + '-tier';
-      input.value = i;
-      input.checked = i === state.tier;
-      var body = document.createElement('span');
-      body.className = 'eve-maker__tier-body';
-      var name = document.createElement('span');
-      name.className = 'eve-maker__tier-name';
-      name.textContent = fill(cfg.text.tier, { count: t.pieces });
-      var price = document.createElement('span');
-      price.className = 'eve-maker__tier-price';
-      price.textContent = money(now);
-      if (full > now) { var was = document.createElement('s'); was.textContent = money(full); price.appendChild(was); }
-      var each = document.createElement('span');
-      each.className = 'eve-maker__tier-each';
-      each.textContent = fill(cfg.text.each, { price: money(Math.round(now / t.pieces)) });
-      body.appendChild(name); body.appendChild(price); body.appendChild(each);
-      label.appendChild(input); label.appendChild(body);
-      if (i === best && cfg.text.best) {
-        var tag = document.createElement('span');
-        tag.className = 'eve-maker__tier-best';
-        tag.textContent = cfg.text.best;
-        label.appendChild(tag);
+    // Price of a pack as it stands: { need, have, done, now, full }
+    function sum(handle) {
+      var s = byHandle[handle];
+      var p = packOf(handle);
+      var t = s.tiers[p.tier] || s.tiers[0];
+      var full = 0;
+      for (var i = 0; i < t.pieces; i++) {
+        var k = p.picked[i];
+        var v = k !== undefined && p.size ? variantFor(s.colors[k], p.size) : null;
+        full += v ? v.price : s.base;
       }
-      input.addEventListener('change', function () {
-        state.tier = i;
-        state.picked = state.picked.slice(0, t.pieces);
-        if (state.size && !sizeOk(state.size, t.pieces)) { state.size = null; state.picked = []; }
+      var now = tierPrice(t, full);
+      return { need: t.pieces, have: p.picked.length, done: !!p.size && p.picked.length === t.pieces, now: now, full: full };
+    }
+
+    /* ---------- Step 1: catalog ---------- */
+    var catalog = q('[data-catalog]');
+    var cards = styles.map(function (s) {
+      var t = s.tiers[0];
+      var li = el('li');
+      var btn = el('button', 'eve-maker__card');
+      btn.type = 'button';
+      var media = el('span', 'eve-maker__card-media');
+      if (s.card) {
+        var img = el('img');
+        img.src = s.card;
+        img.alt = '';
+        img.loading = 'lazy';
+        media.appendChild(img);
+      }
+      var check = el('span', 'eve-maker__card-check');
+      check.setAttribute('aria-hidden', 'true');
+      media.appendChild(check);
+      var name = el('span', 'eve-maker__card-name', s.title);
+      var meta = el('span', 'eve-maker__card-meta', fill(T.cardPrice, { count: t.pieces, price: money(tierPrice(t, t.pieces * s.base)) }));
+      var dots = el('span', 'eve-maker__card-dots');
+      s.colors.slice(0, 8).forEach(function (c) { var d = el('i'); paint(d, c); dots.appendChild(d); });
+      var cta = el('span', 'eve-maker__card-cta');
+      btn.appendChild(media); btn.appendChild(name); btn.appendChild(meta); btn.appendChild(dots); btn.appendChild(cta);
+      if (totalStock(s) < t.pieces) btn.disabled = true;
+      btn.addEventListener('click', function () {
+        var i = selected.indexOf(s.handle);
+        if (i > -1) selected.splice(i, 1); else selected.push(s.handle);
         render();
       });
-      tiersEl.appendChild(label);
-      return input;
+      li.appendChild(btn);
+      catalog.appendChild(li);
+      return { btn: btn, cta: cta, style: s };
     });
 
-    // Sizes
+    /* ---------- Step 2: builder ---------- */
+    var hero = q('[data-hero-img]');
+    var heroTag = q('[data-hero-tag]');
+    var tiersEl = q('[data-tiers]');
     var sizesEl = q('[data-sizes]');
-    var sizeInputs = sizes.map(function (size) {
-      var label = document.createElement('label');
-      label.className = 'eve-maker__option';
-      var input = document.createElement('input');
-      input.type = 'radio';
-      input.name = uid + '-size';
-      input.value = size;
-      var text = document.createElement('span');
-      text.textContent = size;
-      input.addEventListener('change', function () {
-        state.size = size;
-        // Keep the colours already picked when they are in stock in the new size.
-        var kept = [];
-        state.picked.forEach(function (k) {
-          var have = kept.filter(function (p) { return p === k; }).length;
-          if (stockOf(k, size) > have) kept.push(k);
-        });
-        state.picked = kept;
-        errorEl.hidden = true;
-        render();
-      });
-      label.appendChild(input); label.appendChild(text);
-      sizesEl.appendChild(label);
-      return { size: size, input: input };
-    });
-
-    // Colours
     var colorsEl = q('[data-colors]');
     var colorName = q('[data-color-name]');
     var colorHint = q('[data-color-hint]');
+    var slotsEl = q('[data-slots]');
+    var dotsEl = q('[data-dots]');
+    var errorEl = q('[data-error]');
+    var nextBtn = q('[data-next]');
+    var nextText = q('[data-next-text]');
+    var sticky = q('[data-sticky]');
+    var stickyBtn = q('[data-sticky-btn]');
+    var guide = q('[data-size-guide]');
+    var guideSource = document.getElementById('ecSizeChartOpen');
+    if (guide && guideSource) guide.addEventListener('click', function () { guideSource.click(); });
+
+    var mounted = null;     // handle of the style whose controls are on screen
+    var tierInputs = [];
+    var sizeInputs = [];
+    var colorBtns = [];
+
+    function style() { return byHandle[selected[current]]; }
+    function pack() { return packOf(selected[current]); }
+
+    function setHero(src, tag) {
+      if (src && hero.getAttribute('data-shown') !== src) {
+        hero.src = src;
+        hero.setAttribute('data-shown', src);
+        hero.classList.remove('is-in');
+        void hero.offsetWidth;
+        hero.classList.add('is-in');
+      }
+      heroTag.textContent = tag || '';
+      heroTag.hidden = !tag;
+    }
     function showColor(k) {
       lastColor = k;
-      var c = colors[k];
+      var c = style().colors[k];
       colorName.textContent = c.color;
-      if (c.photo && heroImg && heroImg.getAttribute('data-shown') !== c.photo) {
-        heroImg.removeAttribute('srcset');
-        heroImg.removeAttribute('sizes');
-        heroImg.src = c.photo;
-        heroImg.setAttribute('data-shown', c.photo);
-        heroImg.classList.remove('is-in');
-        void heroImg.offsetWidth;
-        heroImg.classList.add('is-in');
-      }
-      heroTag.textContent = c.color;
-      heroTag.hidden = false;
+      setHero(c.photo, c.color);
     }
-    var colorBtns = colors.map(function (c, k) {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'eve-maker__color';
-      var dot = document.createElement('i');
-      paint(dot, c);
-      var badge = document.createElement('b');
-      badge.hidden = true;
-      btn.appendChild(dot); btn.appendChild(badge);
-      btn.addEventListener('mouseenter', function () { describe(k); });
-      btn.addEventListener('focus', function () { describe(k); });
-      btn.addEventListener('click', function () {
-        showColor(k);
-        if (!state.size) { showError(cfg.text.pickSize); describe(k); return; }
-        if (state.picked.length >= tier().pieces || leftOf(k) < 1) { describe(k); return; }
-        state.picked.push(k);
-        errorEl.hidden = true;
-        render();
-      });
-      colorsEl.appendChild(btn);
-      return { btn: btn, badge: badge };
-    });
     function describe(k) {
-      var c = colors[k];
+      var s = style(), p = pack(), c = s.colors[k];
       colorName.textContent = c.color;
-      if (!state.size) { colorHint.textContent = cfg.text.hint; return; }
-      var stock = stockOf(k, state.size);
-      if (stock < 1) colorHint.textContent = c.color + ' · ' + cfg.text.soldOut;
-      else if (stock <= 5) colorHint.textContent = c.color + ' · ' + fill(cfg.text.left, { count: stock });
-      else colorHint.textContent = cfg.text.hint;
+      if (!p.size) { colorHint.textContent = T.hint; return; }
+      var stock = stockOf(s, k, p.size);
+      if (stock < 1) colorHint.textContent = c.color + ' · ' + T.soldOut;
+      else if (stock <= 5) colorHint.textContent = c.color + ' · ' + fill(T.left, { count: stock });
+      else colorHint.textContent = T.hint;
+    }
+    function pickedCount(p, k) { return p.picked.filter(function (x) { return x === k; }).length; }
+
+    // Rebuild the controls for the product being built.
+    function mount() {
+      var s = style(), p = pack();
+      mounted = s.handle;
+      lastColor = p.picked.length ? p.picked[p.picked.length - 1] : null;
+      errorEl.hidden = true;
+      q('[data-eyebrow]').textContent = selected.length > 1 ? fill(T.eyebrow, {}) + ' · ' + (current + 1) + ' / ' + selected.length : T.eyebrow;
+      q('[data-title]').textContent = s.title;
+      colorName.textContent = '';
+      if (lastColor === null) setHero(s.hero || s.colors[0].photo, '');
+      else showColor(lastColor);
+      if (guide) guide.hidden = !(guideSource && s.chart === cfg.guideChart);
+
+      tiersEl.textContent = '';
+      q('[data-tier-group]').hidden = s.tiers.length < 2;
+      var per = s.tiers.map(function (t) { return tierPrice(t, t.pieces * s.base) / t.pieces; });
+      var best = s.tiers.length > 1 ? (per[1] < per[0] ? 1 : (per[0] < per[1] ? 0 : -1)) : -1;
+      tierInputs = s.tiers.map(function (t, i) {
+        var full = t.pieces * s.base, now = tierPrice(t, full);
+        var label = el('label', 'eve-maker__tier');
+        var input = el('input');
+        input.type = 'radio';
+        input.name = uid + '-tier';
+        input.value = i;
+        var body = el('span', 'eve-maker__tier-body');
+        body.appendChild(el('span', 'eve-maker__tier-name', fill(T.tier, { count: t.pieces })));
+        var price = el('span', 'eve-maker__tier-price', money(now));
+        if (full > now) price.appendChild(el('s', '', money(full)));
+        body.appendChild(price);
+        body.appendChild(el('span', 'eve-maker__tier-each', fill(T.each, { price: money(Math.round(now / t.pieces)) })));
+        label.appendChild(input); label.appendChild(body);
+        if (i === best && T.best) label.appendChild(el('span', 'eve-maker__tier-best', T.best));
+        input.addEventListener('change', function () {
+          p.tier = i;
+          p.picked = p.picked.slice(0, t.pieces);
+          if (p.size && !sizeOk(s, p.size, t.pieces)) { p.size = null; p.picked = []; }
+          render();
+        });
+        tiersEl.appendChild(label);
+        return input;
+      });
+
+      sizesEl.textContent = '';
+      sizeInputs = s.sizes.map(function (size) {
+        var label = el('label', 'eve-maker__option');
+        var input = el('input');
+        input.type = 'radio';
+        input.name = uid + '-size';
+        input.value = size;
+        input.addEventListener('change', function () {
+          p.size = size;
+          // Keep the colours already picked when they are in stock in the new size.
+          var kept = [];
+          p.picked.forEach(function (k) {
+            var have = kept.filter(function (x) { return x === k; }).length;
+            if (stockOf(s, k, size) > have) kept.push(k);
+          });
+          p.picked = kept;
+          errorEl.hidden = true;
+          render();
+        });
+        label.appendChild(input); label.appendChild(el('span', '', size));
+        sizesEl.appendChild(label);
+        return { size: size, input: input };
+      });
+
+      colorsEl.textContent = '';
+      colorBtns = s.colors.map(function (c, k) {
+        var btn = el('button', 'eve-maker__color');
+        btn.type = 'button';
+        var dot = el('i');
+        paint(dot, c);
+        var badge = el('b');
+        badge.hidden = true;
+        btn.appendChild(dot); btn.appendChild(badge);
+        btn.addEventListener('mouseenter', function () { describe(k); });
+        btn.addEventListener('focus', function () { describe(k); });
+        btn.addEventListener('click', function () {
+          showColor(k);
+          if (!p.size) { showError(T.pickSize); describe(k); return; }
+          var need = s.tiers[p.tier].pieces;
+          if (p.picked.length >= need || stockOf(s, k, p.size) - pickedCount(p, k) < 1) { describe(k); return; }
+          p.picked.push(k);
+          errorEl.hidden = true;
+          render();
+        });
+        colorsEl.appendChild(btn);
+        return { btn: btn, badge: badge };
+      });
     }
 
     q('[data-surprise]').addEventListener('click', function () {
-      if (!state.size) {
-        // The first size that can fill the pack.
-        for (var i = 0; i < sizes.length; i++) if (sizeOk(sizes[i], tier().pieces)) { state.size = sizes[i]; break; }
-        if (!state.size) return;
+      var s = style(), p = pack();
+      var need = s.tiers[p.tier].pieces;
+      if (!p.size) {
+        for (var i = 0; i < s.sizes.length; i++) if (sizeOk(s, s.sizes[i], need)) { p.size = s.sizes[i]; break; }
+        if (!p.size) return;
       }
-      var need = tier().pieces;
       // Most stock first, a different colour each time while there are any left.
       var guard = 0;
-      while (state.picked.length < need && guard++ < 50) {
-        var order = colors.map(function (c, k) { return { k: k, left: leftOf(k), has: pickedCount(k) }; })
+      while (p.picked.length < need && guard++ < 50) {
+        var order = s.colors.map(function (c, k) { var has = pickedCount(p, k); return { k: k, left: stockOf(s, k, p.size) - has, has: has }; })
           .filter(function (o) { return o.left > 0; })
           .sort(function (a, b) { return a.has - b.has || b.left - a.left || a.k - b.k; });
         if (!order.length) break;
-        state.picked.push(order[0].k);
+        p.picked.push(order[0].k);
       }
-      if (state.picked.length) showColor(state.picked[state.picked.length - 1]);
+      if (p.picked.length) showColor(p.picked[p.picked.length - 1]);
       errorEl.hidden = true;
       render();
     });
 
-    var slotsEl = q('[data-slots]');
-    var dotsEl = q('[data-dots]');
-    function drawSlots() {
-      var need = tier().pieces;
+    function drawSlots(s, p, need) {
       slotsEl.textContent = '';
       dotsEl.textContent = '';
       for (var i = 0; i < need; i++) {
         (function (i) {
-          var li = document.createElement('li');
-          var dot = document.createElement('li');
-          var k = state.picked[i];
+          var li = el('li');
+          var dot = el('li');
+          var k = p.picked[i];
           if (k === undefined) {
-            var empty = document.createElement('span');
-            empty.className = 'eve-maker__slot';
-            empty.textContent = i + 1;
-            empty.setAttribute('aria-label', cfg.text.empty);
+            var empty = el('span', 'eve-maker__slot', i + 1);
+            empty.setAttribute('aria-label', T.empty);
             li.appendChild(empty);
           } else {
-            var c = colors[k];
-            var btn = document.createElement('button');
+            var c = s.colors[k];
+            var btn = el('button', 'eve-maker__slot');
             btn.type = 'button';
-            btn.className = 'eve-maker__slot';
-            btn.setAttribute('aria-label', fill(cfg.text.remove, { color: c.color }));
+            btn.setAttribute('aria-label', fill(T.remove, { color: c.color }));
             if (c.thumb) {
-              var img = document.createElement('img');
+              var img = el('img');
               img.src = c.thumb;
               img.alt = '';
               btn.appendChild(img);
             } else {
-              var sw = document.createElement('span');
-              sw.className = 'eve-maker__slot-swatch';
+              var sw = el('span', 'eve-maker__slot-swatch');
               paint(sw, c);
               btn.appendChild(sw);
             }
-            var x = document.createElement('span');
-            x.className = 'eve-maker__slot-x';
+            var x = el('span', 'eve-maker__slot-x', '×');
             x.setAttribute('aria-hidden', 'true');
-            x.textContent = '×';
             btn.appendChild(x);
-            btn.addEventListener('click', function () { state.picked.splice(i, 1); render(); });
+            btn.addEventListener('click', function () { p.picked.splice(i, 1); render(); });
             li.appendChild(btn);
             dot.setAttribute('data-filled', '');
             paint(dot, c);
@@ -734,108 +881,128 @@
       }
     }
 
-    var slotKey = '';
-    function render() {
-      var t = tier();
-      var need = t.pieces;
-      var have = state.picked.length;
-      var left = need - have;
-
-      tierInputs.forEach(function (input, i) { input.checked = i === state.tier; });
-      sizeInputs.forEach(function (o) {
-        var ok = sizeOk(o.size, need);
-        o.input.disabled = !ok && state.size !== o.size;
-        o.input.checked = state.size === o.size;
-        if (ok) o.input.removeAttribute('aria-label');
-        else o.input.setAttribute('aria-label', o.size + ', ' + cfg.text.soldOut);
-      });
-      colorBtns.forEach(function (o, k) {
-        var c = colors[k];
-        var n = pickedCount(k);
-        var out = !!state.size && stockOf(k, state.size) < 1;
-        o.btn.setAttribute('aria-disabled', out ? 'true' : 'false');
-        o.btn.setAttribute('aria-label', c.color + (out ? ', ' + cfg.text.soldOut : '') + (n ? ', ' + n : ''));
-        if (n) o.btn.setAttribute('data-picked', ''); else o.btn.removeAttribute('data-picked');
-        o.badge.hidden = n < 1;
-        o.badge.textContent = n;
-      });
-      if (lastColor === null) colorHint.textContent = cfg.text.hint;
-      else describe(lastColor);
-
-      var key = state.tier + '|' + state.picked.join(',');
-      if (key !== slotKey) { slotKey = key; drawSlots(); }
-
-      var full = 0;
-      for (var i = 0; i < need; i++) {
-        var k = state.picked[i];
-        var v = k !== undefined && state.size ? variantFor(colors[k], state.size) : null;
-        full += v ? v.price : basePrice();
+    function nextLabel() {
+      var p = pack(), info = sum(selected[current]);
+      if (!p.size) return T.pickSize;
+      if (info.have < info.need) return fill(T.addMore, { left: info.need - info.have });
+      // The next pack that still needs work, else the review.
+      for (var i = 1; i <= selected.length; i++) {
+        var j = (current + i) % selected.length;
+        if (j !== current && !sum(selected[j]).done) return fill(T.next, { title: byHandle[selected[j]].title });
       }
-      var now = tierPrice(t, full);
-      q('[data-price-now]').textContent = money(now);
-      q('[data-price-was]').textContent = full > now ? money(full) : '';
-      q('[data-price-save]').textContent = full > now ? fill(cfg.text.save, { amount: money(full - now), percent: Math.round((full - now) * 100 / full) }) : '';
-
-      q('[data-count]').textContent = fill(cfg.text.count, { have: have, count: need });
-      q('[data-bar-fill]').style.width = (have / need * 100) + '%';
-      var progress = q('[data-progress]');
-      progress.textContent = '';
-      var strong = document.createElement('strong');
-      if (left > 0) {
-        progress.appendChild(document.createTextNode(fill(cfg.text.more, { left: left, price: money(now) })));
-      } else {
-        strong.textContent = cfg.text.complete + ' ';
-        progress.appendChild(strong);
-        if (full > now) progress.appendChild(document.createTextNode(fill(cfg.text.save, { amount: money(full - now), percent: Math.round((full - now) * 100 / full) })));
-      }
-
-      var ready = !!state.size && left === 0;
-      var label = busy ? cfg.text.adding : !state.size ? cfg.text.pickSize : left > 0 ? fill(cfg.text.addMore, { left: left }) : fill(cfg.text.button, { price: money(now) });
-      addText.textContent = label;
-      stickyAdd.textContent = label;
-      var disabled = ready && !busy ? 'false' : 'true';
-      addBtn.setAttribute('aria-disabled', disabled);
-      stickyAdd.setAttribute('aria-disabled', disabled);
+      return T.review;
     }
+    function goNext(trigger) {
+      var p = pack(), info = sum(selected[current]);
+      if (!info.done) {
+        var target = !p.size ? sizesEl : colorsEl;
+        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (trigger === stickyBtn) target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+        showError(!p.size ? T.pickSize : fill(T.addMore, { left: info.need - info.have }));
+        return;
+      }
+      for (var i = 1; i <= selected.length; i++) {
+        var j = (current + i) % selected.length;
+        if (j !== current && !sum(selected[j]).done) { current = j; go('build'); return; }
+      }
+      go('review');
+    }
+    nextBtn.addEventListener('click', function () { goNext(nextBtn); });
 
     function showError(message) {
       errorEl.textContent = message;
       errorEl.hidden = false;
     }
-    function finish() { busy = false; render(); }
 
-    function addPack(trigger) {
-      if (busy) return;
-      var t = tier();
-      if (!state.size || state.picked.length < t.pieces) {
-        var target = !state.size ? sizesEl : colorsEl;
-        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (trigger === stickyAdd) target.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
-        showError(!state.size ? cfg.text.pickSize : fill(cfg.text.addMore, { left: t.pieces - state.picked.length }));
-        return;
-      }
-      var packTitle = fill(cfg.packName, { count: t.pieces, title: cfg.title });
-      var packRef = 'P' + Date.now().toString(36).toUpperCase();
-      var counts = {};
-      var order = [];
-      state.picked.forEach(function (k) {
-        var v = variantFor(colors[k], state.size);
-        if (!counts[v.id]) order.push(v.id);
-        counts[v.id] = (counts[v.id] || 0) + 1;
+    /* ---------- Step 3: review ---------- */
+    var packsEl = q('[data-packs]');
+    var checkoutBtn = q('[data-checkout]');
+    var checkoutText = q('[data-checkout-text]');
+    var reviewError = q('[data-review-error]');
+
+    function drawReview() {
+      packsEl.textContent = '';
+      var total = 0, was = 0, allDone = selected.length > 0;
+      selected.forEach(function (handle, index) {
+        var s = byHandle[handle], p = packOf(handle), info = sum(handle);
+        var li = el('li', 'eve-maker__line');
+        var thumbs = el('span', 'eve-maker__line-thumbs');
+        p.picked.forEach(function (k) {
+          var c = s.colors[k];
+          if (c.thumb) { var img = el('img'); img.src = c.thumb; img.alt = ''; thumbs.appendChild(img); }
+          else { var sw = el('i'); paint(sw, c); thumbs.appendChild(sw); }
+        });
+        if (!p.picked.length && s.card) { var cover = el('img'); cover.src = s.card; cover.alt = ''; thumbs.appendChild(cover); }
+        var body = el('span', 'eve-maker__line-body');
+        body.appendChild(el('span', 'eve-maker__line-title', s.title));
+        if (info.done) {
+          var counts = {}, order = [];
+          p.picked.forEach(function (k) { var n = s.colors[k].color; if (!counts[n]) order.push(n); counts[n] = (counts[n] || 0) + 1; });
+          var colours = order.map(function (n) { return n + (counts[n] > 1 ? ' ×' + counts[n] : ''); }).join(', ');
+          body.appendChild(el('span', 'eve-maker__line-meta', fill(T.tier, { count: info.need }) + ' · ' + T.size + ' ' + p.size));
+          body.appendChild(el('span', 'eve-maker__line-meta', colours));
+          total += info.now;
+          was += info.full;
+        } else {
+          allDone = false;
+          body.appendChild(el('span', 'eve-maker__line-meta eve-maker__line-warn', T.unfinished));
+        }
+        var actions = el('span', 'eve-maker__line-actions');
+        var edit = el('button', 'eve-maker__link', info.done ? T.edit : T.finish);
+        edit.type = 'button';
+        edit.addEventListener('click', function () { current = index; go('build'); });
+        var remove = el('button', 'eve-maker__link', T.removePack);
+        remove.type = 'button';
+        remove.addEventListener('click', function () {
+          selected.splice(index, 1);
+          delete packs[handle];
+          if (!selected.length) go('pick'); else render();
+        });
+        actions.appendChild(edit); actions.appendChild(remove);
+        body.appendChild(actions);
+        var price = el('span', 'eve-maker__line-price');
+        if (info.done) {
+          price.appendChild(el('span', '', money(info.now)));
+          if (info.full > info.now) price.appendChild(el('s', '', money(info.full)));
+        }
+        li.appendChild(thumbs); li.appendChild(body); li.appendChild(price);
+        packsEl.appendChild(li);
       });
-      var payload = {
-        items: order.map(function (id) {
-          return { id: id, quantity: counts[id], properties: { 'Pack': packTitle, '_pack_ref': packRef } };
-        })
-      };
+      q('[data-total-was]').textContent = money(was);
+      q('[data-total-save]').textContent = was > total ? '−' + money(was - total) : money(0);
+      q('[data-total]').textContent = money(total);
+      checkoutText.textContent = busy ? T.adding : fill(T.checkout, { price: money(total) });
+      checkoutBtn.setAttribute('aria-disabled', allDone && !busy ? 'false' : 'true');
+      return allDone;
+    }
+
+    checkoutBtn.addEventListener('click', function () {
+      if (busy) return;
+      if (!drawReview()) { reviewError.textContent = T.unfinished; reviewError.hidden = false; return; }
+      reviewError.hidden = true;
+      var items = [];
+      selected.forEach(function (handle, index) {
+        var s = byHandle[handle], p = packOf(handle), info = sum(handle);
+        var title = fill(cfg.packName, { count: info.need, title: s.title });
+        var ref = 'P' + Date.now().toString(36).toUpperCase() + index;
+        var counts = {}, order = [];
+        p.picked.forEach(function (k) {
+          var v = variantFor(s.colors[k], p.size);
+          if (!counts[v.id]) order.push(v.id);
+          counts[v.id] = (counts[v.id] || 0) + 1;
+        });
+        order.forEach(function (id) {
+          items.push({ id: id, quantity: counts[id], properties: { 'Pack': title, '_pack_ref': ref } });
+        });
+      });
+      var payload = { items: items };
       var drawer = cfg.afterAdd === 'drawer' ? document.querySelector('cart-drawer') : null;
       if (drawer && typeof drawer.getSectionsToRender === 'function' && typeof drawer.renderContents === 'function') {
-        payload.sections = drawer.getSectionsToRender().map(function (s) { return s.id; });
+        payload.sections = drawer.getSectionsToRender().map(function (x) { return x.id; });
         payload.sections_url = window.location.pathname;
       } else {
         drawer = null;
       }
-
       busy = true;
       render();
       fetch(cfg.cartAddUrl, {
@@ -845,43 +1012,190 @@
       })
         .then(function (r) { return r.json().then(function (body) { return { ok: r.ok, body: body }; }); })
         .then(function (res) {
-          if (!res.ok) throw new Error(res.body.description || res.body.message || cfg.text.soldOut);
+          if (!res.ok) throw new Error(res.body.description || res.body.message || T.soldOut);
           document.dispatchEvent(new CustomEvent('eve:pack-added', { detail: res.body }));
           if (drawer && res.body.sections) {
             try {
-              if (typeof drawer.setActiveElement === 'function') drawer.setActiveElement(trigger);
+              if (typeof drawer.setActiveElement === 'function') drawer.setActiveElement(checkoutBtn);
               drawer.renderContents(res.body);
               if (drawer.classList.contains('is-empty')) drawer.classList.remove('is-empty');
-              state.picked = [];
-              finish();
+              selected = []; packs = {}; busy = false;
+              go('pick');
               return;
             } catch (e) { /* fall back to the cart page */ }
           }
           window.location.href = cfg.afterAdd === 'checkout' ? cfg.checkoutUrl : cfg.cartUrl;
         })
         .catch(function (e) {
-          showError(e.message);
-          finish();
+          busy = false;
+          reviewError.textContent = e.message;
+          reviewError.hidden = false;
+          render();
         });
-    }
-    addBtn.addEventListener('click', function () { addPack(addBtn); });
-    stickyAdd.addEventListener('click', function () { addPack(stickyAdd); });
+    });
 
+    /* ---------- Shared ---------- */
+    var tabsEl = q('[data-tabs]');
+    var startBtn = q('[data-start]');
+    var stickyMode = '';
+
+    function go(next) {
+      if ((next === 'build' || next === 'review') && !selected.length) next = 'pick';
+      if (current >= selected.length) current = 0;
+      var changed = next !== view;
+      view = next;
+      mounted = null;
+      render();
+      if (changed) {
+        var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var top = root.getBoundingClientRect().top;
+        if (top < 0) root.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+      }
+    }
+    root.querySelectorAll('[data-go]').forEach(function (btn) {
+      btn.addEventListener('click', function () { go(btn.getAttribute('data-go')); });
+    });
+    startBtn.addEventListener('click', function () {
+      // Start with the first pack that still needs work.
+      current = 0;
+      for (var i = 0; i < selected.length; i++) if (!sum(selected[i]).done) { current = i; break; }
+      go('build');
+    });
+    stickyBtn.addEventListener('click', function () {
+      if (view === 'pick') startBtn.click(); else goNext(stickyBtn);
+    });
+
+    var slotKey = '';
+    function render() {
+      root.setAttribute('data-view', view);
+      q('[data-view-pick]').hidden = view !== 'pick';
+      q('[data-view-build]').hidden = view !== 'build';
+      q('[data-view-review]').hidden = view !== 'review';
+      root.querySelectorAll('[data-step]').forEach(function (li) {
+        var name = li.getAttribute('data-step');
+        if (name === view) li.setAttribute('aria-current', 'step'); else li.removeAttribute('aria-current');
+        li.querySelector('button').disabled = name !== 'pick' && !selected.length;
+      });
+
+      // Catalog
+      cards.forEach(function (card) {
+        var on = selected.indexOf(card.style.handle) > -1;
+        card.btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+        card.cta.textContent = card.btn.disabled ? T.soldOut : on ? T.selected : T.select;
+      });
+      q('[data-pick-count]').textContent = selected.length ? fill(T.pickCount, { count: selected.length }) : T.pickNone;
+      startBtn.textContent = T.start;
+      startBtn.setAttribute('aria-disabled', selected.length ? 'false' : 'true');
+      startBtn.disabled = !selected.length;
+
+      // Builder
+      if (view === 'build' && selected.length) {
+        if (mounted !== selected[current]) { mount(); slotKey = ''; }
+        var s = style(), p = pack(), info = sum(selected[current]);
+        tabsEl.textContent = '';
+        tabsEl.hidden = selected.length < 2;
+        selected.forEach(function (handle, index) {
+          var li = el('li');
+          var tab = el('button', 'eve-maker__tab');
+          tab.type = 'button';
+          var state = sum(handle);
+          tab.appendChild(el('span', 'eve-maker__tab-n', state.done ? '✓' : index + 1));
+          tab.appendChild(document.createTextNode(byHandle[handle].title));
+          if (index === current) tab.setAttribute('aria-current', 'true');
+          if (state.done) tab.setAttribute('data-done', '');
+          tab.addEventListener('click', function () { current = index; go('build'); });
+          li.appendChild(tab);
+          tabsEl.appendChild(li);
+        });
+
+        tierInputs.forEach(function (input, i) { input.checked = i === p.tier; });
+        sizeInputs.forEach(function (o) {
+          var ok = sizeOk(s, o.size, info.need);
+          o.input.disabled = !ok && p.size !== o.size;
+          o.input.checked = p.size === o.size;
+          if (ok) o.input.removeAttribute('aria-label');
+          else o.input.setAttribute('aria-label', o.size + ', ' + T.soldOut);
+        });
+        colorBtns.forEach(function (o, k) {
+          var c = s.colors[k];
+          var n = pickedCount(p, k);
+          var out = !!p.size && stockOf(s, k, p.size) < 1;
+          o.btn.setAttribute('aria-disabled', out ? 'true' : 'false');
+          o.btn.setAttribute('aria-label', c.color + (out ? ', ' + T.soldOut : '') + (n ? ', ' + n : ''));
+          if (n) o.btn.setAttribute('data-picked', ''); else o.btn.removeAttribute('data-picked');
+          o.badge.hidden = n < 1;
+          o.badge.textContent = n;
+        });
+        if (lastColor === null) colorHint.textContent = T.hint; else describe(lastColor);
+
+        var key = selected[current] + '|' + p.tier + '|' + p.picked.join(',');
+        if (key !== slotKey) { slotKey = key; drawSlots(s, p, info.need); }
+
+        q('[data-price-now]').textContent = money(info.now);
+        q('[data-price-was]').textContent = info.full > info.now ? money(info.full) : '';
+        var saving = info.full > info.now ? fill(T.save, { amount: money(info.full - info.now), percent: Math.round((info.full - info.now) * 100 / info.full) }) : '';
+        q('[data-price-save]').textContent = saving;
+        q('[data-count]').textContent = fill(T.count, { have: info.have, count: info.need });
+        q('[data-bar-fill]').style.width = (info.have / info.need * 100) + '%';
+        var progress = q('[data-progress]');
+        progress.textContent = '';
+        if (info.have < info.need) {
+          progress.appendChild(document.createTextNode(fill(T.more, { left: info.need - info.have, price: money(info.now) })));
+        } else {
+          progress.appendChild(el('strong', '', T.complete + ' '));
+          progress.appendChild(document.createTextNode(saving));
+        }
+        nextText.textContent = nextLabel();
+        nextBtn.setAttribute('aria-disabled', info.done ? 'false' : 'true');
+      }
+
+      // Review
+      if (view === 'review') drawReview();
+
+      // Sticky bar: the start button on the catalog, the next button while building.
+      var mode = view === 'pick' && selected.length ? 'pick' : view === 'build' ? 'build' : '';
+      if (mode === 'pick') {
+        dotsEl.textContent = '';
+        selected.forEach(function (handle) {
+          var d = el('li');
+          d.setAttribute('data-filled', '');
+          if (byHandle[handle].card) d.style.backgroundImage = 'url("' + byHandle[handle].card + '")';
+          dotsEl.appendChild(d);
+        });
+        stickyBtn.textContent = T.start + ' (' + selected.length + ')';
+        stickyBtn.setAttribute('aria-disabled', 'false');
+      } else if (mode === 'build') {
+        stickyBtn.textContent = nextLabel();
+        stickyBtn.setAttribute('aria-disabled', sum(selected[current]).done ? 'false' : 'true');
+      }
+      stickyMode = mode;
+      sticky.setAttribute('data-mode', mode);
+      watch();
+    }
+
+    // The bar shows while the matching inline button is off screen.
+    var seen = { pick: true, build: true };
+    function watch() {
+      var show = stickyMode && !seen[stickyMode];
+      if (show) sticky.setAttribute('data-visible', ''); else sticky.removeAttribute('data-visible');
+    }
     if ('IntersectionObserver' in window) {
       sticky.hidden = false;
-      new IntersectionObserver(function (entries) {
-        if (entries[0].isIntersecting) sticky.removeAttribute('data-visible');
-        else sticky.setAttribute('data-visible', '');
-      }).observe(addBtn);
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          seen[entry.target === startBtn ? 'pick' : 'build'] = entry.isIntersecting;
+        });
+        watch();
+      });
+      io.observe(startBtn);
+      io.observe(nextBtn);
     }
 
-    var guide = q('[data-size-guide]');
-    var guideSource = document.getElementById('ecSizeChartOpen');
-    if (guide && guideSource) {
-      guide.hidden = false;
-      guide.addEventListener('click', function () { guideSource.click(); });
+    // A product's own page opens with that product already chosen.
+    if (cfg.start && byHandle[cfg.start]) {
+      selected.push(cfg.start);
+      view = 'build';
     }
-
     render();
   })();
 </script>
@@ -895,7 +1209,7 @@
     {
       "type": "metaobject",
       "id": "style",
-      "label": "Product style",
+      "label": "Product to open with",
       "metaobject_type": "pack_style",
       "info": "Leave empty on the Make your own pack template, the page's own entry is used"
     },
@@ -909,16 +1223,23 @@
       ],
       "default": "container-fluid"
     },
-    { "type": "header", "content": "Texts" },
-    { "type": "text", "id": "eyebrow", "label": "Small title", "default": "Make your own pack" },
-    { "type": "checkbox", "id": "show_styles", "label": "Show the product picker", "default": true },
-    { "type": "text", "id": "styles_label", "label": "Step 1 title", "default": "Choose your product" },
-    { "type": "text", "id": "build_label", "label": "Step 2 title", "default": "Make your pack" },
-    { "type": "text", "id": "intro_text", "label": "Start page text", "default": "Pick a product, choose your size and colors, and save on every piece." },
+    { "type": "header", "content": "Page" },
+    { "type": "text", "id": "title", "label": "Title", "default": "Make your own pack" },
+    { "type": "text", "id": "intro_text", "label": "Intro text", "default": "Choose your products, build a pack of each, and save on every piece." },
+    { "type": "text", "id": "step_pick", "label": "Step 1 name", "default": "Products" },
+    { "type": "text", "id": "step_build", "label": "Step 2 name", "default": "Your packs" },
+    { "type": "text", "id": "step_review", "label": "Step 3 name", "default": "Review" },
+    { "type": "header", "content": "Step 1: products" },
+    { "type": "text", "id": "pick_lead", "label": "Help text", "default": "Tap every product you want a pack of." },
     { "type": "text", "id": "style_price", "label": "Product card price", "default": "[count] for [price]" },
     { "type": "text", "id": "style_colors", "label": "Product card colors", "default": "[count] colors" },
-    { "type": "text", "id": "style_choose", "label": "Product card link", "default": "Make a pack" },
-    { "type": "text", "id": "style_selected", "label": "Product card, selected", "default": "Selected" },
+    { "type": "text", "id": "style_choose", "label": "Product card link", "default": "Add" },
+    { "type": "text", "id": "style_selected", "label": "Product card, selected", "default": "Added" },
+    { "type": "text", "id": "pick_none", "label": "Nothing selected", "default": "No products selected yet" },
+    { "type": "text", "id": "pick_count", "label": "Selected counter", "default": "[count] selected" },
+    { "type": "text", "id": "start_label", "label": "Start button", "default": "Start making packs" },
+    { "type": "header", "content": "Step 2: packs" },
+    { "type": "text", "id": "eyebrow", "label": "Small title", "default": "Make your own pack" },
     { "type": "text", "id": "tier_label", "label": "Pack size title", "default": "Pack size" },
     { "type": "text", "id": "tier_name", "label": "Pack size name", "default": "[count] pack" },
     { "type": "text", "id": "each_label", "label": "Price per piece", "default": "[price] each" },
@@ -940,44 +1261,43 @@
     { "type": "text", "id": "complete_label", "label": "Pack complete text", "default": "Pack complete." },
     { "type": "text", "id": "pick_size_label", "label": "Button before a size is picked", "default": "Select a size" },
     { "type": "text", "id": "add_more_label", "label": "Button while colors are missing", "default": "Add [left] more" },
-    { "type": "text", "id": "button_label", "label": "Button when the pack is complete", "default": "Add pack to cart · [price]" },
-    { "type": "text", "id": "adding_label", "label": "Button while adding", "default": "Adding..." },
+    { "type": "text", "id": "next_label", "label": "Button to the next pack", "default": "Next: [title]" },
+    { "type": "text", "id": "review_label", "label": "Button to the review", "default": "Review your packs" },
+    { "type": "text", "id": "back_label", "label": "Back link", "default": "Change products" },
+    { "type": "text", "id": "box_heading", "label": "Highlight box heading", "default": "How it works" },
+    { "type": "richtext", "id": "box_text", "label": "Highlight box text", "default": "<p>Choose a pack size, pick your size, then tap the colors you want. You can take the same color more than once.</p>" },
+    { "type": "header", "content": "Step 3: review" },
+    { "type": "text", "id": "summary_label", "label": "Summary title", "default": "Order summary" },
+    { "type": "text", "id": "total_was_label", "label": "Full price line", "default": "Bought one by one" },
+    { "type": "text", "id": "total_save_label", "label": "Saving line", "default": "Pack saving" },
+    { "type": "text", "id": "total_label", "label": "Total line", "default": "Total" },
+    { "type": "text", "id": "edit_label", "label": "Edit link", "default": "Edit" },
+    { "type": "text", "id": "finish_label", "label": "Finish link", "default": "Finish this pack" },
+    { "type": "text", "id": "remove_pack_label", "label": "Remove link", "default": "Remove" },
+    { "type": "text", "id": "unfinished_label", "label": "Unfinished pack", "default": "This pack is not finished yet" },
+    { "type": "text", "id": "more_products_label", "label": "Add products link", "default": "Add another product" },
+    { "type": "text", "id": "checkout_label", "label": "Final button", "default": "Checkout · [price]" },
+    { "type": "text", "id": "adding_label", "label": "Final button while adding", "default": "Adding..." },
     { "type": "text", "id": "note", "label": "Small note under button", "default": "Pack price applied automatically at checkout." },
     { "type": "text", "id": "pack_name", "label": "Pack name on the order", "default": "Make your own [count] pack | [title]", "info": "Shown on every piece in the cart and on the order" },
-    { "type": "header", "content": "Highlight box" },
-    { "type": "text", "id": "box_heading", "label": "Heading", "default": "How it works" },
-    { "type": "richtext", "id": "box_text", "label": "Text", "default": "<p>Choose a pack size, pick your size, then tap the colors you want. You can take the same color more than once.</p>" },
-    { "type": "header", "content": "Details" },
-    { "type": "checkbox", "id": "show_description", "label": "Show the product description", "default": true },
-    { "type": "text", "id": "description_label", "label": "Description title", "default": "Details" },
-    { "type": "text", "id": "empty_text", "label": "Text when no products are set", "default": "Add products to this entry in Content > Metaobjects." },
     {
       "type": "select",
       "id": "after_add",
-      "label": "After adding",
-      "default": "drawer",
+      "label": "After the final button",
+      "default": "checkout",
       "options": [
-        { "value": "drawer", "label": "Open the cart drawer" },
+        { "value": "checkout", "label": "Go to checkout" },
         { "value": "cart", "label": "Go to cart" },
-        { "value": "checkout", "label": "Go to checkout" }
+        { "value": "drawer", "label": "Open the cart drawer" }
       ]
     },
+    { "type": "text", "id": "empty_text", "label": "Text when no products are set", "default": "Add products in Content > Metaobjects > Make your own pack." },
     { "type": "header", "content": "Colors" },
     { "type": "color", "id": "bg_color", "label": "Background" },
     { "type": "color", "id": "text_color", "label": "Text" },
     { "type": "header", "content": "Section padding" },
     { "type": "range", "id": "padding_top", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Top padding", "default": 0 },
     { "type": "range", "id": "padding_bottom", "min": 0, "max": 100, "step": 4, "unit": "px", "label": "Bottom padding", "default": 72 }
-  ],
-  "blocks": [
-    {
-      "type": "row",
-      "name": "Collapsible row",
-      "settings": [
-        { "type": "text", "id": "heading", "label": "Heading", "default": "Delivery and returns" },
-        { "type": "richtext", "id": "content", "label": "Content" }
-      ]
-    }
   ],
   "presets": [
     { "name": "Make your own pack" }
