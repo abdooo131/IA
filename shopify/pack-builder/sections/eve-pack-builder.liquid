@@ -455,17 +455,22 @@
       return seen;
     }
     // Give every piece that has a size a different colour in stock in that size.
-    // Colours earlier in the pack's product list are used first. Null when impossible.
+    // The colour with the most stock in that size goes first. Null when impossible.
     function assignColors(sizes) {
       var used = {};
       var result = sizes.map(function () { return null; });
+      function byStock(size) {
+        return pool.map(function (p, k) { var v = variantFor(p, size); return { k: k, stock: v ? v.stock : 0 }; })
+          .filter(function (c) { return c.stock > 0; })
+          .sort(function (x, y) { return y.stock - x.stock || x.k - y.k; });
+      }
       function go(i) {
         if (i === sizes.length) return true;
         if (!sizes[i]) return go(i + 1);
-        for (var k = 0; k < pool.length; k++) {
+        var order = byStock(sizes[i]);
+        for (var n = 0; n < order.length; n++) {
+          var k = order[n].k;
           if (used[k]) continue;
-          var v = variantFor(pool[k], sizes[i]);
-          if (!v || v.stock < 1) continue;
           used[k] = true;
           result[i] = pool[k];
           if (go(i + 1)) return true;
