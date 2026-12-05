@@ -33,7 +33,7 @@
    ABC uses the sales budget (or last year's units when there is none), never cost.
 */
 const ENGINE = (() => {
-  const HORIZON = 26, FOLDS = 4, FOLD_LEN = 8, REVIEW_DAYS = 7, SHOW_WEEKS = 53, SCHED_WEEKS = 6, MACRO_LAG = 6;
+  const HORIZON = 27, FOLDS = 4, FOLD_LEN = 8, REVIEW_DAYS = 7, SHOW_WEEKS = 53, SCHED_WEEKS = 6, MACRO_LAG = 6;
   const SVC = {AX: .97, AY: .96, AZ: .95, BX: .95, BY: .94, BZ: .92, CX: .92, CY: .90, CZ: .88};
   const TARGET = .8, FC_MONTHS = 6, CHANNELS = ['dealer', 'project', 'export'], GATES = ['', 'Concept', 'Development', 'Launch approved', 'Launched'];
   const MS_DAY = 864e5;
@@ -482,9 +482,10 @@ const ENGINE = (() => {
         const inp = fMonths.map(m => CONS[`${l}|${ch}|${m}`] || {});
         const g = k => fMonths.map((_, j) => +inp[j][k] || 0);
         const sales = g('sales'), mkt = g('mkt'), sop = g('sop');
-        const final = stat.map((v, j) => Math.max(0, v + sales[j] + mkt[j] + sop[j], ch === 'project' ? skuRem[j] + (j === 0 ? act0 : 0) : 0));  // confirmed project orders are a floor
+        const final = stat.map((v, j) => Math.max(0, v + sales[j] + mkt[j] + sop[j], ch === 'project' ? skuRem[j] + (j === 0 ? act0 : 0) : 0, j === 0 ? act0 : 0));  // floors: confirmed project orders, units already shipped
         /* reconcile: scale the live SKUs' channel forecast to the remaining part of each month's final */
-        const target = final.map((v, j) => Math.max(0, j === 0 ? v - act0 : v * Math.min(1, remDays[j] / dim(fMonths[j]))));   // the part still to come
+        const newF = monthsOfF(fweeks.map((_, k) => sum(mem.filter(s => s.isNew && !s.npiHold).map(s => s[fArr[ch]][k]))));   // new products are inside Final
+        const target = final.map((v, j) => Math.max(0, (j === 0 ? v - act0 : v * Math.min(1, remDays[j] / dim(fMonths[j]))) - newF[j]));   // the part still to come, for existing SKUs
         const hist52 = liveMem.map(s => sum(chArr(s, ch).slice(-52))), h52 = sum(hist52);
         if (ch === 'project'){   // confirmed project orders stay as they are; the rest is spread by each SKU's project history
           const extra = target.map((t, j) => Math.max(0, t - skuRem[j]));
@@ -501,7 +502,6 @@ const ENGINE = (() => {
           }
         }
         famErr[0] += err[0]; famErr[1] += err[1];
-        const newF = monthsOfF(fweeks.map((_, k) => sum(mem.filter(s => s.isNew && !s.npiHold).map(s => s[fArr[ch]][k]))));
         const ly = fMonths.map(m => { const i = hMonths.indexOf(addMonths(m, -12)); return i >= 0 ? h[i] : null; });
         const y1 = sum(h.slice(-12)), y0 = sum(h.slice(-24, -12));
         const acc = err[1] ? Math.max(0, 1 - err[0] / err[1]) : null;
@@ -522,7 +522,8 @@ const ENGINE = (() => {
       if (s.npiHold) s.fm = s.fm.map(() => 0);   // not launch approved yet: shown, not planned
     }
     for (const {s, aF, cF, lm, entry} of npiOut){
-      const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null ? null : Math.round(mp[m])); };
+      const fEnd = addDays(fweeks[HORIZON - 1], 6);
+      const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null || addDays(`${m}-01`, dim(m) - 1) > fEnd ? null : Math.round(mp[m])); };
       const cur = monthOf(fweeks[0]), hist = Object.fromEntries(toMonths(weeks, s.dealer.map((v, i) => v + s.project[i] + s.export[i])).map(r => [r.m, r.v]));
       const actualM = mo.map(m => m <= cur && hist[m] != null ? Math.round(hist[m]) : null), past = mo.map(m => m < cur);   // months already over take no inputs
       Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
@@ -561,7 +562,8 @@ const ENGINE = (() => {
       const level = SVC[s.abc + s.xyz], ss = zOf(level) * s.sdW * Math.sqrt(L / 7);
       const dL = demandOver(s, L), dT = demandOver(s, L + 21);
       const rop = Math.round(dL + ss), tgt = Math.round(dT + ss), pos = Math.max(oh, 0) - cm + inc;
-      const dead = (sum(s.dealer.slice(-13)) === 0 && oh > 0 && !s.isNew) || (s.ended && oh > 0);
+      const sold13 = sum(s.dealer.slice(-13)) + sum(s.project.slice(-13)) + sum(s.export.slice(-13));   // all channels: project or export only SKUs are not dead
+      const dead = (sold13 === 0 && wk < 1 && oh > 0 && !s.isNew) || (s.ended && oh > 0);
       const verb = src.kind === 'factory' ? 'Make' : 'Buy';
       let q = 0, status, reason;
       if (dead){ status = 'dead'; reason = `Not planned. ${s.ended ? `Discontinued ${dtxt(s.end)}` : 'No sales in 13 weeks'} with ${fmt(oh)} pcs on hand. Clear with a dealer offer.`; }

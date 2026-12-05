@@ -455,9 +455,10 @@ function periods(agg, per = PER){
   });
 }
 const futurePts = pts => pts.filter(p => p.kind !== 'h');
-const PER_TXT = () => PER === 'month' ? 'next 2 months' : 'next 8 weeks';
-const nextWindow = agg => PER === 'month' ? (() => { const fp = futurePts(periods(agg, 'month')); return sumA(fp.slice(0, 2).map(p => p.f - (p.actual || 0))) + 0; })() : sumA(agg.fm.slice(0, 8));
-const lastWindow = agg => PER === 'month' ? sumA(agg.a.slice(-9)) * 8.7 / 9 : sumA(agg.a.slice(-8));
+const PER_TXT = () => PER === 'month' ? 'next 2 full months' : 'next 8 weeks';
+/* month view: the next 2 whole months (the month in progress is left out) against the last 2 whole months */
+const nextWindow = agg => PER === 'month' ? sumA(periods(agg, 'month').filter(p => p.kind === 'f').slice(0, 2).map(p => p.f)) : sumA(agg.fm.slice(0, 8));
+const lastWindow = agg => PER === 'month' ? sumA(periods(agg, 'month').filter(p => p.kind === 'h' && p.hd >= 28).slice(-2).map(p => p.a)) : sumA(agg.a.slice(-8));
 
 /* events that touch a set of SKUs */
 function eventsFor(list){
@@ -585,7 +586,8 @@ views.overview = list => {
   const low = list.filter(isLow), stuck = list.filter(s => s.status === 'dead' || s.status === 'longout'), over = list.filter(s => s.status === 'over');
   const sch = schedule(list), late = plan.filter(s => sch.by[s.id]?.late);
   const hour = new Date().getHours(), hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const facLoad = Object.entries(D.sources).filter(([, v]) => v.kind === 'factory' && v.cap).map(([k, v]) => [k, sumA(v.fc.slice(0, 8)) / 8 / v.cap]).sort((a, b) => b[1] - a[1]);
+  const inSrc = new Set(list.map(s => s.src));
+  const facLoad = Object.entries(D.sources).filter(([k, v]) => v.kind === 'factory' && v.cap && inSrc.has(k)).map(([k, v]) => [k, sumA(v.fc.slice(0, 8)) / 8 / v.cap]).sort((a, b) => b[1] - a[1]);
   const nextEv = evs.filter(e => e.future).sort((a, b) => a.start < b.start ? -1 : 1)[0];
   const brief = `<section class="brief"><h2 class="hello">${hello}.</h2>
     <p>${F.line || F.src || F.fin || F.q ? `In this filter, demand` : 'Demand'} for the ${PER_TXT()} is <b>${big(nextW)} units</b>, ${Math.abs(Math.round(chg * 100)) < 2 ? 'about the same as' : Math.round(chg * 100) > 0 ? `<b>${Math.round(chg * 100)}% above</b>` : `<b>${Math.abs(Math.round(chg * 100))}% below</b>`} the same span before.
@@ -593,16 +595,17 @@ views.overview = list => {
     <div class="chips">${low.length ? `<button class="chip bad" data-go="health" type="button"><i></i>${low.length} running out within 14 days</button>` : ''}
       ${nextEv ? `<button class="chip" data-go="drivers" type="button"><i></i>Next: ${esc(nextEv.name)}, ${dlabel(nextEv.start)}</button>` : ''}
       <button class="chip ${D.fcAcc >= D.target ? 'good' : 'bad'}" data-go="consensus" type="button"><i></i>Forecast accuracy ${nf(D.fcAcc * 100)}% · target ${nf(D.target * 100)}%</button></div></section>`;
+  const hasCost = D.skus.some(s => s.cost > 0), stuckU = sum(over, s => Math.max(0, s.oh || 0)) + sum(stuck, s => Math.max(0, s.oh || 0));
   const tiles = [
     ['forecast', big(nextW), `units forecast, ${PER_TXT()} (${Math.round(chg * 100) > 0 ? '+' : ''}${nf(Math.round(chg * 100) || 0)}% on the same span before)`, 'Open the forecast', ''],
     ['plan', plan.length, `SKUs to make or buy now, ${big(sum(plan, planQty))} units${late.length ? `, ${late.length} late` : ''}`, 'Open production plan', plan.length ? 'warn' : ''],
-    ['plan', 'EGP ' + big(planVal), 'value of this week\'s plan at cost', 'Review and approve', ''],
+    ['plan', hasCost ? 'EGP ' + big(planVal) : big(sum(plan, planQty)), hasCost ? 'value of this week\'s plan at cost' : 'units in this week\'s plan (add unit costs in the item list to see its value)', 'Review and approve', ''],
     ['health', low.length, 'SKUs running out within 14 days', 'See what runs out', low.length ? 'alert' : ''],
-    ['health', 'EGP ' + big(sum(over, s => s.sv) + sum(stuck, s => s.sv)), `tied up in ${over.length} overstocked and ${stuck.length} dead or long out SKUs`, 'See stock health', ''],
+    ['health', hasCost ? 'EGP ' + big(sum(over, s => s.sv) + sum(stuck, s => s.sv)) : big(stuckU) + ' pcs', `${hasCost ? '' : 'on hand '}tied up in ${over.length} overstocked and ${stuck.length} dead or long out SKUs`, 'See stock health', ''],
   ];
   const tileIcon = ['units', 'plan', 'money', 'clock', 'stack'];
-  const winOf = s => { const f = D.F[s.id][0]; return PER === 'month' ? sumA(f.slice(0, 9)) : sumA(f.slice(0, 8)); };
-  const lines = {}; list.forEach(s => { const o = lines[s.line] ||= {f: 0, n: 0}; o.f += winOf(s); o.n++; });
+  const lines = {}; list.forEach(s => { const o = lines[s.line] ||= {f: 0, n: 0, sk: []}; o.sk.push(s); o.n++; });
+  Object.values(lines).forEach(o => { o.f = nextWindow(aggregate(o.sk)); });   // same window as the headline
   const lmax = Math.max(1, ...Object.values(lines).map(o => o.f));
   const accL = {}; for (const l of new Set(D.fc.map(f => f.line))){ const fs = D.fc.filter(f => f.line === l && f.acc != null), w = sum(fs, f => sumA(f.hist.slice(-6))); if (w) accL[l] = sum(fs, f => f.acc * sumA(f.hist.slice(-6))) / w; }
   const fac = Object.entries(D.sources).filter(([, v]) => v.kind === 'factory').map(([k, v]) => {
@@ -610,18 +613,18 @@ views.overview = list => {
   const fmax = Math.max(1, ...fac.map(f => Math.max(f.cap || 0, f.fc))) * 1.05;
   const upcoming = evs.filter(e => e.future).slice(0, 4), hol = D.holidays.slice(0, 3);
   const ch = demandChart(pts, evs);
-  const fpts = futurePts(pts);
+  const fpts = futurePts(pts).slice(0, PER === 'month' ? 6 : 26);
   const chan = {d: sumA(fpts.map(p => p.d)), e: sumA(fpts.map(p => p.e)), p: sumA(fpts.map(p => p.p))}, ctot = chan.d + chan.e + chan.p || 1;
   return {html: `
     ${brief}
     <div class="tiles">${tiles.map(([t, v, l, go, cls], i) => `<button class="tile ${cls}" data-go="${t}" type="button"><span class="ic">${icon(tileIcon[i])}</span><span class="v" data-count>${v}</span><span class="l">${esc(l)}</span><span class="go">${go}</span></button>`).join('')}</div>
     <section class="panel"><div class="panel-head"><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} demand and forecast</h2><span class="note">${list.length === D.skus.length ? 'Whole catalog' : `${list.length} SKUs in the current filter`}. Hover for numbers${PER === 'month' ? '; * marks the month in progress, actual plus forecast' : ''}.</span></div>
       <div class="chart" id="mainChart">${ch.svg}</div>${chartLegend}
-      <div class="legend-inline" style="margin-top:8px">Next 6 months by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Confirmed project ${nf(100 * chan.p / ctot)}%</div></section>
+      <div class="legend-inline" style="margin-top:8px">Next 6 months by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Project ${nf(100 * chan.p / ctot)}%</div></section>
     <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>Forecast by product line</h2><span class="note">${PER === 'month' ? 'Next 2 months' : 'Next 8 weeks'}. Click a line to filter.</span></div>
+      <section class="panel"><div class="panel-head"><h2>Forecast by product line</h2><span class="note">${PER === 'month' ? 'Next 2 full months' : 'Next 8 weeks'}. Click a line to filter.</span></div>
         <div class="bars">${Object.entries(lines).sort((a, b) => b[1].f - a[1].f).map(([k, o]) => `<button class="barrow ${F.line === k ? 'on' : ''}" data-line="${esc(k)}" type="button"
-          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] != null ? `<div class='r'><span>Accuracy, monthly</span><b>${nf(accL[k] * 100)}%</b></div>` : ''}`)}">
+          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 full months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] != null ? `<div class='r'><span>Accuracy, monthly</span><b>${nf(accL[k] * 100)}%</b></div>` : ''}`)}">
           <span class="bl">${esc(k)}</span><span class="track"><span class="fill" style="width:${100 * o.f / lmax}%"></span></span><span class="bv">${big(o.f)}</span></button>`).join('') || '<div class="empty">No SKUs in this filter.</div>'}</div></section>
       <section class="panel"><div class="panel-head"><h2>What moves the forecast</h2><button class="btn small" data-go="drivers" type="button">All drivers →</button></div>
         <ul class="notes">${upcoming.map(e => `<li><b>${e.type === 'price' ? 'Price change' : 'Promotion'}</b><span>${esc(e.name)}, ${dlabel(e.start)}${e.end !== e.start ? ' to ' + dlabel(e.end) : ''}${e.line ? ' · ' + esc(e.line) : ' · all lines'}</span></li>`).join('')}
@@ -673,7 +676,7 @@ views.forecast = list => {
   }
   const gtot = cols.map(c => sum(list, s => val(skuPts[s.id], c, s)));
   return {html: `<section class="panel"><div class="panel-head"><div><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} forecast</h2>
-      <div class="note">By month and sales channel. Each family's channel total is its own monthly forecast plus the consensus inputs (Consensus tab), shared out to SKUs. The first month (*) includes sales already shipped. Click a product line to see its SKUs, and a SKU for its detail.</div></div>
+      <div class="note">By month and sales channel. Each family's channel total is its own monthly forecast plus the consensus inputs (Consensus tab), shared out to SKUs. ${ci ? "With a channel selected, the first month (*) shows only what is still to come." : "The first month (*) includes sales already shipped."} Click a product line to see its SKUs, and a SKU for its detail.</div></div>
       <div class="toolbar"><div class="seg" role="group" aria-label="Channel">${[['total', 'All channels'], ['dealer', 'Dealer'], ['export', 'Export'], ['project', 'Project']].map(([k, l]) => `<button type="button" data-ch="${k}" aria-pressed="${fChan === k}">${l}</button>`).join('')}</div>
         <button class="btn" id="openAll" type="button">${openLines.size ? 'Collapse all' : 'Expand all'}</button><button class="btn" id="copyFc" type="button">Copy as CSV</button></div></div>
     <div class="tblwrap"><table><thead><tr><th>Product line / SKU</th>${cols.map(c => c.type === 'p'
@@ -1000,13 +1003,13 @@ views.consensus = list => {
         ${inRow('Marketing input (+/−)', 'mkt')}
         ${inRow('S&amp;OP constraint (+/−)', 'sop')}
         ${sumRow('Final consensus', f.final, 'final')}
-        ${f.newF.some(v => v) ? sumRow('of which new products', f.newF) : ''}
+        ${f.newF.some(v => v) ? sumRow('of which new products (from New products)', f.newF) : ''}
         ${sumRow('Budget', f.budget)}
         <tr><td>Final vs budget</td>${vsB.map(v => `<td class="n">${v == null ? '–' : `<span class="pill ${Math.abs(v) <= .1 ? 'p-good' : 'p-warn'}">${pct(v)}</span>`}</td>`).join('')}<td class="n">${f.budget.some(v => v != null) ? pct(sumA(f.final) / sumA(f.budget.map(v => v || 0)) - 1) : '–'}</td></tr>
         ${sumRow('Same month last year', f.ly)}
       </tbody></table></div>
       <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="cApply" type="button">Apply consensus</button><button class="btn" id="cClear" type="button">Clear inputs for this family and channel</button>
-        <span class="note">Final = statistical + sales + marketing + S&amp;OP. Applying shares the final out to SKUs, so plans and reorder points follow it.</span></div>
+        <span class="note">Final = statistical + sales + marketing + S&amp;OP. It never goes below confirmed project orders or units already shipped this month, and it includes new products. Applying shares the final out to SKUs, so plans and reorder points follow it.</span></div>
       <div class="chart" style="margin-top:14px">${multiChart(labels, series, {split: f.hm.length})}</div>${multiLegend(series)}</section>
     <section class="panel"><div class="panel-head"><h2>All families by channel</h2><span class="note">Next 6 months. Click Open to edit one.</span></div>
       ${sortable('cons', [{h: 'Family', k: 'line'}, {h: 'Channel', k: 'ch', f: r => CH_TXT[r.ch]}, {h: 'Model', k: 'model', f: r => `<span title="${esc(r.modelTxt)}">${esc(r.model)}</span>`},
@@ -1015,10 +1018,14 @@ views.consensus = list => {
         {h: 'Peak', k: 'pk', v: r => r.peak.join(','), f: r => esc(r.peak.join(', ')) || '–'}, {h: 'Trend', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : pct(r.yoy)},
         {h: '', f: r => `<button class="btn small" type="button" data-pick="${esc(r.line)}|${r.ch}">Open</button>`}], rows, {sort: 'f6', limit: 60})}</section>`,
     after(root){
-      $('#cLine', root).addEventListener('change', e => { cLine = e.target.value; render(); });
-      $$('[data-cch]', root).forEach(b => b.addEventListener('click', () => { cCh = b.dataset.cch; render(); }));
-      $$('[data-pick]', root).forEach(b => b.addEventListener('click', () => { const i = b.dataset.pick.lastIndexOf('|'); cLine = b.dataset.pick.slice(0, i); cCh = b.dataset.pick.slice(i + 1); render(); window.scrollTo({top: 0}); }));
+      const dirty = () => $$('input.cin', root).some(i => { const v = i.value.trim() === '' ? null : Math.round(+i.value); const o = CONS[`${f.line}|${f.ch}|${i.dataset.m}`]?.[i.dataset.role] ?? null; return (v || null) !== o; });
+      const leave = () => !dirty() || confirm('You typed inputs that are not applied yet. Leave without applying them?');
+      $('#cLine', root).addEventListener('change', e => { if (!leave()){ e.target.value = cLine; return; } cLine = e.target.value; render(); });
+      $$('[data-cch]', root).forEach(b => b.addEventListener('click', () => { if (!leave()) return; cCh = b.dataset.cch; render(); }));
+      $$('[data-pick]', root).forEach(b => b.addEventListener('click', () => { if (!leave()) return; const i = b.dataset.pick.lastIndexOf('|'); cLine = b.dataset.pick.slice(0, i); cCh = b.dataset.pick.slice(i + 1); render(); window.scrollTo({top: 0}); }));
       $('#cApply', root).addEventListener('click', () => {
+        const big1 = $$('input.cin', root).find(i => i.value.trim() !== '' && (isNaN(+i.value) || Math.abs(+i.value) > 10 * Math.max(1e4, ...f.stat, ...f.final)));
+        if (big1){ big1.focus(); toast('That input is far larger than this family\'s whole forecast. Check the number.'); return; }
         $$('input.cin', root).forEach(i => { const k = `${f.line}|${f.ch}|${i.dataset.m}`, v = i.value.trim() === '' ? null : Math.round(+i.value);
           const o = {...CONS[k]}; if (v == null || isNaN(v) || v === 0) delete o[i.dataset.role]; else o[i.dataset.role] = v;
           if (Object.keys(o).length) CONS[k] = o; else delete CONS[k]; });
