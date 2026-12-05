@@ -1,0 +1,238 @@
+month,line,channel,qty
+2026-10,AFM handles,dealer,61088
+2026-11,AFM handles,dealer,53533
+2026-12,AFM handles,dealer,73639
+2027-01,AFM handles,dealer,46130
+2027-02,AFM handles,dealer,48336
+2027-03,AFM handles,dealer,73370
+2027-04,AFM handles,dealer,69513
+2027-05,AFM handles,dealer,64651
+2027-06,AFM handles,dealer,74806
+2027-07,AFM handles,dealer,57120
+2027-08,AFM handles,dealer,79378
+2027-09,AFM handles,dealer,92292
+2026-10,AFM handles,project,30596
+2026-12,AFM handles,project,11318
+2027-01,AFM handles,project,2603
+2027-02,AFM handles,project,8176
+2027-04,AFM handles,project,3996
+2027-08,AFM handles,project,12722
+2027-09,AFM handles,project,3078
+2026-10,AFM locks,dealer,73411
+2026-11,AFM locks,dealer,69524
+2026-12,AFM locks,dealer,80662
+2027-01,AFM locks,dealer,46314
+2027-02,AFM locks,dealer,53324
+2027-03,AFM locks,dealer,66835
+2027-04,AFM locks,dealer,66284
+2027-05,AFM locks,dealer,65183
+2027-06,AFM locks,dealer,77093
+2027-07,AFM locks,dealer,49287
+2027-08,AFM locks,dealer,78603
+2027-09,AFM locks,dealer,72320
+2026-10,AFM locks,export,4774
+2026-11,AFM locks,export,4117
+2026-12,AFM locks,export,6626
+2027-01,AFM locks,export,4792
+2027-02,AFM locks,export,4086
+2027-03,AFM locks,export,6112
+2027-04,AFM locks,export,4240
+2027-05,AFM locks,export,3915
+2027-06,AFM locks,export,5275
+2027-07,AFM locks,export,4114
+2027-08,AFM locks,export,5665
+2027-09,AFM locks,export,4091
+2026-10,Cylinders,dealer,124953
+2026-11,Cylinders,dealer,129241
+2026-12,Cylinders,dealer,182489
+2027-01,Cylinders,dealer,114793
+2027-02,Cylinders,dealer,117213
+2027-03,Cylinders,dealer,131032
+2027-04,Cylinders,dealer,117121
+2027-05,Cylinders,dealer,112667
+2027-06,Cylinders,dealer,154131
+2027-07,Cylinders,dealer,128829
+2027-08,Cylinders,dealer,166113
+2027-09,Cylinders,dealer,131939
+2026-10,Cylinders,export,14062
+2026-11,Cylinders,export,13586
+2026-12,Cylinders,export,17655
+2027-01,Cylinders,export,13918
+2027-02,Cylinders,export,14094
+2027-03,Cylinders,export,17201
+2027-04,Cylinders,export,14981
+2027-05,Cylinders,export,13065
+2027-06,Cylinders,export,16051
+2027-07,Cylinders,export,13024
+2027-08,Cylinders,export,15301
+2027-09,Cylinders,export,13236
+2026-10,Digital locks,dealer,3559
+2026-11,Digital locks,dealer,4447
+2026-12,Digital locks,dealer,5756
+2027-01,Digital locks,dealer,3850
+2027-02,Digital locks,dealer,3455
+2027-03,Digital locks,dealer,4500
+2027-04,Digital locks,dealer,3713
+2027-05,Digital locks,dealer,3357
+2027-06,Digital locks,dealer,4709
+2027-07,Digital locks,dealer,4079
+2027-08,Digital locks,dealer,4578
+2027-09,Digital locks,dealer,4337
+2026-10,Digital locks,project,896
+2026-11,Digital locks,project,810
+2026-12,Digital locks,project,659
+2027-02,Digital locks,project,616
+2027-03,Digital locks,project,853
+2027-04,Digital locks,project,464
+2027-05,Digital locks,project,1544
+2027-07,Digital locks,project,454
+2027-09,Digital locks,project,1026
+2026-10,External mortise locks,dealer,119254
+2026-11,External mortise locks,dealer,113003
+2026-12,External mortise locks,dealer,132883
+2027-01,External mortise locks,dealer,76112
+2027-02,External mortise locks,dealer,80893
+2027-03,External mortise locks,dealer,104801
+2027-04,External mortise locks,dealer,103371
+2027-05,External mortise locks,dealer,89445
+2027-06,External mortise locks,dealer,95467
+2027-07,External mortise locks,dealer,70120
+2027-08,External mortise locks,dealer,108365
+2027-09,External mortise locks,dealer,111475
+2026-11,External mortise locks,project,18317
+2026-12,External mortise locks,project,9720
+2027-01,External mortise locks,project,8338
+2027-02,External mortise locks,project,30964
+2027-03,External mortise locks,project,9947
+2027-04,External mortise locks,project,7020
+2027-05,External mortise locks,project,14180
+2027-06,External mortise locks,project,6901
+2027-07,External mortise locks,project,3445
+2027-09,External mortise locks,project,30931
+2026-10,External mortise locks,export,3262
+2026-11,External mortise locks,export,3475
+2026-12,External mortise locks,export,4243
+2027-01,External mortise locks,export,3059
+2027-02,External mortise locks,export,3608
+2027-03,External mortise locks,export,3781
+2027-04,External mortise locks,export,3805
+2027-05,External mortise locks,export,3566
+2027-06,External mortise locks,export,3580
+2027-07,External mortise locks,export,3133
+2027-08,External mortise locks,export,3788
+2027-09,External mortise locks,export,2844
+2026-10,Hinges,dealer,116910
+2026-11,Hinges,dealer,103567
+2026-12,Hinges,dealer,119247
+2027-01,Hinges,dealer,77533
+2027-02,Hinges,dealer,77808
+2027-03,Hinges,dealer,113878
+2027-04,Hinges,dealer,98632
+2027-05,Hinges,dealer,89260
+2027-06,Hinges,dealer,102225
+2027-07,Hinges,dealer,72619
+2027-08,Hinges,dealer,131095
+2027-09,Hinges,dealer,115171
+2026-10,Hinges,project,21103
+2026-12,Hinges,project,3316
+2027-01,Hinges,project,5551
+2027-05,Hinges,project,31212
+2027-06,Hinges,project,19073
+2027-08,Hinges,project,3337
+2027-09,Hinges,project,7528
+2026-10,Internal mortise locks,dealer,234756
+2026-11,Internal mortise locks,dealer,223482
+2026-12,Internal mortise locks,dealer,249577
+2027-01,Internal mortise locks,dealer,153101
+2027-02,Internal mortise locks,dealer,159714
+2027-03,Internal mortise locks,dealer,208197
+2027-04,Internal mortise locks,dealer,198787
+2027-05,Internal mortise locks,dealer,188924
+2027-06,Internal mortise locks,dealer,204668
+2027-07,Internal mortise locks,dealer,156130
+2027-08,Internal mortise locks,dealer,227238
+2027-09,Internal mortise locks,dealer,228087
+2026-10,Internal mortise locks,project,3542
+2026-11,Internal mortise locks,project,27562
+2026-12,Internal mortise locks,project,20412
+2027-01,Internal mortise locks,project,1609
+2027-02,Internal mortise locks,project,4417
+2027-03,Internal mortise locks,project,14040
+2027-04,Internal mortise locks,project,25488
+2027-05,Internal mortise locks,project,40662
+2027-06,Internal mortise locks,project,17982
+2027-07,Internal mortise locks,project,10444
+2027-08,Internal mortise locks,project,66053
+2027-09,Internal mortise locks,project,21600
+2026-10,Internal mortise locks,export,9000
+2026-11,Internal mortise locks,export,10137
+2026-12,Internal mortise locks,export,13491
+2027-01,Internal mortise locks,export,9494
+2027-02,Internal mortise locks,export,10195
+2027-03,Internal mortise locks,export,11850
+2027-04,Internal mortise locks,export,10354
+2027-05,Internal mortise locks,export,10312
+2027-06,Internal mortise locks,export,12070
+2027-07,Internal mortise locks,export,8982
+2027-08,Internal mortise locks,export,11136
+2027-09,Internal mortise locks,export,9153
+2026-10,Padlocks,dealer,67607
+2026-11,Padlocks,dealer,60907
+2026-12,Padlocks,dealer,79753
+2027-01,Padlocks,dealer,50111
+2027-02,Padlocks,dealer,57213
+2027-03,Padlocks,dealer,61084
+2027-04,Padlocks,dealer,63756
+2027-05,Padlocks,dealer,71604
+2027-06,Padlocks,dealer,90441
+2027-07,Padlocks,dealer,67826
+2027-08,Padlocks,dealer,92269
+2027-09,Padlocks,dealer,76094
+2026-10,Padlocks,export,9651
+2026-11,Padlocks,export,9598
+2026-12,Padlocks,export,10548
+2027-01,Padlocks,export,10536
+2027-02,Padlocks,export,8785
+2027-03,Padlocks,export,11870
+2027-04,Padlocks,export,9722
+2027-05,Padlocks,export,9654
+2027-06,Padlocks,export,11246
+2027-07,Padlocks,export,8227
+2027-08,Padlocks,export,12765
+2027-09,Padlocks,export,8804
+2026-10,Rim locks,dealer,15457
+2026-11,Rim locks,dealer,15499
+2026-12,Rim locks,dealer,25106
+2027-01,Rim locks,dealer,13662
+2027-02,Rim locks,dealer,14052
+2027-03,Rim locks,dealer,16874
+2027-04,Rim locks,dealer,14002
+2027-05,Rim locks,dealer,12927
+2027-06,Rim locks,dealer,16433
+2027-07,Rim locks,dealer,11817
+2027-08,Rim locks,dealer,17430
+2027-09,Rim locks,dealer,13786
+2026-10,Sicuro handles,dealer,49827
+2026-11,Sicuro handles,dealer,46655
+2026-12,Sicuro handles,dealer,57980
+2027-01,Sicuro handles,dealer,34259
+2027-02,Sicuro handles,dealer,39250
+2027-03,Sicuro handles,dealer,55696
+2027-04,Sicuro handles,dealer,55483
+2027-05,Sicuro handles,dealer,44081
+2027-06,Sicuro handles,dealer,48171
+2027-07,Sicuro handles,dealer,36201
+2027-08,Sicuro handles,dealer,54748
+2027-09,Sicuro handles,dealer,51861
+2026-10,Sicuro handles,project,10379
+2026-11,Sicuro handles,project,10346
+2026-12,Sicuro handles,project,15044
+2027-01,Sicuro handles,project,3964
+2027-02,Sicuro handles,project,1685
+2027-03,Sicuro handles,project,6664
+2027-04,Sicuro handles,project,1825
+2027-05,Sicuro handles,project,4417
+2027-06,Sicuro handles,project,8867
+2027-07,Sicuro handles,project,3402
+2027-08,Sicuro handles,project,10930
+2027-09,Sicuro handles,project,4882
