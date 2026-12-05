@@ -373,12 +373,15 @@ const ENGINE = (() => {
       if (s.launch && s.launch > addDays(asof, -182)){
         const cfg = NPI[s.sku] || {}, launchW = wkOf(s.launch) - N; // weeks from now, negative if already launched
         const pred = s.replaces && bySku[s.replaces];
-        const cands = S.filter(o => o !== s && o.line === s.line && analogOK(o)).sort((a, b) => launchWk(b) - launchWk(a));
+        const lvlOf = o => mean(o.base.slice(-13)) || mean(o.base.slice(-52));   // dealer level; a quiet quarter falls back to the year
+        const cands = S.filter(o => o !== s && o.line === s.line && analogOK(o) && lvlOf(o) > 0).sort((a, b) => launchWk(b) - launchWk(a));
         const analog = (cfg.analog && bySku[cfg.analog]) || pred || cands[0] || null;
         const ratio = cfg.ratio > 0 ? +cfg.ratio : analog && analog === pred ? 1 : analog ? .8 : .6;
         let lvl, curve = null;
-        if (analog){ lvl = mean(analog.base.slice(-13)) * ratio; if (analogOK(analog)) curve = curveOf(analog); }
-        else lvl = ratio * median(S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182))).map(o => mean(o.base.slice(-13))));
+        const famLv = S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182))).map(lvlOf).filter(v => v > 0);
+        const famAll = S.filter(o => o !== s && o.line === s.line).map(o => mean(o.base.slice(-52)) + mean(o.project.slice(-52)) + mean(o.export.slice(-52))).filter(v => v > 0);
+        if (analog){ lvl = lvlOf(analog) * ratio; if (analogOK(analog)) curve = curveOf(analog); }
+        if (!lvl) lvl = ratio * (famLv.length ? median(famLv) : famAll.length ? median(famAll) : 0);   // analogue sells nothing: a typical selling SKU of the family
         const own = mean(s.base.slice(-8)), blend = Math.min(1, Math.max(0, -launchW) / 13);
         const aF = Array.from({length: HORIZON}, (_, k) => { const age = k - launchW; if (age < 0) return 0;
           const r = curve ? (curve[age] ?? 1) : age < 4 ? [.5, .75, .9, 1][age] : 1;
@@ -526,7 +529,8 @@ const ENGINE = (() => {
       const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null || addDays(`${m}-01`, dim(m) - 1) > fEnd ? null : Math.round(mp[m])); };
       const cur = monthOf(fweeks[0]), hist = Object.fromEntries(toMonths(weeks, s.dealer.map((v, i) => v + s.project[i] + s.export[i])).map(r => [r.m, r.v]));
       const actualM = mo.map(m => m <= cur && hist[m] != null ? Math.round(hist[m]) : null), past = mo.map(m => m < cur);   // months already over take no inputs
-      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
+      const beyond = mo.map(m => addDays(`${m}-01`, dim(m) - 1) > fEnd);
+      Object.assign(entry, {beyond, months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
         actualM, past, added: !!s.added || (NPI.__added || []).some(a => a.sku === s.sku)});
     }
 
@@ -568,7 +572,8 @@ const ENGINE = (() => {
       let q = 0, status, reason;
       if (dead){ status = 'dead'; reason = `Not planned. ${s.ended ? `Discontinued ${dtxt(s.end)}` : 'No sales in 13 weeks'} with ${fmt(oh)} pcs on hand. Clear with a dealer offer.`; }
       else if (s.long){ status = 'longout'; reason = `Not planned. Out of stock for ${s.outDays} days while still listed. Demand is no longer imputed. Restart production or remove it from the price list.`; }
-      else if (!daily && !dL){ status = s.ended ? 'dead' : 'ok'; reason = s.isNew ? `Launches ${dtxt(s.launch)}, beyond the planning window.` : 'Not planned. No demand forecast for this SKU.'; }
+      else if (s.npiHold){ status = 'ok'; reason = `Not planned yet: gate ${s.gate}, ${GATES[s.gate]}. New products enter the plan at gate 3, Launch approved.`; }
+      else if (!daily && !dL){ status = s.ended ? 'dead' : 'ok'; reason = !s.isNew ? 'Not planned. No demand forecast for this SKU.' : s.launch > asof ? `Launches ${dtxt(s.launch)}. Launch stock is planned once the launch is inside the lead time of ${L} days.` : `Launched ${dtxt(s.launch)} with no forecast yet. Set an analogue or team inputs on the New products tab.`; }
       else {
         const head = `Stock position ${fmt(pos)} pcs (on hand ${fmt(Math.max(oh, 0))}, committed ${fmt(cm)}, incoming ${fmt(inc)}) against reorder point ${fmt(rop)}. ` +
           `Reorder point is forecast demand over ${L} days (${fmt(dL)}) plus safety stock ${fmt(ss)} for ${Math.round(level * 100)}% service (${s.abc}${s.xyz}).`;
@@ -576,8 +581,9 @@ const ENGINE = (() => {
           reason = `${head} ${verb} up to ${fmt(tgt)} (demand over ${L + 21} days plus safety stock) needs ${fmt(need)}, rounded to ${fmt(q)} (cartons of ${src.pack || 1}, minimum batch ${fmt(src.moq || 0)}).`; }
         else { status = 'ok'; reason = `${head} Nothing to ${verb.toLowerCase()} this week.`; }
       }
-      const free = Math.max(oh, 0) - cm, dl = daily ? free / daily : null;
-      if ((status === 'ok' || status === 'make') && daily && free > daily * 120) status = 'over';
+      const free = Math.max(oh, 0) - cm, dl = daily ? Math.max(0, free) / daily : null;
+      if ((status === 'ok' || status === 'make') && daily && free > daily * 120){ status = 'over'; if (q){ q = 0; reason += ` Not ordered: free stock already covers more than 120 days.`; } }
+      if (q && wk > 0 && q > wk * 52) reason += ` Note: the minimum batch is more than a year of forecast demand (${fmt(Math.round(q / wk))} weeks).`;
       const ovq = status === 'dead' || status === 'longout' ? Math.max(0, free) : status === 'over' ? Math.max(0, Math.round(free - demandOver(s, 120))) : 0;
       if (oh < 0) issues.push({type: 'Negative stock', sku: s.sku, id: s.id, detail: `Stock file shows ${fmt(oh)} on hand. Shipments were booked before the receipt.`, kind: 'process', sev: 'high'});
       if (!s.cost) issues.push({type: 'Unit cost missing', sku: s.sku, id: s.id, detail: 'No unit cost in the item list, so order value is left out. Cost is not used to rank or plan.', kind: 'data', sev: 'low'});
