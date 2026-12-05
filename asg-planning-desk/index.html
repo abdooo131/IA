@@ -360,7 +360,7 @@ th.wkcol,td.wkcol{background:var(--accent-soft)}
    ABC uses the sales budget (or last year's units when there is none), never cost.
 */
 const ENGINE = (() => {
-  const HORIZON = 26, FOLDS = 4, FOLD_LEN = 8, REVIEW_DAYS = 7, SHOW_WEEKS = 53, SCHED_WEEKS = 6, MACRO_LAG = 6;
+  const HORIZON = 27, FOLDS = 4, FOLD_LEN = 8, REVIEW_DAYS = 7, SHOW_WEEKS = 53, SCHED_WEEKS = 6, MACRO_LAG = 6;
   const SVC = {AX: .97, AY: .96, AZ: .95, BX: .95, BY: .94, BZ: .92, CX: .92, CY: .90, CZ: .88};
   const TARGET = .8, FC_MONTHS = 6, CHANNELS = ['dealer', 'project', 'export'], GATES = ['', 'Concept', 'Development', 'Launch approved', 'Launched'];
   const MS_DAY = 864e5;
@@ -700,12 +700,15 @@ const ENGINE = (() => {
       if (s.launch && s.launch > addDays(asof, -182)){
         const cfg = NPI[s.sku] || {}, launchW = wkOf(s.launch) - N; // weeks from now, negative if already launched
         const pred = s.replaces && bySku[s.replaces];
-        const cands = S.filter(o => o !== s && o.line === s.line && analogOK(o)).sort((a, b) => launchWk(b) - launchWk(a));
+        const lvlOf = o => mean(o.base.slice(-13)) || mean(o.base.slice(-52));   // dealer level; a quiet quarter falls back to the year
+        const cands = S.filter(o => o !== s && o.line === s.line && analogOK(o) && lvlOf(o) > 0).sort((a, b) => launchWk(b) - launchWk(a));
         const analog = (cfg.analog && bySku[cfg.analog]) || pred || cands[0] || null;
         const ratio = cfg.ratio > 0 ? +cfg.ratio : analog && analog === pred ? 1 : analog ? .8 : .6;
         let lvl, curve = null;
-        if (analog){ lvl = mean(analog.base.slice(-13)) * ratio; if (analogOK(analog)) curve = curveOf(analog); }
-        else lvl = ratio * median(S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182))).map(o => mean(o.base.slice(-13))));
+        const famLv = S.filter(o => o !== s && o.line === s.line && !(o.launch && o.launch > addDays(asof, -182))).map(lvlOf).filter(v => v > 0);
+        const famAll = S.filter(o => o !== s && o.line === s.line).map(o => mean(o.base.slice(-52)) + mean(o.project.slice(-52)) + mean(o.export.slice(-52))).filter(v => v > 0);
+        if (analog){ lvl = lvlOf(analog) * ratio; if (analogOK(analog)) curve = curveOf(analog); }
+        if (!lvl) lvl = ratio * (famLv.length ? median(famLv) : famAll.length ? median(famAll) : 0);   // analogue sells nothing: a typical selling SKU of the family
         const own = mean(s.base.slice(-8)), blend = Math.min(1, Math.max(0, -launchW) / 13);
         const aF = Array.from({length: HORIZON}, (_, k) => { const age = k - launchW; if (age < 0) return 0;
           const r = curve ? (curve[age] ?? 1) : age < 4 ? [.5, .75, .9, 1][age] : 1;
@@ -809,9 +812,10 @@ const ENGINE = (() => {
         const inp = fMonths.map(m => CONS[`${l}|${ch}|${m}`] || {});
         const g = k => fMonths.map((_, j) => +inp[j][k] || 0);
         const sales = g('sales'), mkt = g('mkt'), sop = g('sop');
-        const final = stat.map((v, j) => Math.max(0, v + sales[j] + mkt[j] + sop[j], ch === 'project' ? skuRem[j] + (j === 0 ? act0 : 0) : 0));  // confirmed project orders are a floor
+        const final = stat.map((v, j) => Math.max(0, v + sales[j] + mkt[j] + sop[j], ch === 'project' ? skuRem[j] + (j === 0 ? act0 : 0) : 0, j === 0 ? act0 : 0));  // floors: confirmed project orders, units already shipped
         /* reconcile: scale the live SKUs' channel forecast to the remaining part of each month's final */
-        const target = final.map((v, j) => Math.max(0, j === 0 ? v - act0 : v * Math.min(1, remDays[j] / dim(fMonths[j]))));   // the part still to come
+        const newF = monthsOfF(fweeks.map((_, k) => sum(mem.filter(s => s.isNew && !s.npiHold).map(s => s[fArr[ch]][k]))));   // new products are inside Final
+        const target = final.map((v, j) => Math.max(0, (j === 0 ? v - act0 : v * Math.min(1, remDays[j] / dim(fMonths[j]))) - newF[j]));   // the part still to come, for existing SKUs
         const hist52 = liveMem.map(s => sum(chArr(s, ch).slice(-52))), h52 = sum(hist52);
         if (ch === 'project'){   // confirmed project orders stay as they are; the rest is spread by each SKU's project history
           const extra = target.map((t, j) => Math.max(0, t - skuRem[j]));
@@ -828,7 +832,6 @@ const ENGINE = (() => {
           }
         }
         famErr[0] += err[0]; famErr[1] += err[1];
-        const newF = monthsOfF(fweeks.map((_, k) => sum(mem.filter(s => s.isNew && !s.npiHold).map(s => s[fArr[ch]][k]))));
         const ly = fMonths.map(m => { const i = hMonths.indexOf(addMonths(m, -12)); return i >= 0 ? h[i] : null; });
         const y1 = sum(h.slice(-12)), y0 = sum(h.slice(-24, -12));
         const acc = err[1] ? Math.max(0, 1 - err[0] / err[1]) : null;
@@ -849,10 +852,12 @@ const ENGINE = (() => {
       if (s.npiHold) s.fm = s.fm.map(() => 0);   // not launch approved yet: shown, not planned
     }
     for (const {s, aF, cF, lm, entry} of npiOut){
-      const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null ? null : Math.round(mp[m])); };
+      const fEnd = addDays(fweeks[HORIZON - 1], 6);
+      const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null || addDays(`${m}-01`, dim(m) - 1) > fEnd ? null : Math.round(mp[m])); };
       const cur = monthOf(fweeks[0]), hist = Object.fromEntries(toMonths(weeks, s.dealer.map((v, i) => v + s.project[i] + s.export[i])).map(r => [r.m, r.v]));
       const actualM = mo.map(m => m <= cur && hist[m] != null ? Math.round(hist[m]) : null), past = mo.map(m => m < cur);   // months already over take no inputs
-      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
+      const beyond = mo.map(m => addDays(`${m}-01`, dim(m) - 1) > fEnd);
+      Object.assign(entry, {beyond, months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
         actualM, past, added: !!s.added || (NPI.__added || []).some(a => a.sku === s.sku)});
     }
 
@@ -888,12 +893,14 @@ const ENGINE = (() => {
       const level = SVC[s.abc + s.xyz], ss = zOf(level) * s.sdW * Math.sqrt(L / 7);
       const dL = demandOver(s, L), dT = demandOver(s, L + 21);
       const rop = Math.round(dL + ss), tgt = Math.round(dT + ss), pos = Math.max(oh, 0) - cm + inc;
-      const dead = (sum(s.dealer.slice(-13)) === 0 && oh > 0 && !s.isNew) || (s.ended && oh > 0);
+      const sold13 = sum(s.dealer.slice(-13)) + sum(s.project.slice(-13)) + sum(s.export.slice(-13));   // all channels: project or export only SKUs are not dead
+      const dead = (sold13 === 0 && wk < 1 && oh > 0 && !s.isNew) || (s.ended && oh > 0);
       const verb = src.kind === 'factory' ? 'Make' : 'Buy';
       let q = 0, status, reason;
       if (dead){ status = 'dead'; reason = `Not planned. ${s.ended ? `Discontinued ${dtxt(s.end)}` : 'No sales in 13 weeks'} with ${fmt(oh)} pcs on hand. Clear with a dealer offer.`; }
       else if (s.long){ status = 'longout'; reason = `Not planned. Out of stock for ${s.outDays} days while still listed. Demand is no longer imputed. Restart production or remove it from the price list.`; }
-      else if (!daily && !dL){ status = s.ended ? 'dead' : 'ok'; reason = s.isNew ? `Launches ${dtxt(s.launch)}, beyond the planning window.` : 'Not planned. No demand forecast for this SKU.'; }
+      else if (s.npiHold){ status = 'ok'; reason = `Not planned yet: gate ${s.gate}, ${GATES[s.gate]}. New products enter the plan at gate 3, Launch approved.`; }
+      else if (!daily && !dL){ status = s.ended ? 'dead' : 'ok'; reason = !s.isNew ? 'Not planned. No demand forecast for this SKU.' : s.launch > asof ? `Launches ${dtxt(s.launch)}. Launch stock is planned once the launch is inside the lead time of ${L} days.` : `Launched ${dtxt(s.launch)} with no forecast yet. Set an analogue or team inputs on the New products tab.`; }
       else {
         const head = `Stock position ${fmt(pos)} pcs (on hand ${fmt(Math.max(oh, 0))}, committed ${fmt(cm)}, incoming ${fmt(inc)}) against reorder point ${fmt(rop)}. ` +
           `Reorder point is forecast demand over ${L} days (${fmt(dL)}) plus safety stock ${fmt(ss)} for ${Math.round(level * 100)}% service (${s.abc}${s.xyz}).`;
@@ -901,8 +908,9 @@ const ENGINE = (() => {
           reason = `${head} ${verb} up to ${fmt(tgt)} (demand over ${L + 21} days plus safety stock) needs ${fmt(need)}, rounded to ${fmt(q)} (cartons of ${src.pack || 1}, minimum batch ${fmt(src.moq || 0)}).`; }
         else { status = 'ok'; reason = `${head} Nothing to ${verb.toLowerCase()} this week.`; }
       }
-      const free = Math.max(oh, 0) - cm, dl = daily ? free / daily : null;
-      if ((status === 'ok' || status === 'make') && daily && free > daily * 120) status = 'over';
+      const free = Math.max(oh, 0) - cm, dl = daily ? Math.max(0, free) / daily : null;
+      if ((status === 'ok' || status === 'make') && daily && free > daily * 120){ status = 'over'; if (q){ q = 0; reason += ` Not ordered: free stock already covers more than 120 days.`; } }
+      if (q && wk > 0 && q > wk * 52) reason += ` Note: the minimum batch is more than a year of forecast demand (${fmt(Math.round(q / wk))} weeks).`;
       const ovq = status === 'dead' || status === 'longout' ? Math.max(0, free) : status === 'over' ? Math.max(0, Math.round(free - demandOver(s, 120))) : 0;
       if (oh < 0) issues.push({type: 'Negative stock', sku: s.sku, id: s.id, detail: `Stock file shows ${fmt(oh)} on hand. Shipments were booked before the receipt.`, kind: 'process', sev: 'high'});
       if (!s.cost) issues.push({type: 'Unit cost missing', sku: s.sku, id: s.id, detail: 'No unit cost in the item list, so order value is left out. Cost is not used to rank or plan.', kind: 'data', sev: 'low'});
@@ -952,11 +960,15 @@ const ENGINE = (() => {
       if (s.status === 'dead' || s.long || !s.daily) continue;
       const cover = Math.max(s.oh, 0) / s.daily;
       if (cover > 120){ const pct = cover < 180 ? 5 : cover < 260 ? 10 : 15;
-        md.push({id: s.id, pct, v: s.oh, why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. A ${pct}% dealer discount should clear the excess in about 60 days.`}); }
+        md.push({id: s.id, pct, v: s.oh, why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. Suggested step: ${pct}% dealer discount (5% above 120 days of cover, 10% above 180, 15% above 260). Check the effect after 4 weeks.`}); }
       const outWeeks = s.short.slice(-13).filter((x, i) => x > 0 || s.lost[N - 13 + i] > 0).length;
       if ((outWeeks >= 2 && 'AB'.includes(s.abc)) || outWeeks >= 4){ const pct = outWeeks < 4 ? 3 : 5;
         mu.push({id: s.id, pct, v: s.daily, why: `Short in ${outWeeks} of the last 13 weeks while demand holds at ${fmt(s.daily)} a day (${s.abc} item). A ${pct}% price list increase protects margin while supply catches up.`}); }
     }
+    { const byType = {}; issues.forEach(x => (byType[x.type] ||= []).push(x));   // one summary row for an issue that repeats on many SKUs
+      for (const [type, xs] of Object.entries(byType)) if (xs.length > 25 && xs.every(x => x.sev !== 'high')){
+        const keep = new Set(xs); for (let i = issues.length - 1; i >= 0; i--) if (keep.has(issues[i])) issues.splice(i, 1);
+        issues.push({type, sku: `${xs.length} SKUs`, id: null, detail: `${xs[0].detail} Shown once instead of ${xs.length} times.`, kind: xs[0].kind, sev: xs[0].sev, count: xs.length}); } }
     const top = arr => arr.sort((a, b) => b.v - a.v).slice(0, 40).map(({v, ...r}) => r);
 
     /* cancellations */
@@ -1078,15 +1090,16 @@ const ENGINE = (() => {
       items.push({sku, p: str(r[mi.p]) || sku, dept: mi.dept ? str(r[mi.dept]) : '', line: str(r[mi.line]) || 'Other', c: mi.c ? str(r[mi.c]) : '', z: mi.z ? str(r[mi.z]) : '', src: str(r[mi.src]) || 'Unknown',
                   cost: mi.cost ? num(r[mi.cost]) : null, price: mi.price ? num(r[mi.price]) : null, code: mi.code ? str(r[mi.code]) : '',
                   launch: mi.launch ? toISODate(r[mi.launch]) : null, end: mi.end ? toISODate(r[mi.end]) : null, replaces: mi.replaces ? str(r[mi.replaces]) : ''}); }
-    const dated = [], cancels = [], unknown = new Map(); let badDate = 0;
+    const dated = [], cancels = [], unknown = new Map(); let badQty = 0, badDate = 0;
     for (const r of t.sales){ const sku = str(r[ms_.sku]), d = toISODate(r[ms_.date]), q = num(r[ms_.qty]);
-      if (!sku || q == null) continue; if (!d){ badDate++; continue; }
+      if (!sku) continue; if (q == null){ badQty++; continue; } if (!d){ badDate++; continue; }
       if (!seen.has(sku)){ unknown.set(sku, (unknown.get(sku) || 0) + q); continue; }
       const stt = ms_.status ? str(r[ms_.status]).toLowerCase() : '';
       if (/cancel|void|reject|declin/.test(stt)){ cancels.push({date: d, sku, qty: q, value: ms_.value ? num(r[ms_.value]) || 0 : 0, reason: ms_.reason ? str(r[ms_.reason]) : ''}); continue; }
       const chRaw = ms_.channel ? str(r[ms_.channel]).toLowerCase() : '';
       const ch = /lost|backorder|refus|short/.test(stt) ? 'lost' : /proj|b2b|contract|tender/.test(chRaw) ? 'project' : /export|abroad|intl|international/.test(chRaw) ? 'export' : 'dealer';
       dated.push([d, sku, q, ch]); }
+    if (badQty) warn.push(`Sales: ${badQty} rows have a quantity that could not be read and were left out.`);
     if (badDate) problems.push(`Sales: ${badDate} rows have a date that could not be read. Use YYYY-MM-DD or DD/MM/YYYY.`);
     for (const [sku, q] of unknown) issues.push({type: 'Sales for unknown SKU', sku, id: null, detail: `${fmt(q)} units sold but the SKU is not in the item list.`, kind: 'data', sev: 'medium'});
     if (!dated.length){ problems.push('Sales: no usable rows.'); return {problems}; }
@@ -1101,8 +1114,10 @@ const ENGINE = (() => {
     if (mx) for (const r of t.stockouts){ const sku = str(r[mx.sku]), d = toISODate(r[mx.date]), v = num(r[mx.days]);
       if (!seen.has(sku) || !d || v == null) continue; const i = wkIndex(d); if (i >= 0 && i < N) (short[sku] ||= Array(N).fill(0))[i] = Math.min(7, (short[sku][i] || 0) + v); }
     const stock = {};
-    for (const r of t.stock){ const sku = str(r[mk.sku]); if (!sku) continue;
+    let badOh = 0;
+    for (const r of t.stock){ const sku = str(r[mk.sku]); if (!sku) continue; if (num(r[mk.oh]) == null && str(r[mk.oh]) !== '') badOh++;
       stock[sku] = {oh: num(r[mk.oh]) || 0, cm: mk.cm ? num(r[mk.cm]) || 0 : 0, inc: mk.inc ? num(r[mk.inc]) || 0 : 0}; }
+    if (badOh) warn.push(`Stock: ${badOh} rows have an on hand value that could not be read; they count as 0.`);
     const sources = {};
     if (mo) for (const r of t.sources){ const name = str(r[mo.src]); if (!name) continue;
       sources[name] = {kind: /import|buy|supplier|vendor|purchase/i.test(str(r[mo.kind])) ? 'import' : 'factory', lt: num(r[mo.lt]) || 21,
@@ -1128,7 +1143,11 @@ const ENGINE = (() => {
     return {problems: warn, raw: {asof: addDays(last, 6), start, nweeks: N, items, sources, sales, short, stock, cancels, issues, events, orders, macro, dealers, bom, materials, budget}};
   }
 
-  return {build, fromTables, toMonths, addDays, monthOf, addMonths, ALIAS, MODEL_TXT, M_TXT, TARGET};
+  /* columns each upload needs, checked as soon as a file is chosen */
+  const SLOT_REQ = {items: ['sku', 'p', 'line', 'src'], sales: ['sku', 'date', 'qty'], stock: ['sku', 'oh'], sources: ['src', 'lt'], stockouts: ['sku', 'date', 'days'], events: ['etype', 'start', 'pct'],
+    orders: ['date', 'sku', 'qty'], macro: ['month'], dealers: ['date', 'sku', 'dstock', 'sellout'], bom: ['sku', 'material', 'per'], materials: ['material', 'mon'], budget: ['month', 'qty']};
+  const missingCols = (k, rows) => { const req = SLOT_REQ[k]; if (!req || !rows?.length) return []; const m = mapCols(Object.keys(rows[0]), req); return req.filter(c => !m[c]).map(c => ALIAS[c][0]); };
+  return {build, fromTables, toMonths, addDays, monthOf, addMonths, ALIAS, MODEL_TXT, M_TXT, TARGET, missingCols};
 })();
 </script>
 <script>
@@ -1192,9 +1211,15 @@ const KEY = 'asg-plan-v2';
 let edits = {};
 try { edits = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { edits = {}; }
 const saveEdits = () => { try { localStorage.setItem(KEY, JSON.stringify(edits)); } catch (e) {} };
-const planQty = s => edits[s.sku]?.q ?? s.q;
-const approved = s => !!edits[s.sku]?.ok;
-const setEdit = (s, patch) => { const e = {...edits[s.sku], ...patch}; if (e.q === s.q) delete e.q; edits[s.sku] = e; saveEdits(); };
+const blocked = s => s.hold || s.status === 'dead' || s.status === 'longout';
+const planQty = s => blocked(s) ? 0 : edits[s.sku]?.q ?? s.q;
+/* an approval is for the quantity approved: if the suggestion or an edit changes it, it needs approving again */
+const approved = s => { const e = edits[s.sku]; return !!e?.ok && (e.okq == null || e.okq === planQty(s)); };
+const setEdit = (s, patch) => { const e = {...edits[s.sku], ...patch}; if ('q' in patch && !('ok' in patch)) delete e.ok;
+  if (e.q === s.q) delete e.q; if (e.ok) e.okq = planQty({...s, q: e.q ?? s.q}); else { delete e.ok; delete e.okq; }
+  if (Object.keys(e).length) edits[s.sku] = e; else delete edits[s.sku]; saveEdits(); };
+/* plan quantities follow the source's rules: full cartons and the minimum batch */
+const roundQty = (s, v) => { const src = D.sources[s.src] || {}; v = Math.max(0, Math.round(+v || 0)); if (v && v < (src.moq || 0)) v = src.moq; return v ? Math.ceil(v / (src.pack || 1)) * (src.pack || 1) : 0; };
 
 /* ---------- filters and period ---------- */
 const F = {line:'', src:'', fin:'', q:''};
@@ -1223,7 +1248,7 @@ const lifePill = s => s.life === 'new' ? `<span class="pill p-info" title="Launc
 const confPill = c => `<span class="pill ${c === 'high' ? 'p-good' : c === 'medium' ? 'p-warn' : 'p-bad'}">${esc(c)}</span>`;
 const daysPill = d => d == null ? '–' : `<span class="pill ${d <= 7 ? 'p-bad' : d <= 14 ? 'p-warn' : 'p-good'}">${nf(d)} d</span>`;
 const prod = s => `<div class="prod">${esc(s.p)} ${lifePill(s)}<small>${esc(s.c)} · ${esc(s.z)}</small></div>`;
-const isLow = s => s.dl != null && s.dl <= 14 && ['make', 'ok'].includes(s.status);
+const isLow = s => s.dl != null && s.dl <= 14 && ['make', 'ok'].includes(s.status) && s.wk > 0 && !s.hold && !(s.launch && s.launch > D.asof);
 
 /* ---------- periods: weeks, or calendar months with weeks split at month ends ---------- */
 function aggregate(list){
@@ -1260,9 +1285,10 @@ function periods(agg, per = PER){
   });
 }
 const futurePts = pts => pts.filter(p => p.kind !== 'h');
-const PER_TXT = () => PER === 'month' ? 'next 2 months' : 'next 8 weeks';
-const nextWindow = agg => PER === 'month' ? (() => { const fp = futurePts(periods(agg, 'month')); return sumA(fp.slice(0, 2).map(p => p.f - (p.actual || 0))) + 0; })() : sumA(agg.fm.slice(0, 8));
-const lastWindow = agg => PER === 'month' ? sumA(agg.a.slice(-9)) * 8.7 / 9 : sumA(agg.a.slice(-8));
+const PER_TXT = () => PER === 'month' ? 'next 2 full months' : 'next 8 weeks';
+/* month view: the next 2 whole months (the month in progress is left out) against the last 2 whole months */
+const nextWindow = agg => PER === 'month' ? sumA(periods(agg, 'month').filter(p => p.kind === 'f').slice(0, 2).map(p => p.f)) : sumA(agg.fm.slice(0, 8));
+const lastWindow = agg => PER === 'month' ? sumA(periods(agg, 'month').filter(p => p.kind === 'h' && p.hd >= 28).slice(-2).map(p => p.a)) : sumA(agg.a.slice(-8));
 
 /* events that touch a set of SKUs */
 function eventsFor(list){
@@ -1390,7 +1416,8 @@ views.overview = list => {
   const low = list.filter(isLow), stuck = list.filter(s => s.status === 'dead' || s.status === 'longout'), over = list.filter(s => s.status === 'over');
   const sch = schedule(list), late = plan.filter(s => sch.by[s.id]?.late);
   const hour = new Date().getHours(), hello = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-  const facLoad = Object.entries(D.sources).filter(([, v]) => v.kind === 'factory' && v.cap).map(([k, v]) => [k, sumA(v.fc.slice(0, 8)) / 8 / v.cap]).sort((a, b) => b[1] - a[1]);
+  const inSrc = new Set(list.map(s => s.src));
+  const facLoad = Object.entries(D.sources).filter(([k, v]) => v.kind === 'factory' && v.cap && inSrc.has(k)).map(([k, v]) => [k, sumA(v.fc.slice(0, 8)) / 8 / v.cap]).sort((a, b) => b[1] - a[1]);
   const nextEv = evs.filter(e => e.future).sort((a, b) => a.start < b.start ? -1 : 1)[0];
   const brief = `<section class="brief"><h2 class="hello">${hello}.</h2>
     <p>${F.line || F.src || F.fin || F.q ? `In this filter, demand` : 'Demand'} for the ${PER_TXT()} is <b>${big(nextW)} units</b>, ${Math.abs(Math.round(chg * 100)) < 2 ? 'about the same as' : Math.round(chg * 100) > 0 ? `<b>${Math.round(chg * 100)}% above</b>` : `<b>${Math.abs(Math.round(chg * 100))}% below</b>`} the same span before.
@@ -1398,16 +1425,17 @@ views.overview = list => {
     <div class="chips">${low.length ? `<button class="chip bad" data-go="health" type="button"><i></i>${low.length} running out within 14 days</button>` : ''}
       ${nextEv ? `<button class="chip" data-go="drivers" type="button"><i></i>Next: ${esc(nextEv.name)}, ${dlabel(nextEv.start)}</button>` : ''}
       <button class="chip ${D.fcAcc >= D.target ? 'good' : 'bad'}" data-go="consensus" type="button"><i></i>Forecast accuracy ${nf(D.fcAcc * 100)}% · target ${nf(D.target * 100)}%</button></div></section>`;
+  const hasCost = D.skus.some(s => s.cost > 0), stuckU = sum(over, s => Math.max(0, s.oh || 0)) + sum(stuck, s => Math.max(0, s.oh || 0));
   const tiles = [
     ['forecast', big(nextW), `units forecast, ${PER_TXT()} (${Math.round(chg * 100) > 0 ? '+' : ''}${nf(Math.round(chg * 100) || 0)}% on the same span before)`, 'Open the forecast', ''],
     ['plan', plan.length, `SKUs to make or buy now, ${big(sum(plan, planQty))} units${late.length ? `, ${late.length} late` : ''}`, 'Open production plan', plan.length ? 'warn' : ''],
-    ['plan', 'EGP ' + big(planVal), 'value of this week\'s plan at cost', 'Review and approve', ''],
+    ['plan', hasCost ? 'EGP ' + big(planVal) : big(sum(plan, planQty)), hasCost ? 'value of this week\'s plan at cost' : 'units in this week\'s plan (add unit costs in the item list to see its value)', (() => { const n = plan.filter(approved).length; return n ? `${n} of ${plan.length} approved, review` : 'Review and approve'; })(), ''],
     ['health', low.length, 'SKUs running out within 14 days', 'See what runs out', low.length ? 'alert' : ''],
-    ['health', 'EGP ' + big(sum(over, s => s.sv) + sum(stuck, s => s.sv)), `tied up in ${over.length} overstocked and ${stuck.length} dead or long out SKUs`, 'See stock health', ''],
+    ['health', hasCost ? 'EGP ' + big(sum(over, s => s.sv) + sum(stuck, s => s.sv)) : big(stuckU) + ' pcs', `${hasCost ? '' : 'on hand '}tied up in ${over.length} overstocked and ${stuck.length} dead or long out SKUs`, 'See stock health', ''],
   ];
   const tileIcon = ['units', 'plan', 'money', 'clock', 'stack'];
-  const winOf = s => { const f = D.F[s.id][0]; return PER === 'month' ? sumA(f.slice(0, 9)) : sumA(f.slice(0, 8)); };
-  const lines = {}; list.forEach(s => { const o = lines[s.line] ||= {f: 0, n: 0}; o.f += winOf(s); o.n++; });
+  const lines = {}; list.forEach(s => { const o = lines[s.line] ||= {f: 0, n: 0, sk: []}; o.sk.push(s); o.n++; });
+  Object.values(lines).forEach(o => { o.f = nextWindow(aggregate(o.sk)); });   // same window as the headline
   const lmax = Math.max(1, ...Object.values(lines).map(o => o.f));
   const accL = {}; for (const l of new Set(D.fc.map(f => f.line))){ const fs = D.fc.filter(f => f.line === l && f.acc != null), w = sum(fs, f => sumA(f.hist.slice(-6))); if (w) accL[l] = sum(fs, f => f.acc * sumA(f.hist.slice(-6))) / w; }
   const fac = Object.entries(D.sources).filter(([, v]) => v.kind === 'factory').map(([k, v]) => {
@@ -1415,18 +1443,18 @@ views.overview = list => {
   const fmax = Math.max(1, ...fac.map(f => Math.max(f.cap || 0, f.fc))) * 1.05;
   const upcoming = evs.filter(e => e.future).slice(0, 4), hol = D.holidays.slice(0, 3);
   const ch = demandChart(pts, evs);
-  const fpts = futurePts(pts);
+  const fpts = futurePts(pts).slice(0, PER === 'month' ? 6 : 26);
   const chan = {d: sumA(fpts.map(p => p.d)), e: sumA(fpts.map(p => p.e)), p: sumA(fpts.map(p => p.p))}, ctot = chan.d + chan.e + chan.p || 1;
   return {html: `
     ${brief}
     <div class="tiles">${tiles.map(([t, v, l, go, cls], i) => `<button class="tile ${cls}" data-go="${t}" type="button"><span class="ic">${icon(tileIcon[i])}</span><span class="v" data-count>${v}</span><span class="l">${esc(l)}</span><span class="go">${go}</span></button>`).join('')}</div>
     <section class="panel"><div class="panel-head"><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} demand and forecast</h2><span class="note">${list.length === D.skus.length ? 'Whole catalog' : `${list.length} SKUs in the current filter`}. Hover for numbers${PER === 'month' ? '; * marks the month in progress, actual plus forecast' : ''}.</span></div>
       <div class="chart" id="mainChart">${ch.svg}</div>${chartLegend}
-      <div class="legend-inline" style="margin-top:8px">Next 6 months by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Confirmed project ${nf(100 * chan.p / ctot)}%</div></section>
+      <div class="legend-inline" style="margin-top:8px">Next 6 months by channel: <b style="color:var(--ink)">Dealer ${nf(100 * chan.d / ctot)}%</b> · Export ${nf(100 * chan.e / ctot)}% · Project ${nf(100 * chan.p / ctot)}%</div></section>
     <div class="grid g2">
-      <section class="panel"><div class="panel-head"><h2>Forecast by product line</h2><span class="note">${PER === 'month' ? 'Next 2 months' : 'Next 8 weeks'}. Click a line to filter.</span></div>
+      <section class="panel"><div class="panel-head"><h2>Forecast by product line</h2><span class="note">${PER === 'month' ? 'Next 2 full months' : 'Next 8 weeks'}. Click a line to filter.</span></div>
         <div class="bars">${Object.entries(lines).sort((a, b) => b[1].f - a[1].f).map(([k, o]) => `<button class="barrow ${F.line === k ? 'on' : ''}" data-line="${esc(k)}" type="button"
-          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] != null ? `<div class='r'><span>Accuracy, monthly</span><b>${nf(accL[k] * 100)}%</b></div>` : ''}`)}">
+          data-tip="${esc(`<div class='t'>${esc(k)}</div>${trow('var(--s1)', PER === 'month' ? 'Next 2 full months' : 'Next 8 weeks', nf(o.f))}<div class='r'><span>SKUs</span><b>${o.n}</b></div>${accL[k] != null ? `<div class='r'><span>Accuracy, monthly</span><b>${nf(accL[k] * 100)}%</b></div>` : ''}`)}">
           <span class="bl">${esc(k)}</span><span class="track"><span class="fill" style="width:${100 * o.f / lmax}%"></span></span><span class="bv">${big(o.f)}</span></button>`).join('') || '<div class="empty">No SKUs in this filter.</div>'}</div></section>
       <section class="panel"><div class="panel-head"><h2>What moves the forecast</h2><button class="btn small" data-go="drivers" type="button">All drivers →</button></div>
         <ul class="notes">${upcoming.map(e => `<li><b>${e.type === 'price' ? 'Price change' : 'Promotion'}</b><span>${esc(e.name)}, ${dlabel(e.start)}${e.end !== e.start ? ' to ' + dlabel(e.end) : ''}${e.line ? ' · ' + esc(e.line) : ' · all lines'}</span></li>`).join('')}
@@ -1478,7 +1506,7 @@ views.forecast = list => {
   }
   const gtot = cols.map(c => sum(list, s => val(skuPts[s.id], c, s)));
   return {html: `<section class="panel"><div class="panel-head"><div><h2>${PER === 'month' ? 'Monthly' : 'Weekly'} forecast</h2>
-      <div class="note">By month and sales channel. Each family's channel total is its own monthly forecast plus the consensus inputs (Consensus tab), shared out to SKUs. The first month (*) includes sales already shipped. Click a product line to see its SKUs, and a SKU for its detail.</div></div>
+      <div class="note">By month and sales channel. Each family's channel total is its own monthly forecast plus the consensus inputs (Consensus tab), shared out to SKUs. ${ci ? "With a channel selected, the first month (*) shows only what is still to come." : "The first month (*) includes sales already shipped."} Click a product line to see its SKUs, and a SKU for its detail.</div></div>
       <div class="toolbar"><div class="seg" role="group" aria-label="Channel">${[['total', 'All channels'], ['dealer', 'Dealer'], ['export', 'Export'], ['project', 'Project']].map(([k, l]) => `<button type="button" data-ch="${k}" aria-pressed="${fChan === k}">${l}</button>`).join('')}</div>
         <button class="btn" id="openAll" type="button">${openLines.size ? 'Collapse all' : 'Expand all'}</button><button class="btn" id="copyFc" type="button">Copy as CSV</button></div></div>
     <div class="tblwrap"><table><thead><tr><th>Product line / SKU</th>${cols.map(c => c.type === 'p'
@@ -1522,7 +1550,8 @@ views.products = list => {
 views.plan = list => {
   const inPlan = list.filter(s => planQty(s) > 0 || s.q > 0), sch = schedule(list);
   const groups = {}; inPlan.forEach(s => (groups[s.src] ||= []).push(s));
-  const tot = sum(inPlan, planQty), val = sum(inPlan, s => planQty(s) * (s.cost || 0)), nOk = inPlan.filter(approved).length, late = inPlan.filter(s => sch.by[s.id]?.late);
+  const toApprove = inPlan.filter(s => planQty(s) > 0), hasCost = D.skus.some(s => s.cost > 0);
+  const tot = sum(inPlan, planQty), val = sum(inPlan, s => planQty(s) * (s.cost || 0)), nOk = toApprove.filter(approved).length, late = inPlan.filter(s => sch.by[s.id]?.late);
   const facs = Object.entries(sch.load).filter(([k, v]) => v.kind === 'factory' && list.some(s => s.src === k));
   const wk = Array.from({length: D.sched}, (_, w) => addDays(D.asof, 1 + 7 * w));
   /* materials for the plan in this filter */
@@ -1531,7 +1560,7 @@ views.plan = list => {
     return {...o, unit: st.unit || '', on_hand: st.on_hand || 0, on_order: st.on_order || 0, lt: st.lt, cover: o.next13 ? have / (o.next13 / 13) : null, short: Math.max(0, o.plan - (st.on_hand || 0))}; });
   return {html: `
     <section class="panel"><div class="panel-head"><div><h2>Production and purchase plan</h2>
-      <div class="note">${inPlan.length} SKUs, ${nf(tot)} units, EGP ${nf(val)} at cost. ${nOk} of ${inPlan.length} approved.${late.length ? ` <b style="color:var(--bad)">${late.length} will arrive after stock runs out.</b>` : ''} Edits stay in this browser.</div></div>
+      <div class="note">${inPlan.length} SKUs, ${nf(tot)} units${hasCost ? `, EGP ${nf(val)} at cost` : ''}. <b>${nOk} of ${toApprove.length} approved.</b>${late.length ? ` <b style="color:var(--bad)">${late.length} will arrive after stock runs out.</b>` : ''} Edits stay in this browser.</div></div>
       <div class="toolbar"><button class="btn primary" id="approveAll" type="button">Approve all shown</button><button class="btn" id="copyCsv" type="button">Copy plan as CSV</button><button class="btn" id="resetPlan" type="button">Undo my edits</button></div></div>
       <p class="note">Quantities cover forecast demand over lead time plus 3 weeks, rounded up to full cartons and the minimum batch. Factory orders are scheduled most urgent first within weekly capacity.</p></section>
     ${facs.length ? `<section class="panel"><div class="panel-head"><h2>Factory schedule, next ${D.sched} weeks</h2><span class="note">Planned units against weekly capacity. Red is full.</span></div>
@@ -1539,7 +1568,7 @@ views.plan = list => {
       ${facs.map(([k, v]) => `<span class="bl">${esc(k)}</span>${v.use.map(u => { const p = v.cap ? u / v.cap : 0; return `<div class="cell" data-tip="${esc(`<div class='t'>${esc(k)}</div><div class='r'><span>Planned</span><b>${nf(u)}</b></div><div class='r'><span>Capacity</span><b>${nf(v.cap)}</b></div>`)}"><i class="${p >= .999 ? 'over' : ''}" style="width:${Math.min(100, 100 * p)}%"></i><span>${nf(100 * p)}%</span></div>`; }).join('')}`).join('')}</div></div></section>` : ''}
     ${Object.keys(D.sources).filter(k => groups[k]).map(k => { const g = groups[k], src = D.sources[k], u = sum(g, planQty);
       return `<section class="panel"><div class="src-head"><div><h2>${esc(k)}</h2><div class="note">${src.kind === 'factory' ? 'Production order' : 'Purchase order'} · lead time ${src.lt} days · cartons of ${src.pack} · minimum batch ${nf(src.moq)}</div></div>
-        <div class="note">${nf(u)} units, EGP ${nf(sum(g, s => planQty(s) * (s.cost || 0)))}</div></div>
+        <div class="note">${nf(u)} units${hasCost ? `, EGP ${nf(sum(g, s => planQty(s) * (s.cost || 0)))}` : ''}</div></div>
         ${sortable('plan-' + k, [
           {h: 'OK', f: r => `<input type="checkbox" class="appr" data-id="${r.id}" ${approved(r) ? 'checked' : ''} aria-label="Approve ${esc(r.sku)}">`},
           {h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p', f: prod}, {h: 'Stock position', n: 1, k: 'pos', f: r => nf(r.pos)},
@@ -1555,10 +1584,11 @@ views.plan = list => {
         {h: 'Status', k: 'short', v: r => -r.short, f: r => r.short > 0 ? `<span class="pill p-bad">Short ${nf(r.short)}</span>` : r.cover != null && r.lt && r.cover * 7 < r.lt ? '<span class="pill p-warn">Reorder now</span>' : '<span class="pill p-good">OK</span>'}],
         mats, {sort: 'short', dir: 1, empty: 'No bill of materials for these SKUs. Upload one on the Upload data tab.'})}</section>`,
     after(root){
-      $$('input.qty', root).forEach(i => i.addEventListener('change', () => { const s = byId[i.dataset.id], v = Math.max(0, Math.round(+i.value || 0)); setEdit(s, {q: v}); toast(`${s.sku} set to ${nf(v)}`); render(); }));
+      $$('input.qty', root).forEach(i => i.addEventListener('change', () => { const s = byId[i.dataset.id], raw = Math.max(0, Math.round(+i.value || 0)), v = roundQty(s, raw); setEdit(s, {q: v}); toast(v !== raw ? `${s.sku} set to ${nf(v)} (cartons and minimum batch)` : `${s.sku} set to ${nf(v)}`); render(); }));
       $$('input.appr', root).forEach(c => c.addEventListener('change', () => { setEdit(byId[c.dataset.id], {ok: c.checked}); render(); }));
       $('#approveAll', root).addEventListener('click', () => { list.filter(s => planQty(s) > 0).forEach(s => setEdit(s, {ok: true})); toast('Plan approved'); render(); });
-      $('#resetPlan', root).addEventListener('click', () => { edits = {}; saveEdits(); toast('Edits undone'); render(); });
+      $('#resetPlan', root).addEventListener('click', () => { const mine = list.filter(s => edits[s.sku]); if (!mine.length) return toast('No edits in this filter.');
+        if (!confirm(`Undo edits and approvals for ${mine.length} SKUs in this filter?`)) return; mine.forEach(s => delete edits[s.sku]); saveEdits(); toast('Edits undone'); render(); });
       $('#copyCsv', root).addEventListener('click', () => {
         const rows = [['source', 'sku', 'product', 'finish', 'size', 'qty', 'start_week', 'ready', 'unit_cost_egp', 'value_egp', 'approved']].concat(
           list.filter(s => planQty(s) > 0).map(s => { const b = sch.by[s.id] || {}; return [s.src, s.sku, s.p, s.c, s.z, planQty(s), b.sw != null && b.sw < D.sched ? addDays(D.asof, 1 + 7 * b.sw) : '', b.ready || '', s.cost ?? '', s.cost ? Math.round(planQty(s) * s.cost) : '', approved(s) ? 'yes' : 'no']; }));
@@ -1576,13 +1606,13 @@ views.health = list => {
   return {html: `
     <section class="panel"><div class="panel-head"><h2>Running out within 14 days</h2><span class="note">Free stock divided by forecast daily demand. Dealer value at risk uses the price list.</span></div>
       ${sortable('low', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p', f: prod}, {h: 'Days left', n: 1, k: 'dl', f: r => daysPill(r.dl)},
-        {h: 'EGP at risk / day', n: 1, k: 'risk', v: r => r.wk / 7 * (r.price || (r.cost || 0) * D.margin), f: r => nf(r.wk / 7 * (r.price || (r.cost || 0) * D.margin))},
-        {h: 'Incoming', n: 1, k: 'inc', f: r => nf(r.inc)}, {h: 'Action', f: r => planQty(r) ? `${D.sources[r.src]?.kind === 'import' ? 'Buy' : 'Make'} ${nf(planQty(r))}` : r.inc ? 'Chase incoming order' : 'Review'}], low, {sort: 'dl', dir: 1, empty: 'Nothing runs out within 14 days in this filter.'})}</section>
+        ...(D.skus.some(s => s.price || s.cost) ? [{h: 'EGP at risk / day', n: 1, k: 'risk', v: r => r.wk / 7 * (r.price || (r.cost || 0) * D.margin), f: r => nf(r.wk / 7 * (r.price || (r.cost || 0) * D.margin))}] : []),
+        {h: 'Incoming', n: 1, k: 'inc', f: r => nf(r.inc)}, {h: 'Action', f: r => `<button class="btn small" type="button" data-open="${r.id}">${planQty(r) ? `${D.sources[r.src]?.kind === 'import' ? 'Buy' : 'Make'} ${nf(planQty(r))}` : r.inc ? 'Chase incoming order' : 'Review'}</button>`}], low, {sort: 'dl', dir: 1, empty: 'Nothing runs out within 14 days in this filter.'})}</section>
     <div class="grid g2">
       <section class="panel"><div class="panel-head"><h2>Dead and long out stock</h2><span class="note">Discontinued, no sales in 13 weeks, or out for months.</span></div>
-        ${sortable('dead', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Status', k: 'status', f: r => statusPill(r) + ' ' + lifePill(r)}, {h: 'On hand', n: 1, k: 'oh', f: r => nf(r.oh)}, {h: 'Value EGP', n: 1, k: 'sv', f: r => nf(r.sv)}], dead, {sort: 'sv', empty: 'No dead or long out stock in this filter.'})}</section>
+        ${sortable('dead', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Status', k: 'status', f: r => statusPill(r) + ' ' + lifePill(r)}, {h: 'On hand', n: 1, k: 'oh', f: r => nf(r.oh)}, ...(D.skus.some(s => s.cost) ? [{h: 'Value EGP', n: 1, k: 'sv', f: r => nf(r.sv)}] : []), {h: '', f: r => `<button class="btn small" type="button" data-open="${r.id}">Open</button>`}], dead, {sort: 'sv', empty: 'No dead or long out stock in this filter.'})}</section>
       <section class="panel"><div class="panel-head"><h2>Overstock</h2><span class="note">More than 120 days of forecast on the shelf.</span></div>
-        ${sortable('over', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Days of cover', n: 1, k: 'dl', f: r => nf(r.dl)}, {h: 'On hand', n: 1, k: 'oh', f: r => nf(r.oh)}, {h: 'Value EGP', n: 1, k: 'sv', f: r => nf(r.sv)}], over, {sort: 'sv', empty: 'No overstock in this filter.'})}</section>
+        ${sortable('over', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Days of cover', n: 1, k: 'dl', f: r => nf(r.dl)}, {h: 'On hand', n: 1, k: 'oh', f: r => nf(r.oh)}, ...(D.skus.some(s => s.cost) ? [{h: 'Value EGP', n: 1, k: 'sv', f: r => nf(r.sv)}] : []), {h: '', f: r => `<button class="btn small" type="button" data-open="${r.id}">Open</button>`}], over, {sort: 'sv', empty: 'No overstock in this filter.'})}</section>
     </div>
     <div class="grid g2">
       <section class="panel"><h2 style="margin-bottom:10px">Cancelled dealer orders</h2>
@@ -1590,7 +1620,8 @@ views.health = list => {
           cr.length ? [win(D.cancel.c90, 'Last 90 days'), win(D.cancel.c365, 'Last 12 months')] : [], {empty: 'No cancellations recorded for these SKUs.'})}</section>
       <section class="panel"><h2 style="margin-bottom:10px">Cancel reasons, last 90 days</h2>
         ${sortable('cr', [{h: 'Reason', k: 'r'}, {h: 'Orders', n: 1, k: 'o', f: r => nf(r.o)}, {h: 'Value EGP', n: 1, k: 'v', f: r => nf(r.v)}], Object.values(why), {sort: 'v', empty: 'No cancellations in the last 90 days.'})}</section>
-    </div>`};
+    </div>`,
+    after(root){ $$('[data-open]', root).forEach(b => b.addEventListener('click', () => openSku(b.dataset.open))); }};
 };
 
 views.drivers = list => {
@@ -1601,7 +1632,7 @@ views.drivers = list => {
   const dealer = list.filter(s => s.dcov && Math.abs(s.dcov - 1) >= .1);
   const life = list.filter(s => s.life);
   const subst = D.subst.filter(g => g.ids.some(i => ids.has(i)));
-  const sfc = D.fc.filter(f => f.index && lines.includes(f.line));
+  const sfc = D.fc.filter(f => f.index && lines.includes(f.line) && sumA(f.hist.slice(-12)) > 0);
   const junJul = sfc.filter(f => f.peak.some(m => m === 'Jun' || m === 'Jul')).length;
   return {html: `
     <section class="panel"><div class="panel-head"><h2>Seasonality and trends</h2><span class="note">Monthly pattern per family and sales channel, learned from at least 24 months. Orange bars are the two strongest months.</span></div>
@@ -1610,7 +1641,7 @@ views.drivers = list => {
         {h: 'Peak', k: 'pk', f: r => esc(r.peak.join(', '))}, {h: 'Trend, last 12 months vs year before', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : `<span class="pill ${r.yoy >= 0 ? 'p-good' : 'p-bad'}">${pct(r.yoy)}</span>`},
         {h: 'Units, last 12 months', n: 1, k: 'v12', f: r => big(r.v12)}],
         sfc.map(f => ({...f, pk: f.peak.join(','), v12: sumA(f.hist.slice(-12))})), {sort: 'v12', limit: 40, empty: 'Not enough history to learn a seasonal pattern.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Price changes and promotions</h2><span class="note">Measured from ${D.eventCounts.price} past price changes and ${D.eventCounts.promo} past promotions, then applied to the ones ahead.</span></div>
+    <section class="panel"><div class="panel-head"><h2>Price changes and promotions</h2><span class="note">${D.eventCounts.price + D.eventCounts.promo ? `Measured from ${D.eventCounts.price} past price changes and ${D.eventCounts.promo} past promotions, then applied to the ones ahead.` : '<b>No price changes or promotions uploaded</b>, so these are starting assumptions, not measurements. Upload them on Upload data to measure your own.'}</span></div>
       <div class="kv" style="margin-bottom:12px">${[['Before a 10% price rise', pct(pre) + ' a week, 4 weeks'], ['After a 10% price rise', pct(post) + ' a week, 4 weeks'], ['During a 10% promotion', pct(P.promo.during)], ['2 weeks after a promotion', pct((P.promo.post1 + P.promo.post2) / 2)]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${sortable('ev', [{h: 'Event', k: 'name'}, {h: 'Type', k: 'type', f: r => r.type === 'price' ? 'Price change' : 'Promotion'}, {h: 'Dates', k: 'start', f: r => dlabel(r.start) + (r.end !== r.start ? ' to ' + dlabel(r.end) : '')},
@@ -1618,7 +1649,7 @@ views.drivers = list => {
         {h: 'Status', k: 'future', v: r => r.future ? 0 : 1, f: r => r.future ? '<span class="pill p-warn">Ahead, in forecast</span>' : r.measured ? '<span class="pill p-good">Measured</span>' : '<span class="pill p-info">Past</span>'},
         {h: 'Measured effect', f: r => !r.measured ? '–' : r.type === 'price' ? `before ${pct(((r.measured['p-1'] || 0) + (r.measured['p-2'] || 0)) / 2)}, after ${pct(((r.measured.p0 || 0) + (r.measured.p1 || 0)) / 2)}` : `during ${pct(r.measured.during)}, after ${pct(r.measured.post1)}`}],
         evs, {sort: 'future', dir: 1, empty: 'No price changes or promotions for these lines. Upload them on the Upload data tab.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Market</h2><span class="note">Monthly market data. Cement sales lead lock demand by ${D.macroLag} months, so the last ${D.macroLag} months of cement already shape the next ${D.macroLag} months of demand.</span></div>
+    <section class="panel"><div class="panel-head"><h2>Market</h2><span class="note">${D.macro.length ? '' : '<b>No market data uploaded, so nothing here is applied.</b> '}Monthly market data. Cement sales lead lock demand by ${D.macroLag} months, so the last ${D.macroLag} months of cement already shape the next ${D.macroLag} months of demand.</span></div>
       <div class="mini">${[['Cement sales, thousand tons', mac.map(r => r.cement)], ['USD / EGP', mac.map(r => r.fx)], ['Consumer prices, index', mac.map(r => r.cpi)]]
         .map(([t, v]) => `<div><div class="note" style="font-weight:600;color:var(--ink)">${t}</div><div class="chart">${lineChart(v, mlab, {fmt: x => nf(x, x < 100 ? 1 : 0)})}</div></div>`).join('')}</div>
       ${sortable('el', [{h: 'Product line', k: 'line'}, {h: 'Elasticity to cement', n: 1, k: 'beta', f: r => r.beta.toFixed(2)}, {h: 'Meaning', f: r => r.beta > .05 ? `10% more cement sold → about ${nf(r.beta * 10, 1)}% more ${esc(r.line)} demand 6 months later` : 'No clear link; not applied'}],
@@ -1641,7 +1672,7 @@ views.drivers = list => {
 };
 
 /* merchandise view: sales by month side by side, then total, stock, forecast and what to order or clear */
-let mPer = 'l12', mMeasure = 'units', mFc = 3, mDept = '', mSort = {k: null, d: -1};
+let mPer = 'l12', mMeasure = 'units', mFc = 3, mDept = '', mSort = {k: null, d: -1}, mLimit = 120;
 const unitPrice = s => s.price || (s.cost || 0) * D.margin;
 function merchMonths(){
   const all = D.months, cur = D.asof.slice(0, 7), full = all.filter(m => m < cur);
@@ -1649,14 +1680,18 @@ function merchMonths(){
   if (mPer === 'l24') return full.slice(-24);
   return all.filter(m => m.startsWith(mPer));
 }
-function fcMonths(s){ return ENGINE.toMonths(D.fweeks, D.F[s.id][0], addDays(D.asof, 1)).slice(0, mFc); }
+const fcStart = () => { const d1 = addDays(D.asof, 1); return +d1.slice(8, 10) > 15 ? addDays(d1.slice(0, 7) + '-01', 32).slice(0, 7) + '-01' : d1; };
+function fcMonths(s){ const st = fcStart(); return ENGINE.toMonths(D.fweeks, D.F[s.id][0], st).filter(r => r.m >= st.slice(0, 7)).slice(0, mFc); }
 views.merch = list => {
   const months = merchMonths(), idx = months.map(m => D.months.indexOf(m)), cur = D.asof.slice(0, 7);
   const years = [...new Set(D.months.map(m => m.slice(0, 4)))].reverse();
+  const hasPrice = list.some(s => unitPrice(s) > 0); if (!hasPrice) mMeasure = 'units';
   const k = s => mMeasure === 'egp' ? unitPrice(s) : 1;
   const sales = s => idx.map(i => (D.M[s.id][i] || 0) * k(s));
   const prevIdx = months.map(m => D.months.indexOf(`${+m.slice(0, 4) - 1}${m.slice(4)}`));
-  const prevTot = s => prevIdx.reduce((t, i) => t + (i >= 0 ? (D.M[s.id][i] || 0) * k(s) : 0), 0);
+  const cmp = months.map((m, j) => prevIdx[j] >= 0 && m !== cur);   // compare like with like
+  const prevTot = s => prevIdx.reduce((t, i, j) => t + (cmp[j] ? (D.M[s.id][i] || 0) * k(s) : 0), 0);
+  const cmpTot = v => v.reduce((t, x, j) => t + (cmp[j] ? x : 0), 0);
   const fcLabel = (() => { const f = list.length ? fcMonths(list[0]) : []; return f.length ? `${mlabel(f[0].m, false)}${f.length > 1 ? '–' + mlabel(f[f.length - 1].m, false) : ''}` : ''; })();
   const ml = m => mlabel(m) + (m === cur ? '*' : '');
   const fmtV = v => mMeasure === 'egp' ? big(v) : nf(v);
@@ -1683,8 +1718,9 @@ views.merch = list => {
     return `<tr class="click" data-id="${r.s.id}" tabindex="0"><td><span class="sku">${esc(r.s.sku)}</span> ${lifePill(r.s)}<small style="display:block;color:var(--muted);font-size:12px">${esc(r.s.p)} · ${esc(r.s.c)} · ${esc(r.s.z)}</small></td>
       ${r.v.map(v => `<td class="n" ${heat(v, mx)} title="${nf(v)}">${v ? big(v) : '<span class="note">–</span>'}</td>`).join('')}<td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${fmtV(r.stock)}</td><td class="n">${fmtV(r.fc)}</td><td class="n">${act(r)}</td></tr>`; };
   let body = '', lastDept = null;
-  for (const r of rows){
-    if (!mSort.k && r.s.dept !== lastDept){ lastDept = r.s.dept; const mem = rows.filter(x => x.s.dept === lastDept);
+  const byDept = {}; rows.forEach(r => (byDept[r.s.dept] ||= []).push(r));
+  for (const r of rows.slice(0, mLimit)){   // large catalogs render in pages, so clicks stay fast
+    if (!mSort.k && r.s.dept !== lastDept){ lastDept = r.s.dept; const mem = byDept[lastDept];
       const v = months.map((_, j) => sumA(mem.map(x => x.v[j])));
       body += `<tr class="grp"><td>${esc(lastDept)} <span class="note">${mem.length} SKUs</span></td>${v.map(x => `<td class="n">${fmtV(x)}</td>`).join('')}<td class="n tcol">${fmtV(sumA(v))}</td>
         <td class="n">${fmtV(sumA(mem.map(x => x.stock)))}</td><td class="n">${fmtV(sumA(mem.map(x => x.fc)))}</td><td class="n note">${mem.filter(x => x.q > 0).length} to order · ${mem.filter(x => x.q <= 0 && x.ovq > 0).length} over</td></tr>`; }
@@ -1697,17 +1733,18 @@ views.merch = list => {
       <div class="toolbar"><button class="btn" id="mCopy" type="button">Copy as CSV</button></div></div>
       <div class="toolbar" style="gap:14px">
         <label class="seg-label" for="mPer">Months<select id="mPer"><option value="l12">Last 12 months</option><option value="l24">Last 24 months</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select></label>
-        <div class="seg-label">Show${seg('meas', mMeasure, [['units', 'Units'], ['egp', 'EGP']])}</div>
+        <div class="seg-label">Show${hasPrice ? seg('meas', mMeasure, [['units', 'Units'], ['egp', 'EGP']]) : '<span class="note" style="padding:8px 0">Units only: no prices or costs in this data</span>'}</div>
         <div class="seg-label">Forecast${seg('fc', mFc, [[1, '1 month'], [3, '3 months'], [6, '6 months']])}</div>
       </div></section>
     <section class="panel"><div class="panel-head"><h2>Sales by department</h2><span class="note">${mMeasure === 'egp' ? 'EGP at dealer price' : 'Units'}. Click a department to show only its SKUs below.</span></div>
       <div class="tblwrap merch"><table><thead><tr><th>Department</th>${months.map(m => `<th class="n">${ml(m)}</th>`).join('')}<th class="n tcol">Total</th><th class="n">Share</th><th class="n">Vs year before</th><th>Trend</th></tr></thead>
       <tbody>${drow.map(r => `<tr class="click-dept ${mDept === r.d ? 'on' : ''}" data-dept="${esc(r.d)}" tabindex="0"><td><b>${esc(r.d)}</b> <span class="note">${r.n} SKUs</span></td>${r.v.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}
-        <td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${gtot ? nf(100 * r.tot / gtot) + '%' : '–'}</td><td class="n">${yoy(r.tot, r.prev)}</td><td>${spark(r.v)}</td></tr>`).join('') || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}
-      <tr class="grp"><td>All departments</td>${grand.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}<td class="n tcol">${fmtV(gtot)}</td><td class="n">100%</td><td class="n">${yoy(gtot, gprev)}</td><td>${spark(grand)}</td></tr></tbody></table></div></section>
+        <td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${gtot ? nf(100 * r.tot / gtot) + '%' : '–'}</td><td class="n">${yoy(cmpTot(r.v), r.prev)}</td><td>${spark(r.v)}</td></tr>`).join('') || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}
+      <tr class="grp"><td>All departments</td>${grand.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}<td class="n tcol">${fmtV(gtot)}</td><td class="n">100%</td><td class="n">${yoy(cmpTot(grand), gprev)}</td><td>${spark(grand)}</td></tr></tbody></table></div></section>
     <section class="panel"><div class="panel-head"><h2>${mDept ? esc(mDept) + ' SKUs' : 'All SKUs'}</h2><div class="toolbar">${mDept ? '<button class="btn small" id="mAll" type="button">Show all departments</button>' : ''}<span class="note">${rows.length} SKUs. Click a header to sort; click a SKU for its detail.</span></div></div>
       <div class="tblwrap merch"><table><thead><tr>${th('sku', 'SKU', '')}${months.map((m, j) => th('m' + j, ml(m))).join('')}${th('tot', 'Total')}${th('stock', 'Stock')}${th('fc', `Forecast ${fcLabel}`)}${th('act', 'Order or overstock')}</tr></thead>
       <tbody>${body || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}</tbody></table></div>
+      ${rows.length > mLimit ? `<div class="toolbar" style="margin-top:10px"><button class="btn" id="mMore" type="button">Show ${nf(Math.min(rows.length - mLimit, 240))} more of ${nf(rows.length - mLimit)}</button><span class="note">Copy as CSV always includes all ${nf(rows.length)} SKUs. Search or click a department to narrow the list.</span></div>` : ''}
       <p class="note">Order is this week's production or purchase quantity from the plan (your edits included). Overstock is stock beyond 120 days of forecast, or all of it for dead and long out SKUs.</p></section>`,
     after(root){
       $('#mPer', root).value = mPer; $('#mPer', root).addEventListener('change', e => { mPer = e.target.value; render(); });
@@ -1715,7 +1752,8 @@ views.merch = list => {
       $$('[data-fc]', root).forEach(b => b.addEventListener('click', () => { mFc = +b.dataset.fc; render(); }));
       $$('[data-dept]', root).forEach(tr => { const go = () => { mDept = mDept === tr.dataset.dept ? '' : tr.dataset.dept; render(); };
         tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
-      $('#mAll', root)?.addEventListener('click', () => { mDept = ''; render(); });
+      $('#mAll', root)?.addEventListener('click', () => { mDept = ''; mLimit = 120; render(); });
+      $('#mMore', root)?.addEventListener('click', () => { mLimit += 240; render(); });
       $$('[data-mk]', root).forEach(h => { const go = () => { mSort = mSort.k === h.dataset.mk ? (mSort.d > 0 ? {k: null, d: -1} : {k: h.dataset.mk, d: 1}) : {k: h.dataset.mk, d: -1}; render(); };
         h.addEventListener('click', go); h.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
       $('#mCopy', root).addEventListener('click', () => {
@@ -1730,16 +1768,22 @@ views.merch = list => {
 views.pricing = list => {
   const ids = new Set(list.map(s => s.id)), mk = arr => arr.filter(r => ids.has(r.id)).map(r => ({...byId[r.id], pct: r.pct, why: r.why}));
   const cols = lbl => [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p', f: prod}, {h: lbl, n: 1, k: 'pct', f: r => r.pct + '%'}, {h: 'Why', f: r => `<span style="font-size:12.5px">${esc(r.why)}</span>`}];
-  return {html: `<section class="panel"><div class="panel-head"><h2>Dealer discounts to clear excess</h2><span class="note">Smallest step that clears the excess in about 60 days.</span></div>${sortable('md', cols('Discount'), mk(D.md), {empty: 'No excess stock to discount in this filter.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Price list increases</h2><span class="note">Strong sellers that keep running short.</span></div>${sortable('mu', cols('Increase'), mk(D.mu), {empty: 'No SKU in this filter keeps running short.'})}</section>`};
+  return {html: `<section class="panel"><div class="panel-head"><h2>Dealer discounts to clear excess</h2><span class="note">A step by days of cover. ${D.skus.some(s => s.price) ? '' : 'No prices in this data, so check the margin before offering it.'}</span></div>${sortable('md', cols('Discount'), mk(D.md), {empty: 'No excess stock to discount in this filter.'})}</section>
+    <section class="panel"><div class="panel-head"><h2>Price list increases</h2><span class="note">Strong sellers that keep running short.</span></div>${sortable('mu', cols('Increase'), mk(D.mu), {empty: Object.keys(lastRaw?.short || {}).length || (lastRaw?.sales || []).some(r => r.status === 'lost') ? 'No SKU in this filter keeps running short.' : 'No SKU keeps running short. Upload stockouts or lost orders to detect shortages.'})}</section>`};
 };
 
+let iType = '';
 views.issues = list => {
-  const ids = new Set(list.map(s => s.id)), rows = D.issues.filter(r => !r.id || ids.has(r.id));
+  const ids = new Set(list.map(s => s.id)), all = D.issues.filter(r => !r.id || ids.has(r.id));
+  const types = Object.entries(all.reduce((o, r) => (o[r.type] = (o[r.type] || 0) + (r.count || 1), o), {})).sort((a, b) => b[1] - a[1]);
+  if (iType && !types.some(([t]) => t === iType)) iType = '';
+  const rows = all.filter(r => !iType || r.type === iType);
   const sev = {high: 0, medium: 1, low: 2};
-  return {html: `<section class="panel"><div class="panel-head"><h2>Data and process issues</h2><span class="note">Data issue: records are wrong or missing. Process issue: stock, orders or materials handled outside the plan.</span></div>
+  return {html: `<section class="panel"><div class="panel-head"><h2>Data and process issues</h2><span class="note">Data issue: records are wrong or missing; fix them in your system and upload again. Process issue: stock, orders or materials handled outside the plan.</span></div>
+    <div class="toolbar" style="margin-bottom:10px"><label class="seg-label" for="iType">Issue<select id="iType"><option value="">All issues</option>${types.map(([t, n]) => `<option value="${esc(t)}" ${t === iType ? 'selected' : ''}>${esc(t)} (${nf(n)})</option>`).join('')}</select></label></div>
     ${sortable('issues', [{h: 'Issue', k: 'type'}, {h: 'Severity', k: 'sev', v: r => sev[r.sev], f: r => `<span class="pill ${r.sev === 'high' ? 'p-bad' : r.sev === 'medium' ? 'p-warn' : 'p-info'}">${r.sev}</span>`},
-      {h: 'Kind', k: 'kind', f: r => r.kind === 'process' ? 'Process' : 'Data'}, {h: 'SKU or source', k: 'sku', cls: 'sku'}, {h: 'Detail', k: 'detail'}], rows, {sort: 'sev', dir: 1, empty: 'No issues found.'})}</section>`};
+      {h: 'Kind', k: 'kind', f: r => r.kind === 'process' ? 'Process' : 'Data'}, {h: 'SKU or source', k: 'sku', cls: 'sku'}, {h: 'Detail', k: 'detail'}], rows, {sort: 'sev', dir: 1, empty: 'No issues found.'})}</section>`,
+    after(root){ $('#iType', root).addEventListener('change', e => { iType = e.target.value; render(); }); }};
 };
 
 
@@ -1805,13 +1849,13 @@ views.consensus = list => {
         ${inRow('Marketing input (+/−)', 'mkt')}
         ${inRow('S&amp;OP constraint (+/−)', 'sop')}
         ${sumRow('Final consensus', f.final, 'final')}
-        ${f.newF.some(v => v) ? sumRow('of which new products', f.newF) : ''}
+        ${f.newF.some(v => v) ? sumRow('of which new products (from New products)', f.newF) : ''}
         ${sumRow('Budget', f.budget)}
         <tr><td>Final vs budget</td>${vsB.map(v => `<td class="n">${v == null ? '–' : `<span class="pill ${Math.abs(v) <= .1 ? 'p-good' : 'p-warn'}">${pct(v)}</span>`}</td>`).join('')}<td class="n">${f.budget.some(v => v != null) ? pct(sumA(f.final) / sumA(f.budget.map(v => v || 0)) - 1) : '–'}</td></tr>
         ${sumRow('Same month last year', f.ly)}
       </tbody></table></div>
       <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="cApply" type="button">Apply consensus</button><button class="btn" id="cClear" type="button">Clear inputs for this family and channel</button>
-        <span class="note">Final = statistical + sales + marketing + S&amp;OP. Applying shares the final out to SKUs, so plans and reorder points follow it.</span></div>
+        <span class="note">Final = statistical + sales + marketing + S&amp;OP. It never goes below confirmed project orders or units already shipped this month, and it includes new products. Applying shares the final out to SKUs, so plans and reorder points follow it.</span></div>
       <div class="chart" style="margin-top:14px">${multiChart(labels, series, {split: f.hm.length})}</div>${multiLegend(series)}</section>
     <section class="panel"><div class="panel-head"><h2>All families by channel</h2><span class="note">Next 6 months. Click Open to edit one.</span></div>
       ${sortable('cons', [{h: 'Family', k: 'line'}, {h: 'Channel', k: 'ch', f: r => CH_TXT[r.ch]}, {h: 'Model', k: 'model', f: r => `<span title="${esc(r.modelTxt)}">${esc(r.model)}</span>`},
@@ -1820,10 +1864,14 @@ views.consensus = list => {
         {h: 'Peak', k: 'pk', v: r => r.peak.join(','), f: r => esc(r.peak.join(', ')) || '–'}, {h: 'Trend', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : pct(r.yoy)},
         {h: '', f: r => `<button class="btn small" type="button" data-pick="${esc(r.line)}|${r.ch}">Open</button>`}], rows, {sort: 'f6', limit: 60})}</section>`,
     after(root){
-      $('#cLine', root).addEventListener('change', e => { cLine = e.target.value; render(); });
-      $$('[data-cch]', root).forEach(b => b.addEventListener('click', () => { cCh = b.dataset.cch; render(); }));
-      $$('[data-pick]', root).forEach(b => b.addEventListener('click', () => { const i = b.dataset.pick.lastIndexOf('|'); cLine = b.dataset.pick.slice(0, i); cCh = b.dataset.pick.slice(i + 1); render(); window.scrollTo({top: 0}); }));
+      const dirty = () => $$('input.cin', root).some(i => { const v = i.value.trim() === '' ? null : Math.round(+i.value); const o = CONS[`${f.line}|${f.ch}|${i.dataset.m}`]?.[i.dataset.role] ?? null; return (v || null) !== o; });
+      const leave = () => !dirty() || confirm('You typed inputs that are not applied yet. Leave without applying them?');
+      $('#cLine', root).addEventListener('change', e => { if (!leave()){ e.target.value = cLine; return; } cLine = e.target.value; render(); });
+      $$('[data-cch]', root).forEach(b => b.addEventListener('click', () => { if (!leave()) return; cCh = b.dataset.cch; render(); }));
+      $$('[data-pick]', root).forEach(b => b.addEventListener('click', () => { if (!leave()) return; const i = b.dataset.pick.lastIndexOf('|'); cLine = b.dataset.pick.slice(0, i); cCh = b.dataset.pick.slice(i + 1); render(); window.scrollTo({top: 0}); }));
       $('#cApply', root).addEventListener('click', () => {
+        const big1 = $$('input.cin', root).find(i => i.value.trim() !== '' && (isNaN(+i.value) || Math.abs(+i.value) > 10 * Math.max(1e4, ...f.stat, ...f.final)));
+        if (big1){ big1.focus(); toast('That input is far larger than this family\'s whole forecast. Check the number.'); return; }
         $$('input.cin', root).forEach(i => { const k = `${f.line}|${f.ch}|${i.dataset.m}`, v = i.value.trim() === '' ? null : Math.round(+i.value);
           const o = {...CONS[k]}; if (v == null || isNaN(v) || v === 0) delete o[i.dataset.role]; else o[i.dataset.role] = v;
           if (Object.keys(o).length) CONS[k] = o; else delete CONS[k]; });
@@ -1847,20 +1895,21 @@ views.npi = list => {
   if (n){
     const cfg = NPI[n.sku] || {}, inp = cfg.inputs || n.inputs || {};
     const cell = (role, i) => n.past[i] ? '<span class="note" title="This month is over; its actual sales are shown below">past</span>'
+      : n.beyond[i] ? '<span class="note" title="Past the 6 month forecast horizon">later</span>'
       : `<input class="cin" type="number" min="0" step="1" data-role="${role}" data-i="${i}" value="${inp[role]?.[i] ?? ''}" placeholder="–" aria-label="${role} month ${i + 1}">`;
     const row = (label, arr, cls = '') => `<tr class="${cls}"><td>${label}</td>${arr.map(v => `<td class="n">${v == null ? '–' : nf(v)}</td>`).join('')}<td class="n">${arr.every(v => v == null) ? '–' : nf(sumA(arr.map(v => v || 0)))}</td></tr>`;
     const blendM = n.analogM.map((v, i) => v == null || n.collabM[i] == null ? null : Math.round((v + n.collabM[i]) / 2));
     const series = [...(n.actualM.some(v => v != null) ? [{name: 'Actual sales', color: 'var(--muted)', vals: n.actualM}] : []),
       {name: 'Analogue suggestion', color: 'var(--s2)', dash: '3 4', vals: n.analogM}, {name: 'Collaborative average', color: 'var(--good)', dash: '1 5', vals: n.collabM},
       {name: 'Blend of both', color: 'var(--s3, #8b6cd8)', dash: '6 3', vals: blendM}, {name: `Final (${METHOD_TXT[n.method]})`, color: 'var(--accent)', vals: n.finalM}];
-    editor = `<div class="panel-head"><div><h2>${esc(n.p)}</h2><div class="note"><span class="sku">${esc(n.sku)}</span> · ${esc(n.line)} · launch ${dlabel(n.launch)} · ${n.hold ? '<b>not in the production plan yet</b>' : 'in the production plan'}</div></div>${gatePill(n.gate)}</div>
+    editor = `<div class="panel-head"><div><h2>${esc(n.p)}</h2><div class="note"><span class="sku">${esc(n.sku)}</span> · ${esc(n.line)} · launch ${dlabel(n.launch)} · ${n.hold ? '<b>not in the production plan yet</b> (before gate 3)' : (byId[n.id] && planQty(byId[n.id]) > 0) ? `in the production plan: ${nf(planQty(byId[n.id]))} this week` : 'launch approved; launch stock is planned once it is inside the lead time'}</div></div>${gatePill(n.gate)}</div>
       <div class="npiform">
         <label for="nGate">Gate<select id="nGate">${[1, 2, 3, 4].map(g => `<option value="${g}" ${g === n.gate ? 'selected' : ''}>${g}. ${esc(D.gates[g])}</option>`).join('')}</select></label>
         <label for="nMethod">Method<select id="nMethod">${['analog', 'collab', 'blend'].map(m => `<option value="${m}" ${m === (cfg.method || n.method) ? 'selected' : ''}>${m === 'analog' ? 'Analogue (copilot suggestion)' : m === 'collab' ? 'Collaborative inputs' : 'Blend of both'}</option>`).join('')}</select></label>
         <label for="nAnalog">Analogue product<select id="nAnalog">${n.cands.map(c => `<option value="${esc(c.sku)}" ${c.sku === n.analog ? 'selected' : ''}>${esc(c.sku)} · ${esc(c.p)}</option>`).join('') || '<option value="">None found in this family</option>'}</select></label>
         <label for="nRatio">Expected volume vs analogue, %<input id="nRatio" class="cin" type="number" min="5" max="500" step="5" value="${Math.round(n.ratio * 100)}"></label>
       </div>
-      <p class="note" style="margin-top:0">${n.analog ? `Copilot suggestion: follow <b>${esc(n.analog)}</b>'s first 26 weeks after its own launch${n.curve ? '' : ' (its launch is outside the history, so its current level with a 4 week ramp)'}, at ${nf(n.ratio * 100)}% of its volume.` : 'No analogue launched inside the history, so a typical SKU of this family is used.'} Enter each team's units per month from launch; the collaborative forecast is their average. Before gate 3 the forecast is shown but not planned.</p>
+      <p class="note" style="margin-top:0">${n.analog ? `Copilot suggestion: follow <b>${esc(n.analog)}</b>'s first 26 weeks after its own launch${n.curve ? '' : ' (its launch is outside the history, so its current level with a 4 week ramp)'}, at ${nf(n.ratio * 100)}% of its volume.` : 'No analogue launched inside the history, so a typical SKU of this family is used.'} Enter each team's units per month from launch; the collaborative forecast is their average. Final also includes export and project orders and the family's consensus scaling, so it can differ from the method row. Before gate 3 the forecast is shown but not planned.</p>
       <div class="tblwrap"><table><thead><tr><th>Units</th>${n.months.map((m, i) => `<th class="n">Month ${i + 1}<br><span class="note">${mlabel(m)}</span></th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
         ${NPI_ROLES.map(([k, l]) => `<tr><td>${l}</td>${n.months.map((_, i) => `<td class="n">${cell(k, i)}</td>`).join('')}<td></td></tr>`).join('')}
         ${row('Actual sales so far', n.actualM)}${row('Collaborative average', n.collabM)}${row('Analogue suggestion', n.analogM)}${row('Blend of both', blendM)}${row(`Final (${METHOD_TXT[n.method]})`, n.finalM, 'final')}</tbody></table></div>
@@ -1888,7 +1937,7 @@ views.npi = list => {
       ${sortable('npi', [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p'}, {h: 'Family', k: 'line'}, {h: 'Launch', k: 'launch', f: r => dlabel(r.launch)}, {h: 'Gate', k: 'gate', f: r => gatePill(r.gate)},
         {h: 'Method', k: 'method', f: r => METHOD_TXT[r.method]}, {h: 'Analogue', k: 'analog', cls: 'sku', f: r => esc(r.analog) || '–'}, {h: 'First 6 months', n: 1, k: 'f6', f: r => big(r.f6)},
         {h: 'Plan', k: 'hold', v: r => r.hold ? 1 : 0, f: r => r.hold ? '<span class="pill p-warn">Not yet</span>' : '<span class="pill p-good">In plan</span>'},
-        {h: '', f: r => `<button class="btn small" type="button" data-nsku="${esc(r.sku)}">Edit</button>`}], rows, {sort: 'launch', dir: 1, limit: 80, empty: 'No new products in this filter.'})}</section>`,
+        {h: '', f: r => `<button class="btn small" type="button" data-nsku="${esc(r.sku)}">Edit</button>`}], rows, {sort: 'launch', dir: -1, limit: 400, empty: 'No new products in this filter.'})}</section>`,
     after(root){
       $$('[data-nsku]', root).forEach(b => b.addEventListener('click', () => { nSku = b.dataset.nsku; render(); window.scrollTo({top: 0}); }));
       $('#npiAddBtn', root).addEventListener('click', () => { npiAdd = !npiAdd; render(); });
@@ -1899,7 +1948,10 @@ views.npi = list => {
           const msg = t => { $('#aMsg', root).textContent = t; };
           if (!sku) return msg('Enter a SKU code.');
           if (D.skus.some(s => s.sku === sku) || (NPI.__added || []).some(a => a.sku === sku)) return msg(`${sku} already exists.`);
+          if (!/^[A-Z0-9][A-Z0-9 ._\/-]{1,39}$/.test(sku)) return msg('SKU code: letters, numbers, dot, dash, slash or underscore.');
           if (!launch) return msg('Choose a launch date.');
+          if (launch < addDays(D.asof, -90)) return msg('Launch date is more than 3 months ago. Add older products through the item list on Upload data.');
+          const pct = +$('#aRatio', root).value; if (!(pct >= 5 && pct <= 500)) return msg('Expected volume must be between 5% and 500%.');
           const fam = D.skus.filter(s => s.line === line), src = fam.length ? Object.entries(fam.reduce((o, s) => (o[s.src] = (o[s.src] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1])[0][0] : 'Unknown';
           (NPI.__added ||= []).push({sku, p: p || sku, line, launch, src});
           NPI[sku] = {gate: +$('#aGate', root).value, method: 'analog', ratio: Math.max(.05, (+$('#aRatio', root).value || 80) / 100)};
@@ -1910,7 +1962,7 @@ views.npi = list => {
       /* team inputs only count under Collaborative or Blend, so typing one moves Analogue to Blend */
       $$('input.cin[data-role]', root).forEach(el => el.addEventListener('input', () => {
         if ($('#nMethod', root).value === 'analog' && el.value.trim() !== ''){ $('#nMethod', root).value = 'blend'; $('#nHint', root).textContent = 'Method set to Blend so the team inputs count. Press Apply.'; } }));
-      $('#nRemove', root)?.addEventListener('click', () => { NPI.__added = (NPI.__added || []).filter(a => a.sku !== n.sku); delete NPI[n.sku]; nSku = ''; rebuild(`${n.sku} removed`); });
+      $('#nRemove', root)?.addEventListener('click', () => { NPI.__added = (NPI.__added || []).filter(a => a.sku !== n.sku); delete NPI[n.sku]; delete edits[n.sku]; saveEdits(); nSku = ''; rebuild(`${n.sku} removed`); });
       $('#nApply', root).addEventListener('click', () => {
         const inputs = {}; NPI_ROLES.forEach(([k]) => { const v = n.months.map((_, i) => { const x = ($(`input.cin[data-role="${k}"][data-i="${i}"]`, root)?.value || '').trim(); return x === '' || isNaN(+x) ? null : Math.max(0, Math.round(+x)); });
           if (v.some(x => x != null)) inputs[k] = v; });
@@ -1990,7 +2042,8 @@ async function readFile(file){
 async function takeFile(k, file){
   pending[k] = {file: file.name, busy: true}; render();
   try { const rows = await readFile(file); pending[k] = {file: file.name, rows};
-    if (!rows.length) pending[k].err = 'No rows found. Check the file has a header row and data.'; }
+    if (!rows.length) pending[k].err = 'No rows found. Check the file has a header row and data.';
+    else { const miss = ENGINE.missingCols(k, rows); if (miss.length){ pending[k] = {file: file.name, err: `Missing column ${miss.map(c => '"' + c + '"').join(', ')}. Found: ${Object.keys(rows[0]).slice(0, 8).join(', ')}.`}; } } }
   catch (e) { pending[k] = {file: file.name, err: e.message || 'Could not read this file.'}; }
   render();
 }
@@ -2089,7 +2142,7 @@ views.data = () => {
   const colList = sl => `<b>${sl.cols.join(', ')}</b>${sl.opt.length ? `, ${sl.opt.join(', ')}` : ''}`;
   return {html: `
     <section class="panel"><div class="panel-head"><div><h2>Where the numbers come from</h2>
-      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? `Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 7 channels, Jan 2023 to Sep 2026)${ASG.estimated ? '. <b>October and November 2026 are Mizan estimates</b>, built from the same month last year scaled by the latest trend, so the desk reads as of today' : ''}. Stock is estimated, and there are no prices. Upload your own files below to replace it.` : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
+      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? `Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 3 sales channels: dealer, project and export, Jan 2023 to Sep 2026)${ASG.estimated ? '. <b>October and November 2026 are Mizan estimates</b>, built from the same month last year scaled by the latest trend, so the desk reads as of today' : ''}. Stock is estimated, and there are no prices. Upload your own files below to replace it.` : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
       ${INFO.demo ? (ASG ? `<div class="setting"><span class="note">Data set</span><div class="dsw" id="dsw" role="group" aria-label="Demo data set">${[['asg', 'ASG data'], ['synthetic', 'Synthetic']].map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${INFO.kind === k}">${l}</button>`).join('')}</div></div>` : '') : '<button class="btn" id="toDemo" type="button">Switch back to demo data</button>'}</div>
       <div class="kv">${[['Data as of', dlabel(D.asof)], ['SKUs', nf(D.skus.length)], ['Units, last 52 weeks', big(D.annual)], ['Factories and suppliers', Object.keys(D.sources).length], ['Events', D.events.length], ['Data issues', D.issues.length]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></section>
@@ -2118,7 +2171,10 @@ views.data = () => {
         navigator.clipboard.writeText(sl.ex).then(() => toast('Example copied. Paste into Excel or a text file.')).catch(() => toast('Copy was blocked by the browser.')); }));
       $('#build', root).addEventListener('click', buildFromUploads);
       $$('#dsw button', root).forEach(b => b.addEventListener('click', () => switchDemo(b.dataset.kind)));
-      $('#toDemo', root)?.addEventListener('click', () => { try { localStorage.removeItem('asg-data'); } catch (e) {} edits = {}; saveEdits(); useDemo(); toast('Showing demo data'); render(); });
+      $('#toDemo', root)?.addEventListener('click', () => { try { localStorage.removeItem('asg-data'); } catch (e) {} edits = {}; saveEdits();
+        Object.keys(pending).forEach(k => delete pending[k]);
+        const ov = document.createElement('div'); ov.className = 'busy'; ov.setAttribute('role', 'status'); ov.textContent = 'Loading demo data…'; document.body.appendChild(ov);
+        setTimeout(() => { try { useDemo(); render(); toast('Showing demo data'); } finally { ov.remove(); } }, 40); });
     }};
 };
 document.addEventListener('dragover', e => { if (tab === 'data') e.preventDefault(); });
@@ -2140,6 +2196,7 @@ function openSku(id){
       <div class="note"><span style="font-family:var(--mono)">${esc(s.sku)}</span> · ${esc(s.c)} · ${esc(s.z)}</div></div>
       <button class="close" id="dClose" type="button" aria-label="Close">×</button></div>
     <div>${statusPill(s)} ${lifePill(s)} ${confPill(s.conf)} <span class="pill p-info">${esc(s.abc + s.xyz)} · ${s.svc}% service</span></div>
+    <div class="toolbar"><button class="btn small" type="button" data-dgo="plan">Show in Production plan</button><button class="btn small" type="button" data-dgo="forecast">Show in Forecast</button>${s.life === 'new' ? '<button class="btn small" type="button" data-dgo="npi">Edit launch forecast</button>' : ''}${['over', 'dead'].includes(s.status) ? '<button class="btn small" type="button" data-dgo="pricing">Pricing</button>' : ''}</div>
     <div class="kv">${[['On hand', nf(s.oh)], ['Committed', nf(s.cm)], ['Incoming', nf(s.inc)], ['Days left', s.dl == null ? '–' : nf(s.dl)], ['Forecast / month', nf(s.wk * 52 / 12)],
       ['Reorder point', nf(s.rop)], ['Order up to', nf(s.tgt)], ['Unit cost EGP', s.cost ? nf(s.cost, 2) : 'missing'], ['Accuracy, monthly', s.macc == null ? '–' : nf(s.macc * 100) + '%'], ...(s.gate ? [['Launch gate', `${s.gate}, ${esc(D.gates[s.gate])}`]] : []), ['Demand type', esc(s.cls)], ['Short weeks', `${shortWeeks} of ${D.weeks.length}`], ['Dealer stock', s.dcov ? nf(s.dcov * 100) + '% of normal' : '–']]
       .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
@@ -2164,8 +2221,9 @@ function openSku(id){
   document.addEventListener('keydown', onKey);
   $('#scrim').addEventListener('click', close); $('#dClose').addEventListener('click', close);
   $('#dClose').focus();
-  $('#dSave').addEventListener('click', () => { let v = Math.max(0, Math.round(+$('#dQty').value || 0));
-    if (v && v < (src?.moq || 0)) v = src.moq; if (v) v = Math.ceil(v / (src?.pack || 1)) * (src?.pack || 1);
+  $$('[data-dgo]').forEach(b => b.addEventListener('click', () => { const t = b.dataset.dgo; close(); if (t === 'npi') nSku = s.sku; if (t !== 'pricing'){ F.q = s.sku; $('#fQ').value = s.sku; } show(t); }));
+  if (blocked(s)){ $('#dQty').disabled = true; $('#dSave').disabled = true; }
+  $('#dSave').addEventListener('click', () => { const v = roundQty(s, $('#dQty').value);
     setEdit(s, {q: v}); toast(`${s.sku}: ${nf(v)} in the plan`); close(); render(); });
 }
 

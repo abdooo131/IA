@@ -633,11 +633,15 @@ const ENGINE = (() => {
       if (s.status === 'dead' || s.long || !s.daily) continue;
       const cover = Math.max(s.oh, 0) / s.daily;
       if (cover > 120){ const pct = cover < 180 ? 5 : cover < 260 ? 10 : 15;
-        md.push({id: s.id, pct, v: s.oh, why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. A ${pct}% dealer discount should clear the excess in about 60 days.`}); }
+        md.push({id: s.id, pct, v: s.oh, why: `${fmt(Math.max(s.oh, 0))} pcs on hand, selling ${fmt(s.daily)} a day, ${fmt(cover)} days of cover. Suggested step: ${pct}% dealer discount (5% above 120 days of cover, 10% above 180, 15% above 260). Check the effect after 4 weeks.`}); }
       const outWeeks = s.short.slice(-13).filter((x, i) => x > 0 || s.lost[N - 13 + i] > 0).length;
       if ((outWeeks >= 2 && 'AB'.includes(s.abc)) || outWeeks >= 4){ const pct = outWeeks < 4 ? 3 : 5;
         mu.push({id: s.id, pct, v: s.daily, why: `Short in ${outWeeks} of the last 13 weeks while demand holds at ${fmt(s.daily)} a day (${s.abc} item). A ${pct}% price list increase protects margin while supply catches up.`}); }
     }
+    { const byType = {}; issues.forEach(x => (byType[x.type] ||= []).push(x));   // one summary row for an issue that repeats on many SKUs
+      for (const [type, xs] of Object.entries(byType)) if (xs.length > 25 && xs.every(x => x.sev !== 'high')){
+        const keep = new Set(xs); for (let i = issues.length - 1; i >= 0; i--) if (keep.has(issues[i])) issues.splice(i, 1);
+        issues.push({type, sku: `${xs.length} SKUs`, id: null, detail: `${xs[0].detail} Shown once instead of ${xs.length} times.`, kind: xs[0].kind, sev: xs[0].sev, count: xs.length}); } }
     const top = arr => arr.sort((a, b) => b.v - a.v).slice(0, 40).map(({v, ...r}) => r);
 
     /* cancellations */
@@ -759,15 +763,16 @@ const ENGINE = (() => {
       items.push({sku, p: str(r[mi.p]) || sku, dept: mi.dept ? str(r[mi.dept]) : '', line: str(r[mi.line]) || 'Other', c: mi.c ? str(r[mi.c]) : '', z: mi.z ? str(r[mi.z]) : '', src: str(r[mi.src]) || 'Unknown',
                   cost: mi.cost ? num(r[mi.cost]) : null, price: mi.price ? num(r[mi.price]) : null, code: mi.code ? str(r[mi.code]) : '',
                   launch: mi.launch ? toISODate(r[mi.launch]) : null, end: mi.end ? toISODate(r[mi.end]) : null, replaces: mi.replaces ? str(r[mi.replaces]) : ''}); }
-    const dated = [], cancels = [], unknown = new Map(); let badDate = 0;
+    const dated = [], cancels = [], unknown = new Map(); let badQty = 0, badDate = 0;
     for (const r of t.sales){ const sku = str(r[ms_.sku]), d = toISODate(r[ms_.date]), q = num(r[ms_.qty]);
-      if (!sku || q == null) continue; if (!d){ badDate++; continue; }
+      if (!sku) continue; if (q == null){ badQty++; continue; } if (!d){ badDate++; continue; }
       if (!seen.has(sku)){ unknown.set(sku, (unknown.get(sku) || 0) + q); continue; }
       const stt = ms_.status ? str(r[ms_.status]).toLowerCase() : '';
       if (/cancel|void|reject|declin/.test(stt)){ cancels.push({date: d, sku, qty: q, value: ms_.value ? num(r[ms_.value]) || 0 : 0, reason: ms_.reason ? str(r[ms_.reason]) : ''}); continue; }
       const chRaw = ms_.channel ? str(r[ms_.channel]).toLowerCase() : '';
       const ch = /lost|backorder|refus|short/.test(stt) ? 'lost' : /proj|b2b|contract|tender/.test(chRaw) ? 'project' : /export|abroad|intl|international/.test(chRaw) ? 'export' : 'dealer';
       dated.push([d, sku, q, ch]); }
+    if (badQty) warn.push(`Sales: ${badQty} rows have a quantity that could not be read and were left out.`);
     if (badDate) problems.push(`Sales: ${badDate} rows have a date that could not be read. Use YYYY-MM-DD or DD/MM/YYYY.`);
     for (const [sku, q] of unknown) issues.push({type: 'Sales for unknown SKU', sku, id: null, detail: `${fmt(q)} units sold but the SKU is not in the item list.`, kind: 'data', sev: 'medium'});
     if (!dated.length){ problems.push('Sales: no usable rows.'); return {problems}; }
@@ -782,8 +787,10 @@ const ENGINE = (() => {
     if (mx) for (const r of t.stockouts){ const sku = str(r[mx.sku]), d = toISODate(r[mx.date]), v = num(r[mx.days]);
       if (!seen.has(sku) || !d || v == null) continue; const i = wkIndex(d); if (i >= 0 && i < N) (short[sku] ||= Array(N).fill(0))[i] = Math.min(7, (short[sku][i] || 0) + v); }
     const stock = {};
-    for (const r of t.stock){ const sku = str(r[mk.sku]); if (!sku) continue;
+    let badOh = 0;
+    for (const r of t.stock){ const sku = str(r[mk.sku]); if (!sku) continue; if (num(r[mk.oh]) == null && str(r[mk.oh]) !== '') badOh++;
       stock[sku] = {oh: num(r[mk.oh]) || 0, cm: mk.cm ? num(r[mk.cm]) || 0 : 0, inc: mk.inc ? num(r[mk.inc]) || 0 : 0}; }
+    if (badOh) warn.push(`Stock: ${badOh} rows have an on hand value that could not be read; they count as 0.`);
     const sources = {};
     if (mo) for (const r of t.sources){ const name = str(r[mo.src]); if (!name) continue;
       sources[name] = {kind: /import|buy|supplier|vendor|purchase/i.test(str(r[mo.kind])) ? 'import' : 'factory', lt: num(r[mo.lt]) || 21,
@@ -809,5 +816,9 @@ const ENGINE = (() => {
     return {problems: warn, raw: {asof: addDays(last, 6), start, nweeks: N, items, sources, sales, short, stock, cancels, issues, events, orders, macro, dealers, bom, materials, budget}};
   }
 
-  return {build, fromTables, toMonths, addDays, monthOf, addMonths, ALIAS, MODEL_TXT, M_TXT, TARGET};
+  /* columns each upload needs, checked as soon as a file is chosen */
+  const SLOT_REQ = {items: ['sku', 'p', 'line', 'src'], sales: ['sku', 'date', 'qty'], stock: ['sku', 'oh'], sources: ['src', 'lt'], stockouts: ['sku', 'date', 'days'], events: ['etype', 'start', 'pct'],
+    orders: ['date', 'sku', 'qty'], macro: ['month'], dealers: ['date', 'sku', 'dstock', 'sellout'], bom: ['sku', 'material', 'per'], materials: ['material', 'mon'], budget: ['month', 'qty']};
+  const missingCols = (k, rows) => { const req = SLOT_REQ[k]; if (!req || !rows?.length) return []; const m = mapCols(Object.keys(rows[0]), req); return req.filter(c => !m[c]).map(c => ALIAS[c][0]); };
+  return {build, fromTables, toMonths, addDays, monthOf, addMonths, ALIAS, MODEL_TXT, M_TXT, TARGET, missingCols};
 })();

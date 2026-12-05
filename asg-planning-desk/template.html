@@ -808,7 +808,7 @@ views.drivers = list => {
   const dealer = list.filter(s => s.dcov && Math.abs(s.dcov - 1) >= .1);
   const life = list.filter(s => s.life);
   const subst = D.subst.filter(g => g.ids.some(i => ids.has(i)));
-  const sfc = D.fc.filter(f => f.index && lines.includes(f.line));
+  const sfc = D.fc.filter(f => f.index && lines.includes(f.line) && sumA(f.hist.slice(-12)) > 0);
   const junJul = sfc.filter(f => f.peak.some(m => m === 'Jun' || m === 'Jul')).length;
   return {html: `
     <section class="panel"><div class="panel-head"><h2>Seasonality and trends</h2><span class="note">Monthly pattern per family and sales channel, learned from at least 24 months. Orange bars are the two strongest months.</span></div>
@@ -817,7 +817,7 @@ views.drivers = list => {
         {h: 'Peak', k: 'pk', f: r => esc(r.peak.join(', '))}, {h: 'Trend, last 12 months vs year before', n: 1, k: 'yoy', f: r => r.yoy == null ? '–' : `<span class="pill ${r.yoy >= 0 ? 'p-good' : 'p-bad'}">${pct(r.yoy)}</span>`},
         {h: 'Units, last 12 months', n: 1, k: 'v12', f: r => big(r.v12)}],
         sfc.map(f => ({...f, pk: f.peak.join(','), v12: sumA(f.hist.slice(-12))})), {sort: 'v12', limit: 40, empty: 'Not enough history to learn a seasonal pattern.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Price changes and promotions</h2><span class="note">Measured from ${D.eventCounts.price} past price changes and ${D.eventCounts.promo} past promotions, then applied to the ones ahead.</span></div>
+    <section class="panel"><div class="panel-head"><h2>Price changes and promotions</h2><span class="note">${D.eventCounts.price + D.eventCounts.promo ? `Measured from ${D.eventCounts.price} past price changes and ${D.eventCounts.promo} past promotions, then applied to the ones ahead.` : '<b>No price changes or promotions uploaded</b>, so these are starting assumptions, not measurements. Upload them on Upload data to measure your own.'}</span></div>
       <div class="kv" style="margin-bottom:12px">${[['Before a 10% price rise', pct(pre) + ' a week, 4 weeks'], ['After a 10% price rise', pct(post) + ' a week, 4 weeks'], ['During a 10% promotion', pct(P.promo.during)], ['2 weeks after a promotion', pct((P.promo.post1 + P.promo.post2) / 2)]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div>
       ${sortable('ev', [{h: 'Event', k: 'name'}, {h: 'Type', k: 'type', f: r => r.type === 'price' ? 'Price change' : 'Promotion'}, {h: 'Dates', k: 'start', f: r => dlabel(r.start) + (r.end !== r.start ? ' to ' + dlabel(r.end) : '')},
@@ -825,7 +825,7 @@ views.drivers = list => {
         {h: 'Status', k: 'future', v: r => r.future ? 0 : 1, f: r => r.future ? '<span class="pill p-warn">Ahead, in forecast</span>' : r.measured ? '<span class="pill p-good">Measured</span>' : '<span class="pill p-info">Past</span>'},
         {h: 'Measured effect', f: r => !r.measured ? '–' : r.type === 'price' ? `before ${pct(((r.measured['p-1'] || 0) + (r.measured['p-2'] || 0)) / 2)}, after ${pct(((r.measured.p0 || 0) + (r.measured.p1 || 0)) / 2)}` : `during ${pct(r.measured.during)}, after ${pct(r.measured.post1)}`}],
         evs, {sort: 'future', dir: 1, empty: 'No price changes or promotions for these lines. Upload them on the Upload data tab.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Market</h2><span class="note">Monthly market data. Cement sales lead lock demand by ${D.macroLag} months, so the last ${D.macroLag} months of cement already shape the next ${D.macroLag} months of demand.</span></div>
+    <section class="panel"><div class="panel-head"><h2>Market</h2><span class="note">${D.macro.length ? '' : '<b>No market data uploaded, so nothing here is applied.</b> '}Monthly market data. Cement sales lead lock demand by ${D.macroLag} months, so the last ${D.macroLag} months of cement already shape the next ${D.macroLag} months of demand.</span></div>
       <div class="mini">${[['Cement sales, thousand tons', mac.map(r => r.cement)], ['USD / EGP', mac.map(r => r.fx)], ['Consumer prices, index', mac.map(r => r.cpi)]]
         .map(([t, v]) => `<div><div class="note" style="font-weight:600;color:var(--ink)">${t}</div><div class="chart">${lineChart(v, mlab, {fmt: x => nf(x, x < 100 ? 1 : 0)})}</div></div>`).join('')}</div>
       ${sortable('el', [{h: 'Product line', k: 'line'}, {h: 'Elasticity to cement', n: 1, k: 'beta', f: r => r.beta.toFixed(2)}, {h: 'Meaning', f: r => r.beta > .05 ? `10% more cement sold → about ${nf(r.beta * 10, 1)}% more ${esc(r.line)} demand 6 months later` : 'No clear link; not applied'}],
@@ -848,7 +848,7 @@ views.drivers = list => {
 };
 
 /* merchandise view: sales by month side by side, then total, stock, forecast and what to order or clear */
-let mPer = 'l12', mMeasure = 'units', mFc = 3, mDept = '', mSort = {k: null, d: -1};
+let mPer = 'l12', mMeasure = 'units', mFc = 3, mDept = '', mSort = {k: null, d: -1}, mLimit = 120;
 const unitPrice = s => s.price || (s.cost || 0) * D.margin;
 function merchMonths(){
   const all = D.months, cur = D.asof.slice(0, 7), full = all.filter(m => m < cur);
@@ -856,14 +856,18 @@ function merchMonths(){
   if (mPer === 'l24') return full.slice(-24);
   return all.filter(m => m.startsWith(mPer));
 }
-function fcMonths(s){ return ENGINE.toMonths(D.fweeks, D.F[s.id][0], addDays(D.asof, 1)).slice(0, mFc); }
+const fcStart = () => { const d1 = addDays(D.asof, 1); return +d1.slice(8, 10) > 15 ? addDays(d1.slice(0, 7) + '-01', 32).slice(0, 7) + '-01' : d1; };
+function fcMonths(s){ const st = fcStart(); return ENGINE.toMonths(D.fweeks, D.F[s.id][0], st).filter(r => r.m >= st.slice(0, 7)).slice(0, mFc); }
 views.merch = list => {
   const months = merchMonths(), idx = months.map(m => D.months.indexOf(m)), cur = D.asof.slice(0, 7);
   const years = [...new Set(D.months.map(m => m.slice(0, 4)))].reverse();
+  const hasPrice = list.some(s => unitPrice(s) > 0); if (!hasPrice) mMeasure = 'units';
   const k = s => mMeasure === 'egp' ? unitPrice(s) : 1;
   const sales = s => idx.map(i => (D.M[s.id][i] || 0) * k(s));
   const prevIdx = months.map(m => D.months.indexOf(`${+m.slice(0, 4) - 1}${m.slice(4)}`));
-  const prevTot = s => prevIdx.reduce((t, i) => t + (i >= 0 ? (D.M[s.id][i] || 0) * k(s) : 0), 0);
+  const cmp = months.map((m, j) => prevIdx[j] >= 0 && m !== cur);   // compare like with like
+  const prevTot = s => prevIdx.reduce((t, i, j) => t + (cmp[j] ? (D.M[s.id][i] || 0) * k(s) : 0), 0);
+  const cmpTot = v => v.reduce((t, x, j) => t + (cmp[j] ? x : 0), 0);
   const fcLabel = (() => { const f = list.length ? fcMonths(list[0]) : []; return f.length ? `${mlabel(f[0].m, false)}${f.length > 1 ? '–' + mlabel(f[f.length - 1].m, false) : ''}` : ''; })();
   const ml = m => mlabel(m) + (m === cur ? '*' : '');
   const fmtV = v => mMeasure === 'egp' ? big(v) : nf(v);
@@ -890,8 +894,9 @@ views.merch = list => {
     return `<tr class="click" data-id="${r.s.id}" tabindex="0"><td><span class="sku">${esc(r.s.sku)}</span> ${lifePill(r.s)}<small style="display:block;color:var(--muted);font-size:12px">${esc(r.s.p)} · ${esc(r.s.c)} · ${esc(r.s.z)}</small></td>
       ${r.v.map(v => `<td class="n" ${heat(v, mx)} title="${nf(v)}">${v ? big(v) : '<span class="note">–</span>'}</td>`).join('')}<td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${fmtV(r.stock)}</td><td class="n">${fmtV(r.fc)}</td><td class="n">${act(r)}</td></tr>`; };
   let body = '', lastDept = null;
-  for (const r of rows){
-    if (!mSort.k && r.s.dept !== lastDept){ lastDept = r.s.dept; const mem = rows.filter(x => x.s.dept === lastDept);
+  const byDept = {}; rows.forEach(r => (byDept[r.s.dept] ||= []).push(r));
+  for (const r of rows.slice(0, mLimit)){   // large catalogs render in pages, so clicks stay fast
+    if (!mSort.k && r.s.dept !== lastDept){ lastDept = r.s.dept; const mem = byDept[lastDept];
       const v = months.map((_, j) => sumA(mem.map(x => x.v[j])));
       body += `<tr class="grp"><td>${esc(lastDept)} <span class="note">${mem.length} SKUs</span></td>${v.map(x => `<td class="n">${fmtV(x)}</td>`).join('')}<td class="n tcol">${fmtV(sumA(v))}</td>
         <td class="n">${fmtV(sumA(mem.map(x => x.stock)))}</td><td class="n">${fmtV(sumA(mem.map(x => x.fc)))}</td><td class="n note">${mem.filter(x => x.q > 0).length} to order · ${mem.filter(x => x.q <= 0 && x.ovq > 0).length} over</td></tr>`; }
@@ -904,17 +909,18 @@ views.merch = list => {
       <div class="toolbar"><button class="btn" id="mCopy" type="button">Copy as CSV</button></div></div>
       <div class="toolbar" style="gap:14px">
         <label class="seg-label" for="mPer">Months<select id="mPer"><option value="l12">Last 12 months</option><option value="l24">Last 24 months</option>${years.map(y => `<option value="${y}">${y}</option>`).join('')}</select></label>
-        <div class="seg-label">Show${seg('meas', mMeasure, [['units', 'Units'], ['egp', 'EGP']])}</div>
+        <div class="seg-label">Show${hasPrice ? seg('meas', mMeasure, [['units', 'Units'], ['egp', 'EGP']]) : '<span class="note" style="padding:8px 0">Units only: no prices or costs in this data</span>'}</div>
         <div class="seg-label">Forecast${seg('fc', mFc, [[1, '1 month'], [3, '3 months'], [6, '6 months']])}</div>
       </div></section>
     <section class="panel"><div class="panel-head"><h2>Sales by department</h2><span class="note">${mMeasure === 'egp' ? 'EGP at dealer price' : 'Units'}. Click a department to show only its SKUs below.</span></div>
       <div class="tblwrap merch"><table><thead><tr><th>Department</th>${months.map(m => `<th class="n">${ml(m)}</th>`).join('')}<th class="n tcol">Total</th><th class="n">Share</th><th class="n">Vs year before</th><th>Trend</th></tr></thead>
       <tbody>${drow.map(r => `<tr class="click-dept ${mDept === r.d ? 'on' : ''}" data-dept="${esc(r.d)}" tabindex="0"><td><b>${esc(r.d)}</b> <span class="note">${r.n} SKUs</span></td>${r.v.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}
-        <td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${gtot ? nf(100 * r.tot / gtot) + '%' : '–'}</td><td class="n">${yoy(r.tot, r.prev)}</td><td>${spark(r.v)}</td></tr>`).join('') || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}
-      <tr class="grp"><td>All departments</td>${grand.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}<td class="n tcol">${fmtV(gtot)}</td><td class="n">100%</td><td class="n">${yoy(gtot, gprev)}</td><td>${spark(grand)}</td></tr></tbody></table></div></section>
+        <td class="n tcol"><b>${fmtV(r.tot)}</b></td><td class="n">${gtot ? nf(100 * r.tot / gtot) + '%' : '–'}</td><td class="n">${yoy(cmpTot(r.v), r.prev)}</td><td>${spark(r.v)}</td></tr>`).join('') || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}
+      <tr class="grp"><td>All departments</td>${grand.map(v => `<td class="n">${fmtV(v)}</td>`).join('')}<td class="n tcol">${fmtV(gtot)}</td><td class="n">100%</td><td class="n">${yoy(cmpTot(grand), gprev)}</td><td>${spark(grand)}</td></tr></tbody></table></div></section>
     <section class="panel"><div class="panel-head"><h2>${mDept ? esc(mDept) + ' SKUs' : 'All SKUs'}</h2><div class="toolbar">${mDept ? '<button class="btn small" id="mAll" type="button">Show all departments</button>' : ''}<span class="note">${rows.length} SKUs. Click a header to sort; click a SKU for its detail.</span></div></div>
       <div class="tblwrap merch"><table><thead><tr>${th('sku', 'SKU', '')}${months.map((m, j) => th('m' + j, ml(m))).join('')}${th('tot', 'Total')}${th('stock', 'Stock')}${th('fc', `Forecast ${fcLabel}`)}${th('act', 'Order or overstock')}</tr></thead>
       <tbody>${body || `<tr><td class="empty" colspan="${months.length + 5}">Nothing in this filter.</td></tr>`}</tbody></table></div>
+      ${rows.length > mLimit ? `<div class="toolbar" style="margin-top:10px"><button class="btn" id="mMore" type="button">Show ${nf(Math.min(rows.length - mLimit, 240))} more of ${nf(rows.length - mLimit)}</button><span class="note">Copy as CSV always includes all ${nf(rows.length)} SKUs. Search or click a department to narrow the list.</span></div>` : ''}
       <p class="note">Order is this week's production or purchase quantity from the plan (your edits included). Overstock is stock beyond 120 days of forecast, or all of it for dead and long out SKUs.</p></section>`,
     after(root){
       $('#mPer', root).value = mPer; $('#mPer', root).addEventListener('change', e => { mPer = e.target.value; render(); });
@@ -922,7 +928,8 @@ views.merch = list => {
       $$('[data-fc]', root).forEach(b => b.addEventListener('click', () => { mFc = +b.dataset.fc; render(); }));
       $$('[data-dept]', root).forEach(tr => { const go = () => { mDept = mDept === tr.dataset.dept ? '' : tr.dataset.dept; render(); };
         tr.addEventListener('click', go); tr.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
-      $('#mAll', root)?.addEventListener('click', () => { mDept = ''; render(); });
+      $('#mAll', root)?.addEventListener('click', () => { mDept = ''; mLimit = 120; render(); });
+      $('#mMore', root)?.addEventListener('click', () => { mLimit += 240; render(); });
       $$('[data-mk]', root).forEach(h => { const go = () => { mSort = mSort.k === h.dataset.mk ? (mSort.d > 0 ? {k: null, d: -1} : {k: h.dataset.mk, d: 1}) : {k: h.dataset.mk, d: -1}; render(); };
         h.addEventListener('click', go); h.addEventListener('keydown', e => { if (e.key === 'Enter') go(); }); });
       $('#mCopy', root).addEventListener('click', () => {
@@ -937,16 +944,22 @@ views.merch = list => {
 views.pricing = list => {
   const ids = new Set(list.map(s => s.id)), mk = arr => arr.filter(r => ids.has(r.id)).map(r => ({...byId[r.id], pct: r.pct, why: r.why}));
   const cols = lbl => [{h: 'SKU', k: 'sku', cls: 'sku'}, {h: 'Product', k: 'p', f: prod}, {h: lbl, n: 1, k: 'pct', f: r => r.pct + '%'}, {h: 'Why', f: r => `<span style="font-size:12.5px">${esc(r.why)}</span>`}];
-  return {html: `<section class="panel"><div class="panel-head"><h2>Dealer discounts to clear excess</h2><span class="note">Smallest step that clears the excess in about 60 days.</span></div>${sortable('md', cols('Discount'), mk(D.md), {empty: 'No excess stock to discount in this filter.'})}</section>
-    <section class="panel"><div class="panel-head"><h2>Price list increases</h2><span class="note">Strong sellers that keep running short.</span></div>${sortable('mu', cols('Increase'), mk(D.mu), {empty: 'No SKU in this filter keeps running short.'})}</section>`};
+  return {html: `<section class="panel"><div class="panel-head"><h2>Dealer discounts to clear excess</h2><span class="note">A step by days of cover. ${D.skus.some(s => s.price) ? '' : 'No prices in this data, so check the margin before offering it.'}</span></div>${sortable('md', cols('Discount'), mk(D.md), {empty: 'No excess stock to discount in this filter.'})}</section>
+    <section class="panel"><div class="panel-head"><h2>Price list increases</h2><span class="note">Strong sellers that keep running short.</span></div>${sortable('mu', cols('Increase'), mk(D.mu), {empty: Object.keys(lastRaw?.short || {}).length || (lastRaw?.sales || []).some(r => r.status === 'lost') ? 'No SKU in this filter keeps running short.' : 'No SKU keeps running short. Upload stockouts or lost orders to detect shortages.'})}</section>`};
 };
 
+let iType = '';
 views.issues = list => {
-  const ids = new Set(list.map(s => s.id)), rows = D.issues.filter(r => !r.id || ids.has(r.id));
+  const ids = new Set(list.map(s => s.id)), all = D.issues.filter(r => !r.id || ids.has(r.id));
+  const types = Object.entries(all.reduce((o, r) => (o[r.type] = (o[r.type] || 0) + (r.count || 1), o), {})).sort((a, b) => b[1] - a[1]);
+  if (iType && !types.some(([t]) => t === iType)) iType = '';
+  const rows = all.filter(r => !iType || r.type === iType);
   const sev = {high: 0, medium: 1, low: 2};
-  return {html: `<section class="panel"><div class="panel-head"><h2>Data and process issues</h2><span class="note">Data issue: records are wrong or missing. Process issue: stock, orders or materials handled outside the plan.</span></div>
+  return {html: `<section class="panel"><div class="panel-head"><h2>Data and process issues</h2><span class="note">Data issue: records are wrong or missing; fix them in your system and upload again. Process issue: stock, orders or materials handled outside the plan.</span></div>
+    <div class="toolbar" style="margin-bottom:10px"><label class="seg-label" for="iType">Issue<select id="iType"><option value="">All issues</option>${types.map(([t, n]) => `<option value="${esc(t)}" ${t === iType ? 'selected' : ''}>${esc(t)} (${nf(n)})</option>`).join('')}</select></label></div>
     ${sortable('issues', [{h: 'Issue', k: 'type'}, {h: 'Severity', k: 'sev', v: r => sev[r.sev], f: r => `<span class="pill ${r.sev === 'high' ? 'p-bad' : r.sev === 'medium' ? 'p-warn' : 'p-info'}">${r.sev}</span>`},
-      {h: 'Kind', k: 'kind', f: r => r.kind === 'process' ? 'Process' : 'Data'}, {h: 'SKU or source', k: 'sku', cls: 'sku'}, {h: 'Detail', k: 'detail'}], rows, {sort: 'sev', dir: 1, empty: 'No issues found.'})}</section>`};
+      {h: 'Kind', k: 'kind', f: r => r.kind === 'process' ? 'Process' : 'Data'}, {h: 'SKU or source', k: 'sku', cls: 'sku'}, {h: 'Detail', k: 'detail'}], rows, {sort: 'sev', dir: 1, empty: 'No issues found.'})}</section>`,
+    after(root){ $('#iType', root).addEventListener('change', e => { iType = e.target.value; render(); }); }};
 };
 
 
@@ -1205,7 +1218,8 @@ async function readFile(file){
 async function takeFile(k, file){
   pending[k] = {file: file.name, busy: true}; render();
   try { const rows = await readFile(file); pending[k] = {file: file.name, rows};
-    if (!rows.length) pending[k].err = 'No rows found. Check the file has a header row and data.'; }
+    if (!rows.length) pending[k].err = 'No rows found. Check the file has a header row and data.';
+    else { const miss = ENGINE.missingCols(k, rows); if (miss.length){ pending[k] = {file: file.name, err: `Missing column ${miss.map(c => '"' + c + '"').join(', ')}. Found: ${Object.keys(rows[0]).slice(0, 8).join(', ')}.`}; } } }
   catch (e) { pending[k] = {file: file.name, err: e.message || 'Could not read this file.'}; }
   render();
 }
@@ -1304,7 +1318,7 @@ views.data = () => {
   const colList = sl => `<b>${sl.cols.join(', ')}</b>${sl.opt.length ? `, ${sl.opt.join(', ')}` : ''}`;
   return {html: `
     <section class="panel"><div class="panel-head"><div><h2>Where the numbers come from</h2>
-      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? `Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 7 channels, Jan 2023 to Sep 2026)${ASG.estimated ? '. <b>October and November 2026 are Mizan estimates</b>, built from the same month last year scaled by the latest trend, so the desk reads as of today' : ''}. Stock is estimated, and there are no prices. Upload your own files below to replace it.` : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
+      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? `Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 3 sales channels: dealer, project and export, Jan 2023 to Sep 2026)${ASG.estimated ? '. <b>October and November 2026 are Mizan estimates</b>, built from the same month last year scaled by the latest trend, so the desk reads as of today' : ''}. Stock is estimated, and there are no prices. Upload your own files below to replace it.` : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
       ${INFO.demo ? (ASG ? `<div class="setting"><span class="note">Data set</span><div class="dsw" id="dsw" role="group" aria-label="Demo data set">${[['asg', 'ASG data'], ['synthetic', 'Synthetic']].map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${INFO.kind === k}">${l}</button>`).join('')}</div></div>` : '') : '<button class="btn" id="toDemo" type="button">Switch back to demo data</button>'}</div>
       <div class="kv">${[['Data as of', dlabel(D.asof)], ['SKUs', nf(D.skus.length)], ['Units, last 52 weeks', big(D.annual)], ['Factories and suppliers', Object.keys(D.sources).length], ['Events', D.events.length], ['Data issues', D.issues.length]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></section>
@@ -1333,7 +1347,10 @@ views.data = () => {
         navigator.clipboard.writeText(sl.ex).then(() => toast('Example copied. Paste into Excel or a text file.')).catch(() => toast('Copy was blocked by the browser.')); }));
       $('#build', root).addEventListener('click', buildFromUploads);
       $$('#dsw button', root).forEach(b => b.addEventListener('click', () => switchDemo(b.dataset.kind)));
-      $('#toDemo', root)?.addEventListener('click', () => { try { localStorage.removeItem('asg-data'); } catch (e) {} edits = {}; saveEdits(); useDemo(); toast('Showing demo data'); render(); });
+      $('#toDemo', root)?.addEventListener('click', () => { try { localStorage.removeItem('asg-data'); } catch (e) {} edits = {}; saveEdits();
+        Object.keys(pending).forEach(k => delete pending[k]);
+        const ov = document.createElement('div'); ov.className = 'busy'; ov.setAttribute('role', 'status'); ov.textContent = 'Loading demo data…'; document.body.appendChild(ov);
+        setTimeout(() => { try { useDemo(); render(); toast('Showing demo data'); } finally { ov.remove(); } }, 40); });
     }};
 };
 document.addEventListener('dragover', e => { if (tab === 'data') e.preventDefault(); });
