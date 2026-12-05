@@ -1,0 +1,14 @@
+# AWS Amplify Hosting: publishes Mizan (asg-planning-desk) as a static site.
+# Only the page and the sample upload files go online; nothing else in the repo does.
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - rm -rf dist && mkdir -p dist
+        - cp asg-planning-desk/index.html dist/index.html
+        - cp -r asg-planning-desk/sample-data dist/sample-data
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
