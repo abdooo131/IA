@@ -159,6 +159,10 @@ const ENGINE = (() => {
   /* ---------- build ---------- */
   function build(R, opts = {}){
     const CONS = opts.consensus || {}, NPI = opts.npi || {};
+    /* products added on the New products page live in NPI.__added until they appear in an uploaded item list */
+    const added = (NPI.__added || []).filter(a => a && a.sku && !R.items.some(i => i.sku === a.sku));
+    if (added.length) R = {...R, items: [...R.items, ...added.map(a => ({sku: a.sku, p: a.p || a.sku, dept: a.line, line: a.line, c: '', z: '', src: a.src || 'Unknown',
+      cost: null, price: null, code: a.sku, launch: a.launch, end: null, replaces: '', added: true}))]};
     const issues = [...(R.issues || [])];
     const N = R.nweeks, weeks = Array.from({length: N}, (_, i) => addDays(R.start, 7 * i));
     const fweeks = Array.from({length: HORIZON}, (_, k) => addDays(R.start, 7 * (N + k)));
@@ -383,11 +387,13 @@ const ENGINE = (() => {
         const collabM = Array.from({length: 6}, (_, i) => { const v = ROLES.map(r => inp[r]?.[i]).filter(x => x !== null && x !== undefined && x !== '' && !isNaN(x)).map(Number);
           return v.length ? mean(v) : null; });
         const hasCollab = collabM.some(v => v != null);
+        const cHas = Array(HORIZON).fill(0);   // share of each week covered by a month with team inputs
         const cF = Array.from({length: HORIZON}, (_, k) => { let t = 0;
-          for (let d = 0; d < 7; d++){ const day = addDays(fweeks[k], d); if (day < s.launch) continue; const i = monthDiff(lm, monthOf(day)); if (i >= 0 && i < 6 && collabM[i] != null) t += collabM[i] / dim(monthOf(day)); }
+          for (let d = 0; d < 7; d++){ const day = addDays(fweeks[k], d); if (day < s.launch) continue; const i = monthDiff(lm, monthOf(day)); if (i >= 0 && i < 6 && collabM[i] != null){ t += collabM[i] / dim(monthOf(day)); cHas[k] += 1 / 7; } }
           return t; });
         const method = !hasCollab ? 'analog' : cfg.method === 'collab' || cfg.method === 'analog' ? cfg.method : 'blend';
-        s.fDealer = method === 'collab' ? cF : method === 'blend' ? aF.map((v, k) => (v + cF[k]) / 2) : aF;
+        /* months without team inputs keep the analogue, so an empty month never pulls the forecast to zero */
+        s.fDealer = method === 'collab' ? aF.map((v, k) => cF[k] + v * (1 - cHas[k])) : method === 'blend' ? aF.map((v, k) => (v * cHas[k] + cF[k]) / 2 + v * (1 - cHas[k])) : aF;
         const gate = cfg.gate || (s.launch <= asof ? 4 : s.launch <= addDays(asof, 60) ? 3 : 2);
         s.isNew = true; s.gate = gate; s.npiHold = gate < 3;
         s.notes.push(['New product', `${analog ? `Analogue ${analog.sku}${analog === pred ? ', the SKU it replaces' : ''}: its launch curve at ${Math.round(ratio * 100)}% of its volume` : `No analogue, so ${Math.round(ratio * 100)}% of a typical ${s.line} SKU`}. ` +
@@ -517,7 +523,10 @@ const ENGINE = (() => {
     }
     for (const {s, aF, cF, lm, entry} of npiOut){
       const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null ? null : Math.round(mp[m])); };
-      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold});
+      const cur = monthOf(fweeks[0]), hist = Object.fromEntries(toMonths(weeks, s.dealer.map((v, i) => v + s.project[i] + s.export[i])).map(r => [r.m, r.v]));
+      const actualM = mo.map(m => m <= cur && hist[m] != null ? Math.round(hist[m]) : null), past = mo.map(m => m < cur);   // months already over take no inputs
+      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
+        actualM, past, added: !!s.added || (NPI.__added || []).some(a => a.sku === s.sku)});
     }
 
     /* budget: by SKU or by family, any channel; drives ABC and sits beside the forecast */

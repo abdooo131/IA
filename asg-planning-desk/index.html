@@ -486,6 +486,10 @@ const ENGINE = (() => {
   /* ---------- build ---------- */
   function build(R, opts = {}){
     const CONS = opts.consensus || {}, NPI = opts.npi || {};
+    /* products added on the New products page live in NPI.__added until they appear in an uploaded item list */
+    const added = (NPI.__added || []).filter(a => a && a.sku && !R.items.some(i => i.sku === a.sku));
+    if (added.length) R = {...R, items: [...R.items, ...added.map(a => ({sku: a.sku, p: a.p || a.sku, dept: a.line, line: a.line, c: '', z: '', src: a.src || 'Unknown',
+      cost: null, price: null, code: a.sku, launch: a.launch, end: null, replaces: '', added: true}))]};
     const issues = [...(R.issues || [])];
     const N = R.nweeks, weeks = Array.from({length: N}, (_, i) => addDays(R.start, 7 * i));
     const fweeks = Array.from({length: HORIZON}, (_, k) => addDays(R.start, 7 * (N + k)));
@@ -710,11 +714,13 @@ const ENGINE = (() => {
         const collabM = Array.from({length: 6}, (_, i) => { const v = ROLES.map(r => inp[r]?.[i]).filter(x => x !== null && x !== undefined && x !== '' && !isNaN(x)).map(Number);
           return v.length ? mean(v) : null; });
         const hasCollab = collabM.some(v => v != null);
+        const cHas = Array(HORIZON).fill(0);   // share of each week covered by a month with team inputs
         const cF = Array.from({length: HORIZON}, (_, k) => { let t = 0;
-          for (let d = 0; d < 7; d++){ const day = addDays(fweeks[k], d); if (day < s.launch) continue; const i = monthDiff(lm, monthOf(day)); if (i >= 0 && i < 6 && collabM[i] != null) t += collabM[i] / dim(monthOf(day)); }
+          for (let d = 0; d < 7; d++){ const day = addDays(fweeks[k], d); if (day < s.launch) continue; const i = monthDiff(lm, monthOf(day)); if (i >= 0 && i < 6 && collabM[i] != null){ t += collabM[i] / dim(monthOf(day)); cHas[k] += 1 / 7; } }
           return t; });
         const method = !hasCollab ? 'analog' : cfg.method === 'collab' || cfg.method === 'analog' ? cfg.method : 'blend';
-        s.fDealer = method === 'collab' ? cF : method === 'blend' ? aF.map((v, k) => (v + cF[k]) / 2) : aF;
+        /* months without team inputs keep the analogue, so an empty month never pulls the forecast to zero */
+        s.fDealer = method === 'collab' ? aF.map((v, k) => cF[k] + v * (1 - cHas[k])) : method === 'blend' ? aF.map((v, k) => (v * cHas[k] + cF[k]) / 2 + v * (1 - cHas[k])) : aF;
         const gate = cfg.gate || (s.launch <= asof ? 4 : s.launch <= addDays(asof, 60) ? 3 : 2);
         s.isNew = true; s.gate = gate; s.npiHold = gate < 3;
         s.notes.push(['New product', `${analog ? `Analogue ${analog.sku}${analog === pred ? ', the SKU it replaces' : ''}: its launch curve at ${Math.round(ratio * 100)}% of its volume` : `No analogue, so ${Math.round(ratio * 100)}% of a typical ${s.line} SKU`}. ` +
@@ -844,7 +850,10 @@ const ENGINE = (() => {
     }
     for (const {s, aF, cF, lm, entry} of npiOut){
       const mo = Array.from({length: 6}, (_, i) => addMonths(lm, i)), mm = arr => { const mp = Object.fromEntries(toMonths(fweeks, arr).map(r => [r.m, r.v])); return mo.map(m => mp[m] == null ? null : Math.round(mp[m])); };
-      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold});
+      const cur = monthOf(fweeks[0]), hist = Object.fromEntries(toMonths(weeks, s.dealer.map((v, i) => v + s.project[i] + s.export[i])).map(r => [r.m, r.v]));
+      const actualM = mo.map(m => m <= cur && hist[m] != null ? Math.round(hist[m]) : null), past = mo.map(m => m < cur);   // months already over take no inputs
+      Object.assign(entry, {months: mo, analogM: mm(aF), collabM: entry.collabM.map(v => v == null ? null : Math.round(v)), finalM: mm(s.fmShow), hold: !!s.npiHold,
+        actualM, past, added: !!s.added || (NPI.__added || []).some(a => a.sku === s.sku)});
     }
 
     /* budget: by SKU or by family, any channel; drives ABC and sits beside the forecast */
@@ -1824,7 +1833,7 @@ views.consensus = list => {
 };
 
 /* ---------- new products: analogue launch curve (copilot suggestion) or collaborative inputs, behind gates ---------- */
-let nSku = '';
+let nSku = '', npiAdd = false;
 const NPI_ROLES = [['mkt', 'Marketing'], ['sales', 'Sales'], ['pm', 'Product management'], ['dp', 'Demand planning']];
 const METHOD_TXT = {analog: 'Analogue', collab: 'Collaborative', blend: 'Blend'};
 const gatePill = g => `<span class="pill ${g >= 4 ? 'p-good' : g === 3 ? 'p-info' : 'p-warn'}">${g}. ${esc(D.gates[g])}</span>`;
@@ -1837,9 +1846,13 @@ views.npi = list => {
   let editor = '<div class="empty">No new or upcoming products in this filter. Give an item a launch date in the item list to plan it here.</div>';
   if (n){
     const cfg = NPI[n.sku] || {}, inp = cfg.inputs || n.inputs || {};
-    const cell = (role, i) => `<input class="cin" type="number" min="0" step="1" data-role="${role}" data-i="${i}" value="${inp[role]?.[i] ?? ''}" placeholder="–" aria-label="${role} month ${i + 1}">`;
+    const cell = (role, i) => n.past[i] ? '<span class="note" title="This month is over; its actual sales are shown below">past</span>'
+      : `<input class="cin" type="number" min="0" step="1" data-role="${role}" data-i="${i}" value="${inp[role]?.[i] ?? ''}" placeholder="–" aria-label="${role} month ${i + 1}">`;
     const row = (label, arr, cls = '') => `<tr class="${cls}"><td>${label}</td>${arr.map(v => `<td class="n">${v == null ? '–' : nf(v)}</td>`).join('')}<td class="n">${arr.every(v => v == null) ? '–' : nf(sumA(arr.map(v => v || 0)))}</td></tr>`;
-    const series = [{name: 'Analogue suggestion', color: 'var(--s2)', dash: '3 4', vals: n.analogM}, ...(n.hasCollab ? [{name: 'Collaborative average', color: 'var(--good)', dash: '1 5', vals: n.collabM}] : []), {name: 'Final', color: 'var(--accent)', vals: n.finalM}];
+    const blendM = n.analogM.map((v, i) => v == null || n.collabM[i] == null ? null : Math.round((v + n.collabM[i]) / 2));
+    const series = [...(n.actualM.some(v => v != null) ? [{name: 'Actual sales', color: 'var(--muted)', vals: n.actualM}] : []),
+      {name: 'Analogue suggestion', color: 'var(--s2)', dash: '3 4', vals: n.analogM}, {name: 'Collaborative average', color: 'var(--good)', dash: '1 5', vals: n.collabM},
+      {name: 'Blend of both', color: 'var(--s3, #8b6cd8)', dash: '6 3', vals: blendM}, {name: `Final (${METHOD_TXT[n.method]})`, color: 'var(--accent)', vals: n.finalM}];
     editor = `<div class="panel-head"><div><h2>${esc(n.p)}</h2><div class="note"><span class="sku">${esc(n.sku)}</span> · ${esc(n.line)} · launch ${dlabel(n.launch)} · ${n.hold ? '<b>not in the production plan yet</b>' : 'in the production plan'}</div></div>${gatePill(n.gate)}</div>
       <div class="npiform">
         <label for="nGate">Gate<select id="nGate">${[1, 2, 3, 4].map(g => `<option value="${g}" ${g === n.gate ? 'selected' : ''}>${g}. ${esc(D.gates[g])}</option>`).join('')}</select></label>
@@ -1850,12 +1863,25 @@ views.npi = list => {
       <p class="note" style="margin-top:0">${n.analog ? `Copilot suggestion: follow <b>${esc(n.analog)}</b>'s first 26 weeks after its own launch${n.curve ? '' : ' (its launch is outside the history, so its current level with a 4 week ramp)'}, at ${nf(n.ratio * 100)}% of its volume.` : 'No analogue launched inside the history, so a typical SKU of this family is used.'} Enter each team's units per month from launch; the collaborative forecast is their average. Before gate 3 the forecast is shown but not planned.</p>
       <div class="tblwrap"><table><thead><tr><th>Units</th>${n.months.map((m, i) => `<th class="n">Month ${i + 1}<br><span class="note">${mlabel(m)}</span></th>`).join('')}<th class="n">Total</th></tr></thead><tbody>
         ${NPI_ROLES.map(([k, l]) => `<tr><td>${l}</td>${n.months.map((_, i) => `<td class="n">${cell(k, i)}</td>`).join('')}<td></td></tr>`).join('')}
-        ${row('Collaborative average', n.collabM)}${row('Analogue suggestion', n.analogM)}${row(`Final (${METHOD_TXT[n.method]})`, n.finalM, 'final')}</tbody></table></div>
+        ${row('Actual sales so far', n.actualM)}${row('Collaborative average', n.collabM)}${row('Analogue suggestion', n.analogM)}${row('Blend of both', blendM)}${row(`Final (${METHOD_TXT[n.method]})`, n.finalM, 'final')}</tbody></table></div>
       <div class="toolbar" style="margin-top:12px"><button class="btn primary" id="nApply" type="button">Apply</button><button class="btn" id="nReset" type="button">Reset to suggestion</button>
-        ${!n.hasCollab ? '<span class="note">Collaborative and Blend need at least one team input; until then the analogue is used.</span>' : ''}</div>
+        ${n.added ? '<button class="btn" id="nRemove" type="button">Remove this product</button>' : ''}
+        <span class="note" id="nHint">${n.past.every(Boolean) ? 'All six launch months are over, so this product is now forecast like any other SKU.' : !n.hasCollab ? 'Type team inputs for the coming months; the method switches to Blend so they count.' : ''}</span></div>
       <div class="chart" style="margin-top:14px">${multiChart(n.months.map(m => mlabel(m)), series, {h: 200})}</div>${multiLegend(series)}`;
   }
+  const famList = [...new Set(D.skus.map(s => s.line))].sort();
+  const addForm = npiAdd ? `<section class="panel"><div class="panel-head"><div><h2>Add a new product</h2><div class="note">For a product that is not in the item list yet. It is kept in this browser; once it is in an uploaded item list, that version is used.</div></div></div>
+      <div class="npiform">
+        <label for="aSku">SKU code<input id="aSku" class="cin" type="text" placeholder="ASG-NEW-01" style="width:170px"></label>
+        <label for="aName">Product name<input id="aName" class="cin" type="text" placeholder="Smart lock DG-05" style="width:220px"></label>
+        <label for="aLine">Family<select id="aLine">${famList.map(l => `<option>${esc(l)}</option>`).join('')}</select></label>
+        <label for="aLaunch">Launch date<input id="aLaunch" class="cin" type="date" value="${addDays(D.asof, 45)}"></label>
+        <label for="aGate">Gate<select id="aGate">${[1, 2, 3, 4].map(g => `<option value="${g}" ${g === 2 ? 'selected' : ''}>${g}. ${esc(D.gates[g])}</option>`).join('')}</select></label>
+        <label for="aRatio">Expected volume vs analogue, %<input id="aRatio" class="cin" type="number" min="5" max="500" step="5" value="80"></label>
+      </div>
+      <div class="toolbar"><button class="btn primary" id="aSave" type="button">Add product</button><button class="btn" id="aCancel" type="button">Cancel</button><span class="note" id="aMsg"></span></div></section>` : '';
   return {html: `
+    <div class="toolbar" style="margin-bottom:12px"><button class="btn primary" id="npiAddBtn" type="button">+ Add new product</button></div>${addForm}
     <div class="kv" style="margin-bottom:14px">${[['New and upcoming products', rows.length], ['Not in the plan yet (before gate 3)', rows.filter(r => r.hold).length], ...topL.map(([l, c]) => [`${l}: launched in the last 12 months`, c])].map(([k, v]) => `<div><span>${esc(k)}</span><b>${v}</b></div>`).join('')}</div>
     <section class="panel">${editor}</section>
     <section class="panel"><div class="panel-head"><h2>All new and upcoming products</h2><span class="note">Launched in the last 6 months or launching later. Click Edit to change gate, method, analogue or inputs.</span></div>
@@ -1865,14 +1891,34 @@ views.npi = list => {
         {h: '', f: r => `<button class="btn small" type="button" data-nsku="${esc(r.sku)}">Edit</button>`}], rows, {sort: 'launch', dir: 1, limit: 80, empty: 'No new products in this filter.'})}</section>`,
     after(root){
       $$('[data-nsku]', root).forEach(b => b.addEventListener('click', () => { nSku = b.dataset.nsku; render(); window.scrollTo({top: 0}); }));
+      $('#npiAddBtn', root).addEventListener('click', () => { npiAdd = !npiAdd; render(); });
+      if (npiAdd){
+        $('#aCancel', root).addEventListener('click', () => { npiAdd = false; render(); });
+        $('#aSave', root).addEventListener('click', () => {
+          const sku = $('#aSku', root).value.trim().toUpperCase(), p = $('#aName', root).value.trim(), line = $('#aLine', root).value, launch = $('#aLaunch', root).value;
+          const msg = t => { $('#aMsg', root).textContent = t; };
+          if (!sku) return msg('Enter a SKU code.');
+          if (D.skus.some(s => s.sku === sku) || (NPI.__added || []).some(a => a.sku === sku)) return msg(`${sku} already exists.`);
+          if (!launch) return msg('Choose a launch date.');
+          const fam = D.skus.filter(s => s.line === line), src = fam.length ? Object.entries(fam.reduce((o, s) => (o[s.src] = (o[s.src] || 0) + 1, o), {})).sort((a, b) => b[1] - a[1])[0][0] : 'Unknown';
+          (NPI.__added ||= []).push({sku, p: p || sku, line, launch, src});
+          NPI[sku] = {gate: +$('#aGate', root).value, method: 'analog', ratio: Math.max(.05, (+$('#aRatio', root).value || 80) / 100)};
+          npiAdd = false; nSku = sku; F.line = ''; rebuild(`${sku} added. Pick its analogue and enter team inputs.`);
+        });
+      }
       if (!n) return;
+      /* team inputs only count under Collaborative or Blend, so typing one moves Analogue to Blend */
+      $$('input.cin[data-role]', root).forEach(el => el.addEventListener('input', () => {
+        if ($('#nMethod', root).value === 'analog' && el.value.trim() !== ''){ $('#nMethod', root).value = 'blend'; $('#nHint', root).textContent = 'Method set to Blend so the team inputs count. Press Apply.'; } }));
+      $('#nRemove', root)?.addEventListener('click', () => { NPI.__added = (NPI.__added || []).filter(a => a.sku !== n.sku); delete NPI[n.sku]; nSku = ''; rebuild(`${n.sku} removed`); });
       $('#nApply', root).addEventListener('click', () => {
-        const inputs = {}; NPI_ROLES.forEach(([k]) => { const v = n.months.map((_, i) => { const x = $(`input.cin[data-role="${k}"][data-i="${i}"]`, root).value.trim(); return x === '' || isNaN(+x) ? null : Math.max(0, Math.round(+x)); });
+        const inputs = {}; NPI_ROLES.forEach(([k]) => { const v = n.months.map((_, i) => { const x = ($(`input.cin[data-role="${k}"][data-i="${i}"]`, root)?.value || '').trim(); return x === '' || isNaN(+x) ? null : Math.max(0, Math.round(+x)); });
           if (v.some(x => x != null)) inputs[k] = v; });
         const ratio = Math.max(.05, (+$('#nRatio', root).value || 100) / 100);
-        NPI[n.sku] = {gate: +$('#nGate', root).value, method: $('#nMethod', root).value, analog: $('#nAnalog', root).value || undefined, ratio, inputs};
+        let method = $('#nMethod', root).value; if (method === 'analog' && Object.keys(inputs).length && !n.hasCollab) method = 'blend';
+        NPI[n.sku] = {gate: +$('#nGate', root).value, method, analog: $('#nAnalog', root).value || undefined, ratio, inputs};
         rebuild(`${n.sku}: gate ${NPI[n.sku].gate}, ${METHOD_TXT[NPI[n.sku].method].toLowerCase()}`); });
-      $('#nReset', root).addEventListener('click', () => { delete NPI[n.sku]; rebuild(`${n.sku} back to the copilot suggestion`); });
+      $('#nReset', root).addEventListener('click', () => { const keep = NPI[n.sku]; delete NPI[n.sku]; if (n.added && keep) NPI[n.sku] = {gate: keep.gate}; rebuild(`${n.sku} back to the copilot suggestion`); });
     }};
 };
 
