@@ -301,8 +301,10 @@ const ENGINE = (() => {
               product_share: share(h, n, ses(lh, n, .15), lh)};
     };
     const reseason = (s, cut, lvl) => lvl.map((v, k) => v * seas(s.line, cut + k) * s.eff[cut + k] * macroFactor(s.line, cut, cut + k));
-    const folds = Math.max(1, Math.min(FOLDS, Math.floor((N - 16) / FOLD_LEN)));
-    const cuts = Array.from({length: folds}, (_, k) => N - FOLD_LEN * (folds - k));
+    /* R.btEnd: last day of real data when later months are estimates; backtests are scored on real weeks only */
+    const NB = R.btEnd ? Math.max(24, weeks.filter(w => addDays(w, 6) <= R.btEnd).length) : N;
+    const folds = Math.max(1, Math.min(FOLDS, Math.floor((NB - 16) / FOLD_LEN)));
+    const cuts = Array.from({length: folds}, (_, k) => NB - FOLD_LEN * (folds - k));
     const tot = {sel: [0, 0], base: [0, 0], msel: [0, 0], mbase: [0, 0]}, hold = {sel: [0, 0], base: [0, 0]}, byLine = {}, famBT = {};
     for (const s of S){
       const per = cuts.map(c => { const lv = fitModels(s, c, FOLD_LEN), fc = {};
@@ -455,13 +457,14 @@ const ENGINE = (() => {
       famIdx[l] = seasonalIndex(tot, m0);
       for (const ch of CHANNELS){
         const wk = Array.from({length: N}, (_, i) => sum(mem.map(s => chArr(s, ch)[i]))), h = toH(wk), n = h.length;
+        const nb = R.btEnd ? hMonths.filter(m => m <= R.btEnd.slice(0, 7)).length : n;   // real months only in the backtest
         const ordersF = ch === 'project' ? monthsOfF(fweeks.map((_, k) => sum(mem.map(s => s.fProject[k])))) : Array(NF).fill(0);
         if (!sum(h.slice(-24)) && !sum(ordersF)) continue;
         const zeros = h.slice(-24).filter(v => v <= 0).length / Math.min(24, n);
         const I = zeros < .25 ? seasonalIndex(h, m0) || famIdx[l] : famIdx[l];
         const scores = {};
         for (const m of M_MODELS){ let e = 0, a = 0;
-          for (let o = Math.max(12, n - 6); o < n; o++){ const f = monthlyFc(m, h.slice(0, o), I, m0, 3); for (let k = 0; k < 3 && o + k < n; k++){ e += Math.abs(h[o + k] - f[k]); a += h[o + k]; } }
+          for (let o = Math.max(12, nb - 6); o < nb; o++){ const f = monthlyFc(m, h.slice(0, o), I, m0, 3); for (let k = 0; k < 3 && o + k < nb; k++){ e += Math.abs(h[o + k] - f[k]); a += h[o + k]; } }
           if (a) scores[m] = [e, a]; }
         const fb = ch === 'dealer' && famBT[l];
         if (fb){ const bl = Object.values(fb); const e = sum(bl.map(([F, A]) => Math.abs(A - F))), a = sum(bl.map(b => b[1])); if (a) scores.sku_sum = [e, a]; }

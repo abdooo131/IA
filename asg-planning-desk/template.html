@@ -73,9 +73,10 @@ nav.tabs button[aria-selected="true"] .count{background:var(--brass);color:#1b12
 .srccard.mine .dot{background:#5cc995}
 .srccard button{margin-top:8px;width:100%;border:0;border-radius:8px;padding:7px;background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-weight:600;font-size:12.5px}
 .srccard button:hover{background:rgba(255,255,255,.14)}
-.dsw{display:flex;gap:3px;margin-top:9px;background:rgba(0,0,0,.25);border-radius:9px;padding:3px}
-.srccard .dsw button{margin:0;flex:1;padding:6px 4px;font-size:11.5px;background:none;color:var(--rail-muted)}
-.srccard .dsw button[aria-pressed="true"]{background:var(--brass);color:#1b1206}
+.setting{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.dsw{display:flex;gap:3px;background:var(--line);border-radius:9px;padding:3px}
+.dsw button{margin:0;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;border:0;border-radius:7px;background:none;color:inherit;cursor:pointer;min-height:36px}
+.dsw button[aria-pressed="true"]{background:var(--brass);color:#1b1206}
 .dsw[hidden]{display:none}
 .busy{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(8,13,26,.55);color:#fff;font-weight:700;font-size:15px;backdrop-filter:blur(2px)}
 .theme{display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;background:none;color:var(--rail-muted);cursor:pointer;padding:6px 8px;border-radius:8px;font-size:12.5px}
@@ -297,7 +298,6 @@ th.wkcol,td.wkcol{background:var(--accent-soft)}
     <nav class="tabs" role="tablist" id="tabs" aria-orientation="vertical"></nav>
     <div class="side-foot">
       <div class="srccard" id="srcCard"><b><span class="dot"></span><span id="srcTitle">Demo data</span></b><span id="srcSub">Synthetic, not real ASG sales</span>
-        <div class="dsw" id="dsw" role="group" aria-label="Demo data set"><button type="button" data-kind="asg" aria-pressed="false">ASG data</button><button type="button" data-kind="synthetic" aria-pressed="false">Synthetic</button></div>
         <button id="srcBadge" type="button">Upload your data</button></div>
       <button class="theme" id="themeBtn" type="button" aria-label="Switch light or dark theme"><span id="themeTxt">Dark theme</span>
         <svg class="i" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
@@ -1172,8 +1172,7 @@ function useRaw(raw, info){
   $('#asof').textContent = dlabel(D.asof);
   const asgK = info.demo && info.kind === 'asg';
   $('#srcTitle').textContent = asgK ? 'ASG challenge data' : info.demo ? 'Synthetic demo data' : 'Your data';
-  $('#srcSub').textContent = asgK ? 'ASG dummy figures, real structure. Stock estimated.' : info.demo ? 'Synthetic, not real ASG sales' : `${info.files.length} files, built ${info.at}`;
-  $('#dsw').hidden = !info.demo || !ASG; $$('#dsw button').forEach(b => b.setAttribute('aria-pressed', String(info.demo && b.dataset.kind === info.kind)));
+  $('#srcSub').textContent = asgK ? `ASG figures to Sep 2026${ASG.estimated ? ', Oct and Nov estimated' : ''}. Stock estimated.` : info.demo ? 'Synthetic, not real ASG sales' : `${info.files.length} files, built ${info.at}`;
   $('#srcCard').classList.toggle('mine', !info.demo); $('#srcBadge').textContent = info.demo ? 'Upload your data' : 'Change data';
 }
 function demoTables(){
@@ -1211,7 +1210,9 @@ function asgTables(A, unpack, addDays){
 function demoKind(){ let k = null; try { k = localStorage.getItem('asg-demo-kind'); } catch (e) {} return ASG && k !== 'synthetic' ? 'asg' : 'synthetic'; }
 function useDemo(kind = demoKind()){
   if (kind === 'asg' && !ASG) kind = 'synthetic';
-  const {raw} = ENGINE.fromTables(kind === 'asg' ? asgTables(ASG, unpack, addDays) : demoTables()); useRaw(raw, {demo: true, kind, files: []});
+  const {raw} = ENGINE.fromTables(kind === 'asg' ? asgTables(ASG, unpack, addDays) : demoTables());
+  if (kind === 'asg' && ASG.estimated?.length){ const [y, m] = ASG.estimated[0].split('-').map(Number); raw.btEnd = new Date(Date.UTC(y, m - 1, 0)).toISOString().slice(0, 10); }   // estimated months stay out of the accuracy backtest
+  useRaw(raw, {demo: true, kind, files: []});
 }
 function switchDemo(kind){
   if (INFO?.demo && INFO.kind === kind) return;
@@ -1240,15 +1241,14 @@ function boot(){
   useDemo(); render();
 }
 $('#srcBadge').addEventListener('click', () => show('data'));
-$$('#dsw button').forEach(b => b.addEventListener('click', () => switchDemo(b.dataset.kind)));
 
 views.data = () => {
   const ready = SLOTS.filter(sl => sl.req).every(sl => pending[sl.k]?.rows?.length);
   const colList = sl => `<b>${sl.cols.join(', ')}</b>${sl.opt.length ? `, ${sl.opt.join(', ')}` : ''}`;
   return {html: `
     <section class="panel"><div class="panel-head"><div><h2>Where the numbers come from</h2>
-      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? 'Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 7 channels, Jan 2023 to Sep 2026). Stock is estimated, and there are no prices. Upload your own files below to replace it.' : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
-      ${INFO.demo ? (ASG ? `<button class="btn" id="toOther" type="button">Show ${INFO.kind === 'asg' ? 'synthetic demo' : 'ASG challenge'} data</button>` : '') : '<button class="btn" id="toDemo" type="button">Switch back to demo data</button>'}</div>
+      <div class="note">${INFO.demo ? (INFO.kind === 'asg' ? `Now showing <b>ASG challenge data</b>: dummy figures supplied by ASG with the structure of its real forecasting data (2,589 SKUs, 7 channels, Jan 2023 to Sep 2026)${ASG.estimated ? '. <b>October and November 2026 are Mizan estimates</b>, built from the same month last year scaled by the latest trend, so the desk reads as of today' : ''}. Stock is estimated, and there are no prices. Upload your own files below to replace it.` : 'Now showing <b>synthetic demo data</b>. Upload your own files below to replace it.') : `Now showing <b>your data</b> from ${esc(INFO.files.join(', '))}, built ${esc(INFO.at)}.`}</div></div>
+      ${INFO.demo ? (ASG ? `<div class="setting"><span class="note">Data set</span><div class="dsw" id="dsw" role="group" aria-label="Demo data set">${[['asg', 'ASG data'], ['synthetic', 'Synthetic']].map(([k, l]) => `<button type="button" data-kind="${k}" aria-pressed="${INFO.kind === k}">${l}</button>`).join('')}</div></div>` : '') : '<button class="btn" id="toDemo" type="button">Switch back to demo data</button>'}</div>
       <div class="kv">${[['Data as of', dlabel(D.asof)], ['SKUs', nf(D.skus.length)], ['Units, last 52 weeks', big(D.annual)], ['Factories and suppliers', Object.keys(D.sources).length], ['Events', D.events.length], ['Data issues', D.issues.length]]
         .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join('')}</div></section>
     <section class="panel"><div class="panel-head"><div><h2>Upload your data</h2><div class="note">CSV or Excel exports. Column names are matched loosely, so "Item code" or "Quantity" also work. Files are read in this browser and never sent anywhere.</div></div></div>
@@ -1275,7 +1275,7 @@ views.data = () => {
       $$('[data-tpl]', root).forEach(b => b.addEventListener('click', () => { const sl = SLOTS.find(x => x.k === b.dataset.tpl);
         navigator.clipboard.writeText(sl.ex).then(() => toast('Example copied. Paste into Excel or a text file.')).catch(() => toast('Copy was blocked by the browser.')); }));
       $('#build', root).addEventListener('click', buildFromUploads);
-      $('#toOther', root)?.addEventListener('click', () => switchDemo(INFO.kind === 'asg' ? 'synthetic' : 'asg'));
+      $$('#dsw button', root).forEach(b => b.addEventListener('click', () => switchDemo(b.dataset.kind)));
       $('#toDemo', root)?.addEventListener('click', () => { try { localStorage.removeItem('asg-data'); } catch (e) {} edits = {}; saveEdits(); useDemo(); toast('Showing demo data'); render(); });
     }};
 };
