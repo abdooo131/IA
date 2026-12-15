@@ -96,6 +96,9 @@ function can(array $u, string $perm): bool {
     'settings.manage'  => ['admin', 'ceo', 'hr'],
     'attendance.all'   => ['hr', 'ceo', 'admin'],
     'announce'         => ['hr', 'ceo', 'admin'],
+    'deals.use'        => ['sales', 'sales_manager', 'ceo', 'admin'],   // create and work on own deals
+    'deals.all'        => ['sales_manager', 'ceo', 'admin', 'finance'],  // see every deal
+    'deals.manage'     => ['sales_manager', 'ceo', 'admin'],             // standard, verify, issue without approval
   ];
   return in_array($r, $map[$perm] ?? [], true);
 }

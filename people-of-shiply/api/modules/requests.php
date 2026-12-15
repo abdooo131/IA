@@ -2,7 +2,7 @@
 // One approval engine for every request type, leave balances, probation decisions
 declare(strict_types=1);
 
-const REQUEST_TYPES = ['leave', 'overtime', 'advance', 'letter', 'correction', 'expense', 'wfh', 'early_leave', 'probation'];
+const REQUEST_TYPES = ['leave', 'overtime', 'advance', 'letter', 'correction', 'expense', 'wfh', 'early_leave', 'probation', 'deal'];
 const LEAVE_TYPES = ['annual', 'casual', 'sick', 'unpaid', 'emergency', 'marriage', 'bereavement', 'hajj', 'exams', 'childbirth'];
 const LETTER_TYPES = ['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'];
 
@@ -141,13 +141,13 @@ function notifyStep(int $id, string $step, string $type, array $emp): void {
 }
 function typeLabelAr(string $t): string {
   return ['leave' => 'إجازة', 'overtime' => 'وقت إضافي', 'advance' => 'سلفة', 'letter' => 'خطاب', 'correction' => 'تصحيح حضور', 'expense' => 'مصروفات',
-    'wfh' => 'عمل من البيت', 'early_leave' => 'انصراف مبكر', 'probation' => 'قرار فترة الاختبار'][$t] ?? $t;
+    'wfh' => 'عمل من البيت', 'early_leave' => 'انصراف مبكر', 'probation' => 'قرار فترة الاختبار', 'deal' => 'موافقة على عرض عميل'][$t] ?? $t;
 }
 
 function a_requestCreate(): array {
   $u = requireUser();
   $type = str('type', 30);
-  if (!in_array($type, REQUEST_TYPES, true) || $type === 'probation') fail('bad_type');
+  if (!in_array($type, REQUEST_TYPES, true) || in_array($type, ['probation', 'deal'], true)) fail('bad_type');
   $data = validateRequest($type, (array) arg('data', []), $u);
   return ['id' => createRequest($type, (int) $u['id'], $data, (int) $u['id'])];
 }
@@ -192,6 +192,7 @@ function a_requestAct(): array {
     update('requests', (int) $r['id'], ['status' => 'rejected', 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
     if ($r['type'] !== 'probation') notify((int) $r['employee_id'], 'طلبك اترفض: ' . typeLabelAr($r['type']), $note, '#/requests');
     audit('request_rejected', $r['type'] . '#' . $r['id']);
+    if ($r['type'] === 'deal') dealDecided($r, 'rejected');
     return ['status' => 'rejected'];
   }
   $next = (int) $r['step'] + 1;
@@ -223,6 +224,9 @@ function applyRequest(string $type, array $d, array $emp, int $reqId): void {
     case 'wfh':
       if (!val('SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND day = ?', [$emp['id'], $d['day']])) insert('attendance', ['employee_id' => $emp['id'], 'day' => $d['day'], 'source' => 'wfh', 'flags' => 'wfh', 'note' => 'عمل من البيت #' . $reqId]);
       break;
+    case 'deal':
+      dealDecided(['data' => json_encode($d)], 'approved');
+      break;
     case 'probation':
       if (($d['decision'] ?? '') === 'confirm') {
         issueDocument('probation_confirmation', (int) $emp['id'], [], $reqId);
@@ -243,6 +247,7 @@ function a_requestCancel(): array {
   need($r['status'] === 'pending', 'wrong_status', 409);
   update('requests', (int) $r['id'], ['status' => 'cancelled', 'updated_at' => now()]);
   insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => 'cancelled', 'note' => '', 'at' => now()]);
+  if ($r['type'] === 'deal') dealDecided($r, 'cancelled');
   return [];
 }
 

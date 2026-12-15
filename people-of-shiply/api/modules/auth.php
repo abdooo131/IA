@@ -28,7 +28,7 @@ function a_load(): array {
   $out = ['csrf' => $_SESSION['csrf'], 'me' => null];
   if ($u) {
     $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(
-      ['people.view', 'people.edit', 'pay.view', 'docs.issue', 'docs.verify', 'policies.manage', 'sites.manage', 'audit.view', 'settings.manage', 'attendance.all', 'announce'],
+      ['people.view', 'people.edit', 'pay.view', 'docs.issue', 'docs.verify', 'policies.manage', 'sites.manage', 'audit.view', 'settings.manage', 'attendance.all', 'announce', 'deals.use', 'deals.all', 'deals.manage'],
       fn($p) => can($u, $p)))];
     $out['company'] = setting('company');
     $out['unread'] = (int) val('SELECT COUNT(*) FROM notifications WHERE employee_id = ? AND read_at IS NULL', [$u['id']]);

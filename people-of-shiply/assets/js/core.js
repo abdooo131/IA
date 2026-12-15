@@ -26,7 +26,11 @@ const DICT = {
   present: ['حاضر', 'Present'], late: ['متأخر', 'Late'], absent: ['غائب', 'Absent'], leave: ['إجازة', 'Leave'], off: ['عطلة', 'Off'], not_yet: ['لسه', 'Not yet'], pending: ['النهارده', 'Today'],
   // request types
   rt_leave: ['إجازة', 'Leave'], rt_overtime: ['وقت إضافي', 'Overtime'], rt_advance: ['سلفة', 'Salary advance'], rt_letter: ['خطاب', 'Letter'], rt_correction: ['تصحيح حضور', 'Attendance correction'],
-  rt_expense: ['مصروفات', 'Expense claim'], rt_wfh: ['عمل من البيت', 'Work from home'], rt_early_leave: ['انصراف مبكر', 'Early leave'], rt_probation: ['قرار فترة الاختبار', 'Probation decision'],
+  rt_expense: ['مصروفات', 'Expense claim'], rt_wfh: ['عمل من البيت', 'Work from home'], rt_early_leave: ['انصراف مبكر', 'Early leave'], rt_probation: ['قرار فترة الاختبار', 'Probation decision'], rt_deal: ['موافقة على عرض عميل', 'Client deal approval'],
+  st_draft: ['مسودة', 'Draft'], st_offer_sent: ['العرض اتبعت', 'Offer sent'], st_pending_approval: ['مستني موافقة', 'Waiting for approval'],
+  st_contract_waiting: ['العقد مستني التوقيع', 'Contract waiting for signature'], st_contract_uploaded: ['العقد محتاج مراجعة', 'Contract to verify'],
+  st_won: ['اتقفل (عميل جديد)', 'Won'], st_lost: ['مكملش', 'Lost'],
+  ch_prices: ['الأسعار', 'prices'], ch_zones: ['المناطق', 'zones'], ch_k: ['الشروط الأساسية', 'key terms'], ch_terms: ['قائمة الشروط', 'terms list'], ch_clauses: ['بنود العقد', 'contract clauses'],
   lt_annual: ['سنوية', 'Annual'], lt_casual: ['عارضة', 'Casual'], lt_sick: ['مرضية', 'Sick'], lt_unpaid: ['بدون أجر', 'Unpaid'], lt_emergency: ['طارئة', 'Emergency'], lt_marriage: ['زواج', 'Marriage'],
   lt_bereavement: ['وفاة', 'Bereavement'], lt_hajj: ['حج', 'Hajj'], lt_exams: ['امتحانات', 'Exams'], lt_childbirth: ['وضع', 'Childbirth'],
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
@@ -66,7 +70,8 @@ function initials(o) { const n = nm(o) || '?'; return n.trim().split(/\s+/).slic
 function todayISO() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
 function chip(status) {
   const cls = { pending: 'warn', approved: 'good', rejected: 'bad', cancelled: '', waiting: 'yel', uploaded: 'info', verified: 'good', voided: '', probation: 'warn', active: 'good', left: '',
-    present: 'good', late: 'warn', absent: 'bad', leave: 'info', off: '', not_yet: '', rejected_doc: 'bad' }[status] ?? '';
+    present: 'good', late: 'warn', absent: 'bad', leave: 'info', off: '', not_yet: '', rejected_doc: 'bad',
+    draft: '', offer_sent: 'info', pending_approval: 'warn', contract_waiting: 'yel', contract_uploaded: 'info', won: 'good', lost: 'bad' }[status] ?? '';
   const label = DICT['st_' + status] ? t('st_' + status) : t(status);
   return `<span class="chip ${cls}">${esc(label)}</span>`;
 }
@@ -82,6 +87,7 @@ function reqSummary(r) {
     case 'expense': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${esc(d.category)} · ${fmtDate(d.day)}`;
     case 'wfh': return fmtDate(d.day);
     case 'early_leave': return `${fmtDate(d.day)} · ${esc(d.time)}`;
+    case 'deal': return `<a href="#/deals/${d.deal_id}"><b><bdi>${esc(d.client)}</bdi></b></a> <span class="num">${esc(d.number)}</span> · ${L('اتغير عن المعيار', 'Changed from standard')}: ${(d.changes || []).map(c => t('ch_' + c)).join('، ')}`;
     case 'probation': return `${L('فترة الاختبار بتخلص', 'Probation ends')} ${fmtDate(d.end)}${d.decision ? ' · ' + (d.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')) : ''}`;
   }
   return '';
@@ -144,7 +150,7 @@ function menu() {
     { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
     { g: 'g_team', k: 'approvals', ic: '✓', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: '◎', l: 'm_team', show: me.is_manager },
-    { g: 'g_sales', k: 'offers', ic: '◆', l: 'm_offers', show: sales || r === 'admin', href: '../shiply-offer-builder/index.html' },
+    { g: 'g_sales', k: 'deals', ic: '◆', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'crm', ic: '◇', l: 'm_crm', show: sales, soon: 3 }, { g: 'g_sales', k: 'portfolio', ic: '◇', l: 'm_portfolio', show: sales, soon: 3 },
     { g: 'g_sales', k: 'commission', ic: '◇', l: 'm_comm', show: sales || r === 'finance', soon: 5 }, { g: 'g_sales', k: 'kpis', ic: '◇', l: 'm_kpi', soon: 4 },
     { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' },

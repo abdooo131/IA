@@ -29,11 +29,15 @@ $ROUTES = [
   'sites' => ['a_sites', true, false], 'siteSave' => ['a_siteSave', true, true], 'settings' => ['a_settings', true, false], 'settingsSave' => ['a_settingsSave', true, true],
   'holidays' => ['a_holidays', true, false], 'holidaySave' => ['a_holidaySave', true, true], 'holidayDelete' => ['a_holidayDelete', true, true],
   'announcements' => ['a_announcements', true, false], 'announce' => ['a_announce', true, true], 'audit' => ['a_audit', true, false],
+  'deals' => ['a_deals', true, false], 'deal' => ['a_deal', true, false], 'dealCreate' => ['a_dealCreate', true, true], 'dealSave' => ['a_dealSave', true, true],
+  'dealStatus' => ['a_dealStatus', true, true], 'dealIssue' => ['a_dealIssue', true, true], 'dealUpload' => ['a_dealUpload', true, true],
+  'dealVerify' => ['a_dealVerify', true, true], 'dealReject' => ['a_dealReject', true, true], 'dealReopen' => ['a_dealReopen', true, true],
+  'dealFile' => ['a_dealFile', true, false], 'salesStandard' => ['a_salesStandard', true, false], 'salesStandardSave' => ['a_salesStandardSave', true, true],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 1;
+  $schemaV = 2;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) { migrate(); ensureSettings(); ensureTemplates(); setSetting('schema_v', $schemaV); }
   if (!val('SELECT COUNT(*) FROM employees')) {

@@ -39,5 +39,14 @@ function seedDemo(): void {
   insert('announcements', ['title' => 'أهلا بيكم في People of Shiply', 'body' => 'النظام الجديد لكل شغل الموظفين: الحضور، الإجازات، الطلبات، المستندات والسياسات. اقرأ السياسات ووافق عليها من صفحة السياسات.', 'pinned' => 1, 'created_by' => $hr, 'created_at' => now()]);
   foreach ([['2027-01-07', 'Coptic Christmas', 'عيد الميلاد المجيد'], ['2027-01-25', 'Revolution Day', 'عيد ثورة 25 يناير'], ['2027-04-25', 'Sinai Liberation Day', 'عيد تحرير سيناء'], ['2027-05-01', 'Labour Day', 'عيد العمال']] as [$day, $n, $a])
     insert('holidays', ['day' => $day, 'name' => $n, 'name_ar' => $a]);
+  // demo deals (invented clients): one exactly on the standard, one with a discount waiting to be issued
+  $std = salesStandard(); $nora = (int) val('SELECT id FROM employees WHERE code = ?', ['S-006']);
+  $mkDeal = function (int $owner, string $client, string $status, ?callable $tweak = null) use ($std) {
+    $d = $std; $d['client']['name'] = $client; $d['contract']['party']['name'] = $client; $d['contract']['no'] = 'DRAFT'; if ($tweak) $d = $tweak($d);
+    return insert('deals', ['number' => nextDealNumber('number', 'DL'), 'client' => $client, 'owner_id' => $owner, 'status' => $status, 'data' => json_encode($d, JSON_UNESCAPED_UNICODE),
+      'revision' => 1, 'locked' => 0, 'created_at' => now(), 'updated_at' => now()]);
+  };
+  $mkDeal($nora, 'Nile Home Store', 'offer_sent');
+  $mkDeal($omar, 'Delta Fashion Co.', 'draft', function ($d) { foreach ($d['services'] as &$s) $s['prices'] = array_map(fn($p) => round($p * 0.95), $s['prices']); return $d; });
   unset($_SESSION['uid']);
 }

@@ -16,6 +16,13 @@ Shiply's main system (built by Qeema Tech) keeps operations and finance. This sy
 * **Org chart, team board, company attendance board, announcements, sites, settings, public holidays, audit log.**
 * Arabic first (right to left) with English, on phone and desktop. It can be added to the home screen as an app.
 
+* **Offers and contracts for sales, from one set of terms.** Each client deal holds its prices and terms once. The presentation (slides) and the bilingual contract are two views of the same deal, so they cannot disagree:
+    * Key terms (VAT, kilograms included, COD cap, liability cap, delivery attempts, volumetric divisor, annual increase, settlement cycle, notice, payment days, start and duration) are written once and fill the terms slide, the contract clauses and the contract annex.
+    * The contract's Annex 1 prints the exact terms list from the offer.
+    * Sales managers keep a **company standard**. Every new deal starts as a copy, and anything changed for a client is marked, with a "Use standard" button.
+    * A salesperson's changes go to the sales manager in Approvals before the contract can be issued. Managers issue directly.
+    * Issuing gives the contract its number (SH-2026-001 and so on) and locks it. It then waits for the signed copy, which a manager verifies; the deal is then won. Reopening keeps the number and makes a new revision.
+
 Marked "Soon" in the menu: CRM and pipeline, portfolio (phase 3), KPIs with monthly upload (phase 4), commission and payroll with payslips (phase 5).
 
 ## Try it on a computer
@@ -56,6 +63,8 @@ The `data` folder holds the database (when using SQLite), the uploaded signed co
 * HR adds each employee, prints and signs their contract, uploads it, and hands over their activation code.
 
 ## How it is built
+
+* `sales/`: the offer and contract builder used by Deals. `standard.json` is the first company standard; after a sales manager saves the standard it lives in the database. `make-standard.js` rebuilds the file from the builder defaults.
 
 * `api/`: PHP. `index.php` is the single entry point (`api/?a=action`). `schema.php` holds the tables and default settings, and `modules/` holds one file per area.
 * `assets/`: plain JavaScript, no build step. `core.js` holds the shell, menu, language and helpers; `pages-me.js` and `pages-manage.js` hold the pages.

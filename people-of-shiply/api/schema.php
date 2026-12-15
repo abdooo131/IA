@@ -36,6 +36,9 @@ function migrate(): void {
     "announcements (id $pk, title VARCHAR(300), body $txt, pinned INT DEFAULT 0, created_by INT, created_at VARCHAR(20))",
     "checklists (id $pk, kind VARCHAR(20), employee_id INT NOT NULL, item VARCHAR(300), owner_role VARCHAR(30), done_by INT, done_at VARCHAR(20), due VARCHAR(10))",
     "audit (id $pk, at VARCHAR(20), actor_id INT, action VARCHAR(80), target VARCHAR(120), detail $txt, ip VARCHAR(60))",
+    "deals (id $pk, number VARCHAR(30) NOT NULL UNIQUE, client VARCHAR(200), owner_id INT, status VARCHAR(20) DEFAULT 'draft', data $txt, contract_no VARCHAR(30),
+      revision INT DEFAULT 1, locked INT DEFAULT 0, approval_request INT, issued_at VARCHAR(20), issued_by INT, signed_file VARCHAR(300), signed_mime VARCHAR(60),
+      uploaded_at VARCHAR(20), verified_at VARCHAR(20), verified_by INT, reject_reason $txt, created_at VARCHAR(20), updated_at VARCHAR(20))",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   if (!isMysql()) {
@@ -55,11 +58,14 @@ function defaultSettings(): array {
     'chains' => [
       'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr', 'ceo'], 'overtime' => ['manager', 'hr'], 'advance' => ['hr', 'ceo'],
       'letter' => ['hr'], 'correction' => ['manager'], 'expense' => ['manager', 'finance'], 'probation' => ['manager', 'hr', 'ceo'], 'wfh' => ['manager'],
-      'early_leave' => ['manager'],
+      'early_leave' => ['manager'], 'deal' => ['sales_manager'],
     ],
   ];
 }
 
 function ensureSettings(): void {
   foreach (defaultSettings() as $k => $v) if (setting($k) === null) setSetting($k, $v);
+  $ch = setting('chains'); // new request types added after a first install
+  foreach (defaultSettings()['chains'] as $k => $v) if (!isset($ch[$k])) { $ch[$k] = $v; $set = true; }
+  if (!empty($set)) setSetting('chains', $ch);
 }
