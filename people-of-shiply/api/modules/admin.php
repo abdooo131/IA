@@ -26,11 +26,11 @@ function a_siteSave(): array {
   return ['id' => $id];
 }
 
-const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains'];
+const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack'];
 function a_settings(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
-  return ['settings' => $out, 'defaults' => defaultSettings()];
+  return ['settings' => $out, 'defaults' => defaultSettings(), 'slack_token' => (bool) cfg('slack_token'), 'app_url' => (string) cfg('app_url', '')];
 }
 function a_settingsSave(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));

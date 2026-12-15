@@ -39,12 +39,26 @@ function migrate(): void {
     "deals (id $pk, number VARCHAR(30) NOT NULL UNIQUE, client VARCHAR(200), owner_id INT, status VARCHAR(20) DEFAULT 'draft', data $txt, contract_no VARCHAR(30),
       revision INT DEFAULT 1, locked INT DEFAULT 0, approval_request INT, issued_at VARCHAR(20), issued_by INT, signed_file VARCHAR(300), signed_mime VARCHAR(60),
       uploaded_at VARCHAR(20), verified_at VARCHAR(20), verified_by INT, reject_reason $txt, created_at VARCHAR(20), updated_at VARCHAR(20))",
+    "leads (id $pk, number VARCHAR(30) NOT NULL UNIQUE, company VARCHAR(200) NOT NULL, contact_name VARCHAR(150), phone VARCHAR(40), email VARCHAR(190),
+      city VARCHAR(100), business_type VARCHAR(100), monthly_volume INT, source VARCHAR(30) DEFAULT 'manual', stage VARCHAR(20) DEFAULT 'new', owner_id INT,
+      next_action VARCHAR(300), next_action_at VARCHAR(10), reminded_on VARCHAR(10), lost_reason VARCHAR(300), message $txt, deal_id INT, ip VARCHAR(60),
+      created_by INT, created_at VARCHAR(20), updated_at VARCHAR(20))",
+    "lead_activities (id $pk, lead_id INT NOT NULL, kind VARCHAR(20) DEFAULT 'note', body $txt, actor_id INT, at VARCHAR(20))",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
+  // columns added after the first release
+  addColumn('employees', 'slack_id', 'VARCHAR(40)');
+  addColumn('employees', 'level', 'VARCHAR(10)');
+  addColumn('deals', 'lead_id', 'INT');
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
   }
+}
+
+function addColumn(string $table, string $col, string $type): void {
+  $cols = isMysql() ? array_column(all("SHOW COLUMNS FROM $table"), 'Field') : array_column(all("PRAGMA table_info($table)"), 'name');
+  if (!in_array($col, $cols, true)) db()->exec("ALTER TABLE $table ADD COLUMN $col $type");
 }
 
 /** Default rules: every number here is editable in Settings. */
@@ -55,6 +69,8 @@ function defaultSettings(): array {
     'leave' => ['first_year_days' => 15, 'first_year_after_months' => 6, 'normal_days' => 21, 'senior_days' => 30, 'senior_years' => 10, 'senior_age' => 50, 'disability_days' => 45, 'casual_days' => 7, 'casual_max_at_once' => 2],
     'probation' => ['months' => 3, 'alert_days_before' => 30],
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
+    'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
+    'slack' => ['enabled' => false],
     'chains' => [
       'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr', 'ceo'], 'overtime' => ['manager', 'hr'], 'advance' => ['hr', 'ceo'],
       'letter' => ['hr'], 'correction' => ['manager'], 'expense' => ['manager', 'finance'], 'probation' => ['manager', 'hr', 'ceo'], 'wfh' => ['manager'],

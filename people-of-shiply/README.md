@@ -23,7 +23,17 @@ Shiply's main system (built by Qeema Tech) keeps operations and finance. This sy
     * A salesperson's changes go to the sales manager in Approvals before the contract can be issued. Managers issue directly.
     * Issuing gives the contract its number (SH-2026-001 and so on) and locks it. It then waits for the signed copy, which a manager verifies; the deal is then won. Reopening keeps the number and makes a new revision.
 
-Marked "Soon" in the menu: CRM and pipeline, portfolio (phase 3), KPIs with monthly upload (phase 4), commission and payroll with payslips (phase 5).
+* **Leads and pipeline (CRM), one loop to a signed client.**
+    * Leads come from the public form `join.html` (anyone can fill it; put the link on the website) or are added by sales.
+    * A website lead goes to the least busy salesperson automatically, with a follow up for the same day. Sales managers are told too.
+    * Stages: new, contacted, qualified, offer, contract, won, lost. Logging a call, WhatsApp, meeting or visit moves a new lead to contacted.
+    * "Build the price card" creates the deal from the company standard. From then on the lead follows the deal: an issued contract shows as contract, and a verified signed contract makes it won.
+    * Every lead has a next step with a date; the system reminds the owner on the day and marks overdue ones. Leads untouched for 7 days are listed to sales managers every Sunday.
+    * The form is protected by a hidden robot field and a limit of 5 sign ups an hour per device.
+* **Portfolio:** every won client grouped by salesperson, with contract number, start and volume. A sales manager can hand a client to another salesperson.
+* **Slack (optional):** every notification also arrives as a direct Slack message to the employee, matched by work email. Add a Slack bot token (scopes `chat:write`, `users:read.email`) as `slack_token` in `config.php`, set `app_url`, then turn it on in Settings, where a test message can be sent.
+
+Marked "Soon" in the menu: KPIs with monthly upload, commission, and payroll with payslips.
 
 ## Try it on a computer
 

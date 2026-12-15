@@ -46,7 +46,20 @@ function seedDemo(): void {
     return insert('deals', ['number' => nextDealNumber('number', 'DL'), 'client' => $client, 'owner_id' => $owner, 'status' => $status, 'data' => json_encode($d, JSON_UNESCAPED_UNICODE),
       'revision' => 1, 'locked' => 0, 'created_at' => now(), 'updated_at' => now()]);
   };
-  $mkDeal($nora, 'Nile Home Store', 'offer_sent');
-  $mkDeal($omar, 'Delta Fashion Co.', 'draft', function ($d) { foreach ($d['services'] as &$s) $s['prices'] = array_map(fn($p) => round($p * 0.95), $s['prices']); return $d; });
+  $nile = $mkDeal($nora, 'Nile Home Store', 'offer_sent');
+  $delta = $mkDeal($omar, 'Delta Fashion Co.', 'draft', function ($d) { foreach ($d['services'] as &$s) $s['prices'] = array_map(fn($p) => round($p * 0.95), $s['prices']); return $d; });
+  // demo CRM leads (invented companies and numbers)
+  $mkLead = function (array $l) {
+    $id = insert('leads', $l + ['number' => nextLeadNumber(), 'created_at' => now(), 'updated_at' => now()]);
+    leadLog($id, 'stage', $l['stage'] ?? 'new', 0);
+    return $id;
+  };
+  $l1 = $mkLead(['company' => 'Nile Home Store', 'contact_name' => 'Karim Adel', 'phone' => '01000000001', 'city' => 'Cairo', 'business_type' => 'Home goods', 'monthly_volume' => 1200, 'source' => 'referral', 'stage' => 'offer', 'owner_id' => $nora, 'deal_id' => $nile, 'next_action' => 'Call about the offer', 'next_action_at' => date('Y-m-d', strtotime('+2 days'))]);
+  update('deals', $nile, ['lead_id' => $l1]);
+  $l2 = $mkLead(['company' => 'Delta Fashion Co.', 'contact_name' => 'Mona Fathy', 'phone' => '01000000002', 'city' => 'Mansoura', 'business_type' => 'Fashion', 'monthly_volume' => 3000, 'source' => 'cold_call', 'stage' => 'offer', 'owner_id' => $omar, 'deal_id' => $delta, 'next_action' => 'Send the revised prices', 'next_action_at' => today()]);
+  update('deals', $delta, ['lead_id' => $l2]);
+  $mkLead(['company' => 'Sunrise Cosmetics', 'contact_name' => 'Hany Saad', 'phone' => '01000000003', 'email' => 'hany@example.com', 'city' => 'Giza', 'business_type' => 'Beauty', 'monthly_volume' => 600, 'source' => 'website', 'stage' => 'new', 'owner_id' => $nora, 'message' => 'We ship about 20 orders a day and want COD.', 'next_action' => 'اتصل بالعميل', 'next_action_at' => today()]);
+  $mkLead(['company' => 'Gadget Hub EG', 'contact_name' => 'Sara Nabil', 'phone' => '01000000004', 'city' => 'Alexandria', 'business_type' => 'Electronics', 'monthly_volume' => 900, 'source' => 'social', 'stage' => 'qualified', 'owner_id' => $omar, 'next_action' => 'Prepare the price card', 'next_action_at' => date('Y-m-d', strtotime('-1 day'))]);
+  $mkLead(['company' => 'Bookworm Egypt', 'contact_name' => 'Ali Hassan', 'phone' => '01000000005', 'city' => 'Cairo', 'business_type' => 'Books', 'monthly_volume' => 250, 'source' => 'event', 'stage' => 'contacted', 'owner_id' => $nora]);
   unset($_SESSION['uid']);
 }

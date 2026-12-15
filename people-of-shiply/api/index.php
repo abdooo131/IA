@@ -33,11 +33,15 @@ $ROUTES = [
   'dealStatus' => ['a_dealStatus', true, true], 'dealIssue' => ['a_dealIssue', true, true], 'dealUpload' => ['a_dealUpload', true, true],
   'dealVerify' => ['a_dealVerify', true, true], 'dealReject' => ['a_dealReject', true, true], 'dealReopen' => ['a_dealReopen', true, true],
   'dealFile' => ['a_dealFile', true, false], 'salesStandard' => ['a_salesStandard', true, false], 'salesStandardSave' => ['a_salesStandardSave', true, true],
+  'leads' => ['a_leads', true, false], 'lead' => ['a_lead', true, false], 'leadSave' => ['a_leadSave', true, true], 'leadStage' => ['a_leadStage', true, true],
+  'leadNote' => ['a_leadNote', true, true], 'leadAssign' => ['a_leadAssign', true, true], 'leadToDeal' => ['a_leadToDeal', true, true],
+  'leadPublic' => ['a_leadPublic', false, false], 'portfolio' => ['a_portfolio', true, false], 'dealAssign' => ['a_dealAssign', true, true],
+  'slackTest' => ['a_slackTest', true, true],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 2;
+  $schemaV = 3;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) { migrate(); ensureSettings(); ensureTemplates(); setSetting('schema_v', $schemaV); }
   if (!val('SELECT COUNT(*) FROM employees')) {

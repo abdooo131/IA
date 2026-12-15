@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اشحن مع Shiply · Ship with Shiply</title>
+<meta name="theme-color" content="#13294B">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#13294B;--yel:#F6DF4B;--ink:#14213D;--muted:#64708A;--line:#E3E8F2;--bad:#C2362B}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Tajawal,system-ui,sans-serif;color:var(--ink);background:#F4F6FB;min-height:100vh}
+  .hero{background:var(--navy);color:#fff;padding:36px 20px 90px}
+  .wrap{max-width:760px;margin:0 auto}
+  .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:28px}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px}
+  .brand img{height:34px;width:auto}
+  .lang{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:99px;padding:6px 14px;cursor:pointer;font:inherit}
+  h1{font-size:34px;line-height:1.25;margin:0 0 10px}
+  h1 span{color:var(--yel)}
+  .sub{opacity:.85;font-size:17px;margin:0;max-width:560px}
+  .card{background:#fff;border-radius:18px;box-shadow:0 10px 40px rgba(20,33,61,.12);padding:28px;margin:-60px auto 40px;max-width:760px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .full{grid-column:1/-1}
+  label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px}
+  input,select,textarea{font:inherit;font-weight:400;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,textarea:focus{outline:2px solid var(--yel);border-color:var(--navy)}
+  textarea{min-height:90px;resize:vertical}
+  .hp{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}
+  button.go{margin-top:18px;width:100%;background:var(--yel);color:var(--navy);border:0;border-radius:12px;padding:14px;font:inherit;font-weight:800;font-size:17px;cursor:pointer}
+  button.go:disabled{opacity:.6}
+  .err{color:var(--bad);font-weight:700;margin-top:12px;min-height:1em}
+  .note{color:var(--muted);font-size:13px;margin-top:12px}
+  .done{text-align:center;padding:30px 10px}
+  .done .ok{width:64px;height:64px;border-radius:50%;background:var(--yel);color:var(--navy);display:grid;place-items:center;font-size:34px;margin:0 auto 14px;font-weight:800}
+  .perks{display:flex;gap:18px;flex-wrap:wrap;margin-top:18px;font-size:14px;opacity:.9}
+  .perks b{color:var(--yel)}
+  @media(max-width:620px){.grid{grid-template-columns:1fr}h1{font-size:27px}.card{padding:20px;margin-inline:12px}}
+</style>
+</head>
+<body>
+<div class="hero"><div class="wrap">
+  <div class="top"><div class="brand"><img src="sales/assets/s-mark-white.png" alt="">Shiply</div><button class="lang" id="lang">English</button></div>
+  <h1 data-t="h1"></h1>
+  <p class="sub" data-t="sub"></p>
+  <div class="perks" data-t="perks"></div>
+</div></div>
+
+<div class="card" id="card">
+  <form id="f" novalidate>
+    <div class="grid">
+      <label class="full"><span data-t="company"></span><input name="company" required maxlength="200" autocomplete="organization"></label>
+      <label><span data-t="name"></span><input name="contact_name" required maxlength="150" autocomplete="name"></label>
+      <label><span data-t="phone"></span><input name="phone" required dir="ltr" inputmode="tel" maxlength="16" autocomplete="tel" placeholder="01xxxxxxxxx"></label>
+      <label><span data-t="email"></span><input name="email" type="email" dir="ltr" maxlength="190" autocomplete="email"></label>
+      <label><span data-t="city"></span><input name="city" maxlength="100" autocomplete="address-level2"></label>
+      <label><span data-t="type"></span><input name="business_type" maxlength="100"></label>
+      <label><span data-t="vol"></span><select name="monthly_volume">
+        <option value="" data-t="volPick"></option><option value="100">&lt; 300</option><option value="500">300 – 1,000</option>
+        <option value="2000">1,000 – 3,000</option><option value="5000">3,000 – 10,000</option><option value="12000">10,000 +</option></select></label>
+      <label class="full"><span data-t="msg"></span><textarea name="message" maxlength="2000"></textarea></label>
+      <div class="hp" aria-hidden="true"><label>Website<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    </div>
+    <button class="go" type="submit" data-t="send"></button>
+    <div class="err" id="err" role="alert"></div>
+    <div class="note" data-t="privacy"></div>
+  </form>
+</div>
+
+<script>
+'use strict';
+const T = {
+  ar: { h1: 'اشحن مع <span>Shiply</span>', sub: 'سيب بياناتك وفريق المبيعات هيكلمك خلال يوم عمل بعرض أسعار مناسب لحجم شحناتك.',
+    perks: '<span><b>✓</b> توصيل في اليوم التالي</span><span><b>✓</b> تحصيل عند الاستلام</span><span><b>✓</b> متابعة كل شحنة</span>',
+    company: 'اسم الشركة أو المتجر *', name: 'اسمك *', phone: 'رقم الموبايل *', email: 'الإيميل', city: 'المدينة', type: 'نوع النشاط', vol: 'عدد الشحنات في الشهر',
+    volPick: 'اختار', msg: 'عايز تقولنا حاجة؟', send: 'ابعت', privacy: 'بنستخدم بياناتك بس علشان نتواصل معاك بخصوص طلبك.',
+    done: 'وصلتنا بياناتك!', doneSub: 'حد من فريق المبيعات هيكلمك قريب.', e_missing_company: 'اكتب اسم الشركة', e_missing_name: 'اكتب اسمك',
+    e_bad_phone: 'رقم الموبايل مش صحيح', e_bad_email: 'الإيميل مش صحيح', e_too_many: 'وصلنا طلبات كتير من نفس الجهاز. جرب تاني بعد ساعة.', e_closed: 'الفورم مقفول دلوقتي.', e_x: 'حصلت مشكلة. جرب تاني.', other: 'English' },
+  en: { h1: 'Ship with <span>Shiply</span>', sub: 'Leave your details and our sales team will call you within one working day with prices that fit your volume.',
+    perks: '<span><b>✓</b> Next day delivery</span><span><b>✓</b> Cash on delivery</span><span><b>✓</b> Tracking for every shipment</span>',
+    company: 'Company or store name *', name: 'Your name *', phone: 'Mobile number *', email: 'Email', city: 'City', type: 'Business type', vol: 'Shipments a month',
+    volPick: 'Choose', msg: 'Anything else we should know?', send: 'Send', privacy: 'We use your details only to contact you about this request.',
+    done: 'We got your details!', doneSub: 'Someone from our sales team will call you soon.', e_missing_company: 'Please enter the company name', e_missing_name: 'Please enter your name',
+    e_bad_phone: 'The mobile number is not valid', e_bad_email: 'The email is not valid', e_too_many: 'Too many requests from this device. Try again in an hour.', e_closed: 'The form is closed right now.', e_x: 'Something went wrong. Please try again.', other: 'عربي' },
+};
+let lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ar';
+const $ = s => document.querySelector(s);
+function paint() {
+  document.documentElement.lang = lang; document.documentElement.dir = document.body.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-t]').forEach(e => e.innerHTML = T[lang][e.dataset.t]);
+  $('#lang').textContent = T[lang].other;
+}
+$('#lang').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; paint(); };
+paint();
+$('#f').onsubmit = async ev => {
+  ev.preventDefault();
+  const f = ev.target, btn = f.querySelector('button.go'), data = Object.fromEntries(new FormData(f));
+  data.phone = (data.phone || '').replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x660).replace(/[^\d+ ]/g, '');
+  $('#err').textContent = '';
+  if (!data.company.trim()) return $('#err').textContent = T[lang].e_missing_company;
+  if (!data.contact_name.trim()) return $('#err').textContent = T[lang].e_missing_name;
+  btn.disabled = true;
+  try {
+    const r = await fetch('api/?a=leadPublic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const j = await r.json().catch(() => ({}));
+    if (!j.ok) throw new Error(j.error || 'x');
+    $('#card').innerHTML = `<div class="done"><div class="ok">✓</div><h2>${T[lang].done}</h2><p class="note">${T[lang].doneSub}</p></div>`;
+  } catch (e) { $('#err').textContent = T[lang]['e_' + e.message] || T[lang].e_x; btn.disabled = false; }
+};
+</script>
+</body>
+</html>

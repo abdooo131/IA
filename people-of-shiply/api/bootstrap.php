@@ -99,6 +99,8 @@ function can(array $u, string $perm): bool {
     'deals.use'        => ['sales', 'sales_manager', 'ceo', 'admin'],   // create and work on own deals
     'deals.all'        => ['sales_manager', 'ceo', 'admin', 'finance'],  // see every deal
     'deals.manage'     => ['sales_manager', 'ceo', 'admin'],             // standard, verify, issue without approval
+    'crm.use'          => ['sales', 'sales_manager', 'ceo', 'admin'],   // own leads
+    'crm.all'          => ['sales_manager', 'ceo', 'admin'],             // every lead, assign owners
   ];
   return in_array($r, $map[$perm] ?? [], true);
 }
@@ -119,6 +121,49 @@ function audit(string $action, string $target = '', $detail = null): void {
 }
 function notify(int $empId, string $title, string $body = '', string $link = ''): void {
   insert('notifications', ['employee_id' => $empId, 'title' => $title, 'body' => $body, 'link' => $link, 'created_at' => now()]);
+  slackQueue($empId, $title, $body, $link);
+}
+
+/* ---------- Slack: every in app notification also goes to the person as a direct message ----------
+   Needs a Slack app bot token (scopes chat:write, users:read.email) in config.php as 'slack_token',
+   and Settings > slack > enabled. The person is found by their work email; their Slack id is then kept. */
+function slackQueue(int $empId, string $title, string $body, string $link): void {
+  static $hooked = false;
+  if (!cfg('slack_token') || !(setting('slack')['enabled'] ?? false)) return;
+  $GLOBALS['SLACK_OUT'][] = [$empId, $title, $body, $link];
+  if (!$hooked) { $hooked = true; register_shutdown_function('slackFlush'); }
+}
+function slackFlush(): void {
+  // answer the user first, then talk to Slack (PHP-FPM, or LiteSpeed as on Hostinger)
+  if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
+  foreach ($GLOBALS['SLACK_OUT'] ?? [] as [$empId, $title, $body, $link]) {
+    try { slackDM($empId, $title, $body, $link); } catch (Throwable $e) { error_log('[pos slack] ' . $e->getMessage()); }
+  }
+  $GLOBALS['SLACK_OUT'] = [];
+}
+function slackCall(string $method, array $args): array {
+  $ch = curl_init('https://slack.com/api/' . $method);
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6,
+    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . cfg('slack_token'), 'Content-Type: application/x-www-form-urlencoded'],
+    CURLOPT_POSTFIELDS => http_build_query($args)]);
+  $r = curl_exec($ch); curl_close($ch);
+  return $r ? (json_decode($r, true) ?: []) : ['ok' => false, 'error' => 'no_response'];
+}
+function slackUserId(int $empId): ?string {
+  $e = one('SELECT id, email, slack_id FROM employees WHERE id = ?', [$empId]);
+  if (!$e) return null;
+  if ($e['slack_id']) return $e['slack_id'];
+  if (!$e['email']) return null;
+  $r = slackCall('users.lookupByEmail', ['email' => $e['email']]);
+  if (empty($r['ok'])) return null;
+  update('employees', $empId, ['slack_id' => $r['user']['id']]);
+  return $r['user']['id'];
+}
+function slackDM(int $empId, string $title, string $body, string $link): array {
+  $uid = slackUserId($empId); if (!$uid) return ['ok' => false, 'error' => 'no_slack_user'];
+  $url = rtrim((string) cfg('app_url', ''), '/');
+  $text = '*' . $title . '*' . ($body !== '' ? "\n" . $body : '') . ($url && $link ? "\n<" . $url . '/' . $link . '|افتح في People of Shiply>' : '');
+  return slackCall('chat.postMessage', ['channel' => $uid, 'text' => $text, 'unfurl_links' => 'false']);
 }
 function notifyRole(string $role, string $title, string $body = '', string $link = ''): void {
   foreach (all('SELECT id FROM employees WHERE role = ? AND status != ?', [$role, 'left']) as $r) notify((int) $r['id'], $title, $body, $link);

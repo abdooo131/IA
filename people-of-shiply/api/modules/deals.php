@@ -89,26 +89,31 @@ function nextDealNumber(string $col, string $prefix): string {
 function a_dealCreate(): array {
   $u = requireUser(); need(can($u, 'deals.use'));
   $client = str('client', 200); if ($client === '') fail('missing_client');
+  return ['id' => createDeal($u, $client, null)];
+}
+
+/** A new deal (price card) as a copy of the company standard, owned by $owner, optionally tied to a CRM lead. */
+function createDeal(array $owner, string $client, ?int $leadId): int {
   $data = salesStandard();
   $data['client']['name'] = $client;
   if (isset($data['contract']['party'])) $data['contract']['party']['name'] = $client;
   $data['contract']['no'] = 'DRAFT';
-  if (isset($data['closing'])) { $data['closing']['name'] = $u['name']; if ($u['email']) $data['closing']['email'] = $u['email']; if ($u['mobile']) $data['closing']['phone'] = $u['mobile']; }
+  if (isset($data['closing'])) { $data['closing']['name'] = $owner['name']; if ($owner['email']) $data['closing']['email'] = $owner['email']; if ($owner['mobile']) $data['closing']['phone'] = $owner['mobile']; }
   $num = nextDealNumber('number', 'DL');
-  $id = insert('deals', ['number' => $num, 'client' => $client, 'owner_id' => $u['id'], 'status' => 'draft', 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
-    'revision' => 1, 'locked' => 0, 'created_at' => now(), 'updated_at' => now()]);
-  audit('deal_created', $num, ['client' => $client]);
-  return ['id' => $id];
+  $id = insert('deals', ['number' => $num, 'client' => $client, 'owner_id' => $owner['id'], 'status' => 'draft', 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
+    'revision' => 1, 'locked' => 0, 'lead_id' => $leadId, 'created_at' => now(), 'updated_at' => now()]);
+  audit('deal_created', $num, ['client' => $client, 'lead' => $leadId]);
+  return $id;
 }
 
 function a_dealSave(): array {
   $u = requireUser();
   $d = dealRow((int) arg('id')); need(canSeeDeal($u, $d)); need(canEditDeal($u, $d), 'locked', 409);
   $data = arg('data'); if (!is_array($data)) fail('bad_data');
-  $json = json_encode($data, JSON_UNESCAPED_UNICODE);
-  if (strlen($json) > 3 * 1024 * 1024) fail('too_big');
   $old = json_decode((string) $d['data'], true) ?: [];
   $data['contract']['no'] = $old['contract']['no'] ?? 'DRAFT'; // only issuing sets the number
+  $json = json_encode($data, JSON_UNESCAPED_UNICODE);
+  if (strlen($json) > 3 * 1024 * 1024) fail('too_big');
   $client = trim((string) ($data['client']['name'] ?? '')) ?: $d['client'];
   update('deals', (int) $d['id'], ['data' => $json, 'client' => mb_substr($client, 0, 200), 'updated_at' => now()]);
   return ['changes' => dealChanges($data, salesStandard())];
@@ -122,6 +127,7 @@ function a_dealStatus(): array {
   need(!(int) $d['locked'] && in_array($d['status'], ['draft', 'offer_sent', 'lost'], true), 'wrong_status', 409);
   update('deals', (int) $d['id'], ['status' => $s, 'updated_at' => now()]);
   audit('deal_' . $s, $d['number'], ['note' => str('note', 500)]);
+  leadSyncDeal((int) $d['id']);
   return [];
 }
 
@@ -137,6 +143,7 @@ function a_dealIssue(): array {
     $rid = createRequest('deal', (int) $u['id'], ['deal_id' => (int) $d['id'], 'number' => $d['number'], 'client' => $d['client'], 'changes' => $changes, 'reason' => $reason], (int) $u['id']);
     update('deals', (int) $d['id'], ['status' => 'pending_approval', 'approval_request' => $rid, 'updated_at' => now()]);
     audit('deal_approval_requested', $d['number'], ['changes' => $changes]);
+    leadSyncDeal((int) $d['id']);
     return ['approval' => true, 'request_id' => $rid];
   }
   issueDealContract((int) $d['id'], (int) $u['id']);
@@ -151,6 +158,7 @@ function issueDealContract(int $id, int $by): void {
   update('deals', $id, ['contract_no' => $no, 'status' => 'contract_waiting', 'locked' => 1, 'issued_at' => now(), 'issued_by' => $by,
     'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'signed_file' => null, 'reject_reason' => null, 'updated_at' => now()]);
   audit('deal_contract_issued', $d['number'], ['contract' => $no, 'revision' => (int) $d['revision']]);
+  leadSyncDeal($id);
   if ($d['owner_id'] != $by) notify((int) $d['owner_id'], 'العقد اتصدر: ' . $d['client'], $no . ' · اطبعه للتوقيع وارفع النسخة الموقعة', '#/deals/' . $id);
 }
 
@@ -159,10 +167,11 @@ function dealDecided(array $req, string $status): void {
   $d = json_decode((string) $req['data'], true) ?: [];
   $deal = one('SELECT * FROM deals WHERE id = ?', [(int) ($d['deal_id'] ?? 0)]); if (!$deal || $deal['status'] !== 'pending_approval') return;
   if ($status === 'approved') issueDealContract((int) $deal['id'], (int) (me()['id'] ?? 0));
-  elseif ($status === 'cancelled') { update('deals', (int) $deal['id'], ['status' => 'draft', 'approval_request' => null, 'updated_at' => now()]); audit('deal_approval_cancelled', $deal['number']); }
+  elseif ($status === 'cancelled') { update('deals', (int) $deal['id'], ['status' => 'draft', 'approval_request' => null, 'updated_at' => now()]); audit('deal_approval_cancelled', $deal['number']); leadSyncDeal((int) $deal['id']); }
   else {
     update('deals', (int) $deal['id'], ['status' => 'draft', 'updated_at' => now()]);
     audit('deal_approval_rejected', $deal['number']);
+    leadSyncDeal((int) $deal['id']);
     notify((int) $deal['owner_id'], 'التعديلات على عرض ' . $deal['client'] . ' اترفضت', 'راجع الملاحظات وعدل العرض', '#/deals/' . $deal['id']);
   }
 }
@@ -192,6 +201,7 @@ function a_dealVerify(): array {
   $d = dealRow((int) arg('id')); need($d['status'] === 'contract_uploaded', 'wrong_status', 409);
   update('deals', (int) $d['id'], ['status' => 'won', 'verified_at' => now(), 'verified_by' => $u['id'], 'updated_at' => now()]);
   audit('deal_won', $d['number'], ['contract' => $d['contract_no']]);
+  leadSyncDeal((int) $d['id']);
   notify((int) $d['owner_id'], 'مبروك! عقد ' . $d['client'] . ' اتعتمد', $d['contract_no'], '#/deals/' . $d['id']);
   return [];
 }
@@ -222,6 +232,7 @@ function a_dealReopen(): array {
   update('deals', (int) $d['id'], ['status' => 'draft', 'locked' => 0, 'revision' => $rev, 'signed_file' => null, 'approval_request' => null,
     'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'updated_at' => now()]);
   audit('deal_reopened', $d['number'], ['reason' => str('reason', 500)]);
+  leadSyncDeal((int) $d['id']);
   return [];
 }
 
