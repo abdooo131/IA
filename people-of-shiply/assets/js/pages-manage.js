@@ -1,0 +1,267 @@
+/* People of Shiply · manager, HR and admin pages */
+'use strict';
+
+/* ---------- approvals ---------- */
+App.pages.approvals = async (el) => {
+  setTitle(t('m_appr'));
+  const j = await get('inbox');
+  el.innerHTML = `<div class="stack">${j.inbox.length ? j.inbox.map(r => `<div class="card" data-id="${r.id}">
+      <div class="row sb"><div class="row"><div class="avatar">${esc(initials(r))}</div><div><b>${esc(nm(r))}</b><div class="muted small">${esc(r.title || '')} · <span class="num">${esc(r.code)}</span></div></div></div>
+        <div class="row"><span class="chip navy">${t('rt_' + r.type)}</span><span class="muted small">${fmtDT(r.created_at)}</span></div></div>
+      <div style="margin:12px 0">${reqSummary(r)}</div>
+      ${r.data.reason && r.type !== 'probation' ? `<div class="muted">${esc(r.data.reason)}</div>` : ''}
+      ${r.balance ? `<div class="small muted" style="margin-top:6px">${L('رصيده', 'Balance')}: <b class="num">${r.balance.remaining}</b> ${t('days')} · ${L('عارضة', 'casual')} ${r.balance.casual_used}/${r.balance.casual_limit}</div>` : ''}
+      ${r.type === 'probation' ? probationBox(r) : ''}
+      <div class="tl" style="margin:10px 0">${r.chain.map((s, i) => `<div class="st ${i < r.step ? 'done' : i === r.step ? 'now' : ''}">${stepLabel(s)}${(r.actions.find((a, k) => a.action === 'approved' && k === i + 1) || {}).actor ? '' : ''}</div>`).join('')}</div>
+      ${r.actions.filter(a => a.note && a.action === 'approved').map(a => `<div class="small">✓ ${esc(a.actor)}: ${esc(a.note)}</div>`).join('')}
+      <div class="row" style="margin-top:10px"><input class="i" placeholder="${L('ملاحظة (مطلوبة في حالة الرفض)', 'Note (required to reject)')}" data-note style="flex:1;min-width:200px">
+        <button class="btn good" data-act="approve">${t('approve')}</button><button class="btn bad" data-act="reject">${t('reject')}</button></div>
+    </div>`).join('') : `<div class="card empty">${L('مفيش طلبات مستنياك. شغل نضيف!', 'Nothing waiting for you. Nice work!')}</div>`}</div>
+    ${j.recent.length ? `<div class="sec"><h2>${L('آخر قراراتك', 'Your recent decisions')}</h2></div><div class="card">${j.recent.map(r => `<div class="li"><span class="chip">${t('rt_' + r.type)}</span><div class="grow">${esc(nm(r))}</div>${chip(r.action)}<span class="muted small">${fmtDate(r.updated_at)}</span></div>`).join('')}</div>` : ''}`;
+  $$('[data-act]', el).forEach(b => b.onclick = async () => {
+    const card = b.closest('[data-id]'); const note = $('[data-note]', card).value; const decision = ($('[name=decision]:checked', card) || {}).value;
+    busy(b, true);
+    try { await api('requestAct', { id: card.dataset.id, action: b.dataset.act, note, decision }); toast(b.dataset.act === 'approve' ? L('اتوافق', 'Approved') : L('اترفض', 'Rejected')); App.refreshBadges(); App.go(); } catch (e) { fail(e); busy(b, false); }
+  });
+};
+function probationBox(r) {
+  const e = r.employee || {};
+  if (r.step === 0) return `<div class="card" style="background:var(--soft);margin-top:8px"><b>${L('قرار نهاية فترة الاختبار', 'End of probation decision')}</b>
+    <div class="muted small">${L('اتعين', 'Hired')} ${fmtDate(e.hire_date)} · ${esc(e.title || '')}</div>
+    <div class="row" style="margin-top:8px"><label class="check"><input type="radio" name="decision" value="confirm" checked> ${L('تثبيت', 'Confirm')}</label><label class="check"><input type="radio" name="decision" value="end"> ${L('إنهاء الخدمة', 'End employment')}</label></div>
+    <div class="muted small">${L('التثبيت بيطلع خطاب تثبيت لازم يتمضي ويترفع قبل ما الموظف يتنقل لحالة مثبت.', 'Confirming issues a confirmation letter that must be signed and uploaded before the employee becomes permanent.')}</div></div>`;
+  return `<div class="chip ${r.data.decision === 'confirm' ? 'good' : 'bad'}" style="margin-top:8px">${L('قرار المدير', "Manager's decision")}: ${r.data.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')}${r.data.manager_note ? ' · ' + esc(r.data.manager_note) : ''}</div>`;
+}
+
+/* ---------- team today ---------- */
+App.pages.team = async (el) => { setTitle(t('m_team')); await dayBoard(el, false); };
+App.pages['company-attendance'] = async (el) => { setTitle(t('m_allatt')); await dayBoard(el, true); };
+async function dayBoard(el, all) {
+  const day = (location.hash.match(/day=([\d-]+)/) || [])[1] || todayISO();
+  const j = await get('attDay', { day });
+  const cnt = s => j.people.filter(p => p.state === s).length;
+  el.innerHTML = `<div class="row sb" style="margin-bottom:14px"><input type="date" class="i" id="day" value="${day}" style="width:auto"><div class="row">${['present', 'late', 'absent', 'not_yet', 'leave'].map(s => `<span class="chip ${{ present: 'good', late: 'warn', absent: 'bad', leave: 'info' }[s] || ''}">${t(s)} ${cnt(s)}</span>`).join('')}</div></div>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الموظف', 'Employee')}</th><th>${L('الحالة', 'Status')}</th><th>${L('حضور', 'In')}</th><th>${L('انصراف', 'Out')}</th><th>${L('الموقع', 'Site')}</th><th>${L('الصورة', 'Selfie')}</th></tr></thead><tbody>
+    ${j.people.map(p => `<tr><td><a href="#/people/${p.id}">${esc(nm(p))}</a> <span class="muted small num">${esc(p.code)}</span></td><td>${chip(p.state)}${p.late_minutes ? ` <span class="small num">+${p.late_minutes}</span>` : ''}${p.flags ? ` <span class="chip">${esc(p.flags)}</span>` : ''}</td>
+      <td class="num">${fmtTime(p.check_in)}</td><td class="num">${fmtTime(p.check_out)}</td>
+      <td>${p.lat ? `<a href="https://maps.google.com/?q=${p.lat},${p.lng}" target="_blank" rel="noopener">${esc(p.site || L('برا المواقع', 'Outside sites'))}${p.distance != null ? ` · <span class="num">${p.distance}</span> ${L('م', 'm')}` : ''}</a>` : '—'}</td>
+      <td>${p.has_selfie ? `<a href="api/?a=selfie&id=${p.att_id}" target="_blank"><img src="api/?a=selfie&id=${p.att_id}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:8px"></a>` : '—'}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">${L('مفيش موظفين', 'No employees')}</td></tr>`}
+    </tbody></table></div>`;
+  $('#day').onchange = e => location.hash = '#/' + (all ? 'company-attendance' : 'team') + '/day=' + e.target.value;
+}
+
+/* ---------- people list ---------- */
+App.pages.people = async (el, arg) => {
+  if (arg && /^\d+/.test(arg)) return employeeView(el, parseInt(arg, 10), false);
+  setTitle(t('m_people'));
+  const [j, dj] = await Promise.all([get('employees'), get('departments')]);
+  const canEdit = App.me.perms.includes('people.edit');
+  el.innerHTML = `<div class="row sb" style="margin-bottom:14px"><div class="row"><input class="i" id="q" placeholder="${t('search')}" style="width:240px"><select class="i" id="dep" style="width:auto"><option value="">${L('كل الإدارات', 'All departments')}</option>${dj.departments.map(d => `<option value="${d.id}">${esc(L(d.name_ar, d.name))}</option>`).join('')}</select>
+      <select class="i" id="stf" style="width:auto"><option value="">${L('كل الحالات', 'All statuses')}</option><option value="probation">${t('st_probation')}</option><option value="active">${t('st_active')}</option><option value="unsigned">${L('عقد مش متمضي', 'Contract not signed')}</option></select></div>
+    ${canEdit ? `<div class="row"><button class="btn ghost" id="deps">${L('الإدارات', 'Departments')}</button><button class="btn pri" id="add">${L('موظف جديد', 'New employee')}</button></div>` : ''}</div>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الوظيفة', 'Title')}</th><th>${L('الإدارة', 'Department')}</th><th>${L('المدير', 'Manager')}</th><th>${L('الحالة', 'Status')}</th><th>${L('العقد', 'Contract')}</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+  const draw = () => {
+    const q = $('#q').value.trim().toLowerCase(), dep = $('#dep').value, st = $('#stf').value;
+    const rows = j.employees.filter(e => (!q || [e.code, e.name, e.name_ar, e.title].join(' ').toLowerCase().includes(q)) && (!dep || e.department_id == dep) && (!st || (st === 'unsigned' ? !+e.contract_signed : e.status === st)));
+    $('#rows').innerHTML = rows.map(e => `<tr class="click" data-id="${e.id}"><td class="num">${esc(e.code)}</td><td><b>${esc(nm(e))}</b></td><td>${esc(e.title || '')}</td><td>${esc(L(e.dept_ar, e.dept) || '')}</td><td>${esc(L(e.manager_name_ar, e.manager_name) || '')}</td><td>${chip(e.status)}</td><td>${+e.contract_signed ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('مستني', 'Waiting')}</span>`}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${L('مفيش نتائج', 'No results')}</td></tr>`;
+    $$('tr[data-id]', el).forEach(r => r.onclick = () => location.hash = '#/people/' + r.dataset.id);
+  };
+  ['q', 'dep', 'stf'].forEach(id => $('#' + id).oninput = draw); draw();
+  $('#add') && ($('#add').onclick = () => employeeDialog({}, j.employees, dj.departments));
+  $('#deps') && ($('#deps').onclick = () => departmentsDialog(dj.departments));
+};
+function departmentsDialog(deps) {
+  const { el, close } = modal({ title: L('الإدارات', 'Departments'), body: `<div class="stack">${deps.map(d => `<div class="row"><input class="i" data-id="${d.id}" data-k="name_ar" value="${esc(d.name_ar || '')}" placeholder="عربي" style="flex:1"><input class="i" data-id="${d.id}" data-k="name" value="${esc(d.name)}" placeholder="English" style="flex:1"><span class="chip num">${d.headcount}</span></div>`).join('')}
+    <div class="row"><input class="i" id="nda" placeholder="${L('إدارة جديدة بالعربي', 'New department (Arabic)')}" style="flex:1"><input class="i" id="nde" placeholder="English" style="flex:1"></div></div>`, foot: `<button class="btn ghost" data-x>${t('close')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  $('[data-go]', el).onclick = async () => {
+    try {
+      for (const d of deps) { const ar = $(`[data-id="${d.id}"][data-k=name_ar]`, el).value, en = $(`[data-id="${d.id}"][data-k=name]`, el).value; if (ar !== (d.name_ar || '') || en !== d.name) await api('departmentSave', { id: d.id, name: en, name_ar: ar }); }
+      if ($('#nde', el).value || $('#nda', el).value) await api('departmentSave', { name: $('#nde', el).value || $('#nda', el).value, name_ar: $('#nda', el).value });
+      close(); App.go();
+    } catch (e) { fail(e); }
+  };
+}
+
+function employeeDialog(e, people, deps, sites) {
+  const pay = App.me.perms.includes('pay.view');
+  const opt = (list, val, lab) => list.map(x => `<option value="${x.id}" ${x.id == val ? 'selected' : ''}>${esc(lab(x))}</option>`).join('');
+  const { el, close } = modal({ title: e.id ? L('تعديل بيانات ', 'Edit ') + esc(nm(e)) : L('موظف جديد', 'New employee'), wide: true, body: `<div class="form two">
+    <label class="f">${L('كود الموظف', 'Employee code')}<input class="i num" name="code" value="${esc(e.code || '')}" placeholder="S-010"></label>
+    <label class="f">${L('الدور في النظام', 'System role')}<select class="i" name="role">${['employee', 'sales', 'sales_manager', 'hr', 'finance', 'admin', 'ceo'].map(r => `<option value="${r}" ${e.role === r ? 'selected' : ''}>${t('role_' + r)}</option>`).join('')}</select></label>
+    <label class="f">${L('الاسم بالعربي', 'Name (Arabic)')}<input class="i" name="name_ar" value="${esc(e.name_ar || '')}"></label><label class="f">${L('الاسم بالإنجليزي', 'Name (English)')}<input class="i" name="name" value="${esc(e.name || '')}"></label>
+    <label class="f">${L('الوظيفة', 'Job title')}<input class="i" name="title" value="${esc(e.title || '')}"></label>
+    <label class="f">${L('الإدارة', 'Department')}<select class="i" name="department_id"><option value=""></option>${opt(deps, e.department_id, d => L(d.name_ar, d.name))}</select></label>
+    <label class="f">${L('المدير المباشر', 'Line manager')}<select class="i" name="manager_id"><option value=""></option>${opt(people.filter(p => p.id != e.id), e.manager_id, p => nm(p) + ' · ' + p.code)}</select></label>
+    <label class="f">${L('تاريخ التعيين', 'Hire date')}<input class="i" type="date" name="hire_date" value="${esc(e.hire_date || todayISO())}"></label>
+    <label class="f">${L('فترة الاختبار (شهور)', 'Probation (months)')}<input class="i" type="number" min="0" max="6" name="probation_months" value="${esc(e.probation_months ?? 3)}"></label>
+    <label class="f">${L('نوع التعاقد', 'Contract type')}<select class="i" name="contract_type">${[['full_time', 'دوام كامل', 'Full time'], ['part_time', 'دوام جزئي', 'Part time'], ['temporary', 'مؤقت', 'Temporary']].map(([k, a, b]) => `<option value="${k}" ${e.contract_type === k ? 'selected' : ''}>${L(a, b)}</option>`).join('')}</select></label>
+    <label class="f">${L('الموبايل', 'Mobile')}<input class="i num" name="mobile" value="${esc(e.mobile || '')}"></label><label class="f">${L('الإيميل', 'Email')}<input class="i" type="email" name="email" value="${esc(e.email || '')}"></label>
+    <label class="f">${L('الرقم القومي', 'National ID')}<input class="i num" name="national_id" value="${esc(e.national_id || '')}"></label><label class="f">${L('تاريخ الميلاد', 'Birth date')}<input class="i" type="date" name="birth_date" value="${esc(e.birth_date || '')}"></label>
+    <label class="f full">${L('العنوان', 'Address')}<input class="i" name="address" value="${esc(e.address || '')}"></label>
+    <label class="f">${L('بداية الشيفت', 'Shift start')}<input class="i" type="time" name="shift_start" value="${esc(e.shift_start || '09:00')}"></label><label class="f">${L('نهاية الشيفت', 'Shift end')}<input class="i" type="time" name="shift_end" value="${esc(e.shift_end || '17:00')}"></label>
+    ${pay ? `<label class="f">${L('الأجر الأساسي', 'Basic pay')}<input class="i num" type="number" name="basic" value="${esc(e.basic ?? '')}"></label><label class="f">${L('البدلات', 'Allowances')}<input class="i num" type="number" name="allowances" value="${esc(e.allowances ?? '')}"></label>
+      <label class="f">${L('الأجر التأميني', 'Insured wage')}<input class="i num" type="number" name="insured_wage" value="${esc(e.insured_wage ?? '')}"></label><label class="f">${L('الحساب البنكي', 'Bank account')}<input class="i num" name="bank_account" value="${esc(e.bank_account || '')}"></label>` : ''}
+    <label class="f">${L('رصيد إجازات مرحل', 'Carried over leave')}<input class="i num" type="number" name="carried_leave" value="${esc(e.carried_leave ?? 0)}"></label>
+    <div class="stack"><label class="check"><input type="checkbox" name="field_work" ${+e.field_work ? 'checked' : ''}> ${L('عمل ميداني (الحضور من أي مكان)', 'Field work (check in anywhere)')}</label><label class="check"><input type="checkbox" name="disability" ${+e.disability ? 'checked' : ''}> ${L('من ذوي الإعاقة (45 يوم إجازة)', 'Disability (45 days leave)')}</label></div>
+  </div>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  $('[data-go]', el).onclick = async (ev) => {
+    busy(ev.target, true);
+    try {
+      const r = await api('employeeSave', { id: e.id || 0, employee: formData(el) }); close();
+      if (r.activation_code) showActivation(formData(el).code, r.activation_code);
+      else toast(L('اتحفظ', 'Saved'));
+      location.hash = '#/people/' + r.id; App.go();
+    } catch (er) { fail(er); busy(ev.target, false); }
+  };
+}
+function showActivation(code, act) {
+  modal({ title: L('كود التفعيل', 'Activation code'), body: `<p>${L('سلم الكودين دول للموظف. أول مرة يدخل هيكتب كود التفعيل مكان الرقم السري، وبعدها يختار رقمه السري بنفسه.', 'Give these two codes to the employee. On first sign in they type the activation code as the password, then choose their own.')}</p>
+    <div class="grid g2"><div class="card stat"><span class="l">${L('كود الموظف', 'Employee code')}</span><span class="v num">${esc(code)}</span></div><div class="card stat"><span class="l">${L('كود التفعيل', 'Activation code')}</span><span class="v num">${esc(act)}</span></div></div>`, foot: `<button class="btn pri" data-x>${t('close')}</button>` });
+}
+
+/* ---------- employee file (also "My file") ---------- */
+async function employeeView(el, id, self) {
+  const j = await get('employee', { id }); const e = j.employee; const p = App.me.perms;
+  if (!self) setTitle(nm(e));
+  const canEdit = p.includes('people.edit'), canIssue = p.includes('docs.issue');
+  const tab = (location.hash.match(/tab=(\w+)/) || [])[1] || 'profile';
+  const kv = rows => `<table class="tbl">${rows.filter(r => r[1] !== undefined && r[1] !== null && r[1] !== '').map(r => `<tr><th style="width:38%">${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>`;
+  const lv = j.leave;
+  const tabs = [['profile', L('البيانات', 'Profile')], ['documents', L('المستندات', 'Documents')], ['requests', L('الطلبات', 'Requests')], ['attendance', L('الحضور', 'Attendance')], ['checklists', L('المهام', 'Checklists')], ['policies', t('m_pol')]];
+  el.innerHTML = `${!self ? `<a class="btn ghost sm" href="#/people">← ${t('back')}</a>` : ''}
+    <div class="card" style="margin-top:${self ? 0 : 12}px"><div class="row sb"><div class="row"><div class="avatar lg">${esc(initials(e))}</div><div><h2>${esc(nm(e))}</h2><div class="muted">${esc(e.title || '')} · <span class="num">${esc(e.code)}</span> · ${t('role_' + e.role)}</div>
+      <div class="row" style="margin-top:6px">${chip(e.status)}${+e.contract_signed ? `<span class="chip good">${L('العقد متمضي', 'Contract signed')}</span>` : `<span class="chip yel">${L('العقد مستني التوقيع', 'Contract waiting for signature')}</span>`}${e.status === 'probation' && e.probation_end ? `<span class="chip warn">${L('الاختبار لحد', 'Probation until')} ${fmtDate(e.probation_end)}</span>` : ''}${e.left_at ? `<span class="chip bad">${L('آخر يوم', 'Last day')} ${fmtDate(e.left_at)}</span>` : ''}</div></div></div>
+      <div class="row">${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button>` : ''}
+        ${canEdit && !self ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="act">${L('كود تفعيل جديد', 'New activation code')}</button>${e.status !== 'left' ? `<button class="btn bad" id="off">${L('إنهاء الخدمة', 'Offboard')}</button>` : ''}` : ''}
+        ${canIssue && !self ? `<button class="btn pri" id="doc">${L('إصدار مستند', 'Issue document')}</button>` : ''}</div></div></div>
+    <div class="tabs" style="margin-top:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div id="tabBody"></div>`;
+  const body = $('#tabBody');
+  const draw = (k) => {
+    if (k === 'profile') body.innerHTML = `<div class="grid g2"><div class="card"><h3>${L('الوظيفة', 'Job')}</h3>${kv([[L('الإدارة', 'Department'), esc(L(e.dept_ar, e.dept) || '')], [L('المدير المباشر', 'Line manager'), e.manager ? `<a href="#/people/${e.manager.id}">${esc(nm(e.manager))}</a>` : ''], [L('تاريخ التعيين', 'Hire date'), fmtDate(e.hire_date)], [L('الشيفت', 'Shift'), `<span class="num">${esc(e.shift_start)} – ${esc(e.shift_end)}</span>`], [L('عمل ميداني', 'Field work'), +e.field_work ? '✓' : ''], [L('المرؤوسين', 'Direct reports'), j.reports.map(r => `<a href="#/people/${r.id}">${esc(nm(r))}</a>`).join('، ')]])}</div>
+      <div class="card"><h3>${L('رصيد الإجازات', 'Leave')}</h3><div class="grid g3"><div class="stat"><span class="v num">${lv.remaining}</span><span class="l">${L('متبقي', 'Remaining')}</span></div><div class="stat"><span class="v num">${lv.used}</span><span class="l">${L('مستخدم', 'Used')}</span></div><div class="stat"><span class="v num">${lv.entitlement}</span><span class="l">${L('الاستحقاق', 'Entitlement')}</span></div></div><div class="muted small" style="margin-top:8px">${L('مرضي', 'Sick')} ${lv.sick_used} · ${L('عارضة', 'Casual')} ${lv.casual_used}/${lv.casual_limit} · ${L('مدة الخدمة', 'Service')} ${lv.months_of_service} ${L('شهر', 'months')}</div></div>
+      <div class="card"><h3>${L('بيانات شخصية', 'Personal')}</h3>${kv([[L('الموبايل', 'Mobile'), `<span class="num">${esc(e.mobile || '')}</span>`], [L('الإيميل', 'Email'), esc(e.email || '')], [L('الرقم القومي', 'National ID'), e.national_id ? `<span class="num">${esc(e.national_id)}</span>` : ''], [L('تاريخ الميلاد', 'Birth date'), fmtDate(e.birth_date)], [L('العنوان', 'Address'), esc(e.address || '')]])}</div>
+      ${e.basic !== undefined ? `<div class="card"><h3>${L('الأجر', 'Pay')} <span class="chip">${L('سري', 'Confidential')}</span></h3>${kv([[L('الأساسي', 'Basic'), `<span class="num">${money(e.basic)}</span> ${t('egp')}`], [L('البدلات', 'Allowances'), `<span class="num">${money(e.allowances)}</span> ${t('egp')}`], [L('الإجمالي', 'Total'), `<b class="num">${money(+e.basic + +e.allowances)}</b> ${t('egp')}`], [L('الأجر التأميني', 'Insured wage'), `<span class="num">${money(e.insured_wage)}</span>`], [L('الحساب البنكي', 'Bank account'), `<span class="num">${esc(e.bank_account || '')}</span>`]])}</div>` : ''}</div>`;
+    if (k === 'documents') body.innerHTML = `<div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('المستند', 'Document')}</th><th>${L('الحالة', 'Status')}</th><th>${L('اتصدر', 'Issued')}</th></tr></thead><tbody>${j.documents.map(d => `<tr class="click" onclick="location.hash='#/documents/${d.id}'"><td class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</td><td>${esc(d.title)}</td><td>${chip(d.status)}</td><td class="small">${fmtDate(d.issued_at)}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${L('مفيش مستندات', 'No documents')}</td></tr>`}</tbody></table></div>`;
+    if (k === 'requests') body.innerHTML = `<div class="stack">${j.requests.map(r => { r.data = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div><div style="margin-top:8px">${reqSummary(r)}</div></div>`; }).join('') || `<div class="card empty">${L('مفيش طلبات', 'No requests')}</div>`}</div>`;
+    if (k === 'attendance') { const s = j.attendance.summary; body.innerHTML = `<div class="grid g4" style="margin-bottom:14px"><div class="card stat"><span class="v num">${s.present}</span><span class="l">${t('present')}</span></div><div class="card stat"><span class="v num">${s.late}</span><span class="l">${t('late')}</span></div><div class="card stat"><span class="v num">${s.absent}</span><span class="l">${t('absent')}</span></div><div class="card stat"><span class="v num">${s.rate}%</span><span class="l">${L('الالتزام', 'Rate')}</span></div></div><div class="card">${calendar(j.attendance.days)}</div>`; }
+    if (k === 'checklists') {
+      const groups = { onboarding: L('بداية العمل', 'Onboarding'), offboarding: L('إنهاء الخدمة', 'Offboarding') };
+      body.innerHTML = Object.entries(groups).map(([g, gl]) => { const items = j.checklists.filter(c => c.kind === g); if (!items.length) return ''; const done = items.filter(c => c.done_at).length;
+        return `<div class="card" style="margin-bottom:14px"><h3>${gl}<span class="sp"></span><span class="chip num">${done}/${items.length}</span></h3>${items.map(c => `<label class="li" style="cursor:pointer"><input type="checkbox" data-cl="${c.id}" ${c.done_at ? 'checked' : ''}><div class="grow"><div class="t" style="${c.done_at ? 'text-decoration:line-through;color:var(--muted)' : ''}">${esc(bi(c.item))}</div><div class="s">${ownerLabel(c.owner_role)} · ${L('موعد', 'due')} ${fmtDate(c.due)}${c.done_at ? ' · ✓ ' + fmtDate(c.done_at) : ''}</div></div></label>`).join('')}</div>`; }).join('') || `<div class="card empty">${L('مفيش مهام', 'No checklists')}</div>`;
+      $$('[data-cl]', body).forEach(cb => cb.onchange = async () => { try { await api('checklistToggle', { id: cb.dataset.cl }); employeeView(el, id, self); } catch (er) { fail(er); cb.checked = !cb.checked; } });
+    }
+    if (k === 'policies') body.innerHTML = `<div class="card">${j.policies.map(pl => `<div class="li"><div class="grow"><b>${esc(L(pl.title_ar, pl.title))}</b> <span class="muted small">v${pl.version}</span></div>${pl.acked ? `<span class="chip good">✓ ${fmtDate(pl.acked)}</span>` : `<span class="chip bad">${L('لسه', 'Not yet')}</span>`}</div>`).join('')}</div>`;
+  };
+  $$('[data-tab]', el).forEach(b => b.onclick = () => { $$('[data-tab]', el).forEach(x => x.classList.toggle('on', x === b)); draw(b.dataset.tab); });
+  draw(tab);
+  $('#pin') && ($('#pin').onclick = () => { const { el: m, close } = modal({ title: L('تغيير الرقم السري', 'Change password'), body: `<div class="form"><label class="f">${L('الرقم السري الحالي', 'Current password')}<input class="i" type="password" name="old"></label><label class="f">${t('newPin')}<input class="i" type="password" name="pin"></label></div>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` }); $('[data-go]', m).onclick = async () => { try { await api('changePin', formData(m)); close(); toast(L('اتغير', 'Changed')); } catch (er) { fail(er); } }; });
+  $('#edit') && ($('#edit').onclick = async () => { const [pj, dj] = await Promise.all([get('employees'), get('departments')]); const full = pj.employees.find(x => x.id == e.id) || e; employeeDialog(full, pj.employees, dj.departments); });
+  $('#act') && ($('#act').onclick = async () => { if (!await confirmBox(L('كود تفعيل جديد هيلغي الرقم السري الحالي للموظف. تكمل؟', "A new activation code cancels the employee's current password. Continue?"))) return; try { const r = await api('employeeActivation', { id: e.id }); showActivation(e.code, r.activation_code); } catch (er) { fail(er); } });
+  $('#off') && ($('#off').onclick = () => { const { el: m, close } = modal({ title: L('إنهاء خدمة ', 'Offboard ') + esc(nm(e)), body: `<div class="form"><label class="f">${L('آخر يوم عمل', 'Last working day')}<input class="i" type="date" name="last_day" value="${todayISO()}"></label><label class="f">${L('السبب', 'Reason')}<textarea class="i" name="reason"></textarea></label><p class="muted small">${L('هيتعمل قائمة مهام إنهاء الخدمة: استرجاع العهد، قفل الحسابات في النظامين، استمارة 6، المخالصة.', 'An offboarding checklist is created: custody, closing accounts in both systems, Form 6, final settlement.')}</p></div>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn bad" data-go>${L('ابدأ إنهاء الخدمة', 'Start offboarding')}</button>` }); $('[data-go]', m).onclick = async () => { try { await api('offboard', { id: e.id, ...formData(m) }); close(); location.hash = '#/people/' + e.id + '/tab=checklists'; App.go(); } catch (er) { fail(er); } }; });
+  $('#doc') && ($('#doc').onclick = () => issueDocDialog(e));
+}
+
+function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : t('role_' + r); }
+
+/* ---------- issue a document ---------- */
+async function issueDocDialog(emp) {
+  const [tj, pj] = await Promise.all([get('templates'), emp ? Promise.resolve(null) : get('employees')]);
+  const extraFor = { contract_change: [['effective_date', L('تاريخ السريان', 'Effective date'), 'date'], ['new_title', L('الوظيفة الجديدة', 'New title')], ['new_basic', L('الأساسي الجديد', 'New basic')], ['new_allowances', L('البدلات الجديدة', 'New allowances')], ['change_reason', L('السبب', 'Reason')]],
+    final_settlement: [['last_day', L('آخر يوم', 'Last day'), 'date'], ['settlement_amount', L('مبلغ المخالصة', 'Settlement amount')]] };
+  const tpls = tj.templates.filter(x => +x.active);
+  const { el, close } = modal({ title: L('إصدار مستند', 'Issue a document'), body: `<div class="form">
+    ${emp ? `<div><b>${esc(nm(emp))}</b> <span class="muted num">${esc(emp.code)}</span></div>` : `<label class="f">${L('الموظف', 'Employee')}<select class="i" name="employee_id">${pj.employees.map(p => `<option value="${p.id}">${esc(nm(p))} · ${esc(p.code)}</option>`).join('')}</select></label>`}
+    <label class="f">${L('المستند', 'Document')}<select class="i" name="tkey">${tpls.map(x => `<option value="${x.tkey}">${esc(L(x.title_ar, x.title))}</option>`).join('')}</select></label>
+    <div id="extra" class="form two"></div>
+    <p class="muted small">${L('المستند هيتصدر برقم ويتقفل، ويفضل في حالة "في انتظار النسخة الموقعة" لحد ما تترفع وتتراجع.', 'The document gets a number and is locked, and stays "waiting for signed copy" until it is uploaded and verified.')}</p></div>`,
+    foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${L('إصدار', 'Issue')}</button>` });
+  const drawExtra = () => { const k = $('[name=tkey]', el).value; const isLetter = k.startsWith('letter_'); const f = (extraFor[k] || []).concat(isLetter ? [['addressed_to', L('موجه إلى', 'Addressed to')]] : []);
+    $('#extra', el).innerHTML = f.map(([n, l, ty]) => `<label class="f">${l}<input class="i" data-v="${n}" type="${ty || 'text'}"></label>`).join(''); };
+  $('[name=tkey]', el).onchange = drawExtra; drawExtra();
+  $('[data-go]', el).onclick = async (ev) => {
+    const vars = {}; $$('[data-v]', el).forEach(i => vars[i.dataset.v] = i.value);
+    busy(ev.target, true);
+    try { const r = await api('docIssue', { tkey: $('[name=tkey]', el).value, employee_id: emp ? emp.id : $('[name=employee_id]', el).value, vars }); close(); location.hash = '#/documents/' + r.id; } catch (er) { fail(er); busy(ev.target, false); }
+  };
+}
+
+/* ---------- org chart ---------- */
+App.pages.org = async (el) => {
+  setTitle(t('m_org'));
+  const j = await get('org');
+  const kids = id => j.people.filter(p => (p.manager_id || null) == id);
+  const node = p => `<li><span class="node" onclick="location.hash='#/people/${p.id}'"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
+  const roots = j.people.filter(p => !p.manager_id || !j.people.some(x => x.id == p.manager_id));
+  el.innerHTML = `<div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
+};
+
+/* ---------- sites ---------- */
+App.pages.sites = async (el) => {
+  setTitle(t('m_sites'));
+  const j = await get('sites');
+  el.innerHTML = `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('الحضور بيتقبل بس جوه دايرة كل موقع. الموظفين الميدانيين مستثنيين.', 'Check in is accepted only inside each site circle. Field staff are exempt.')}</div><button class="btn pri" id="add">${L('موقع جديد', 'New site')}</button></div>
+    <div class="grid g3">${j.sites.map(s => `<div class="card"><div class="row sb"><b>${esc(s.name)}</b>${+s.active ? '<span class="chip good">✓</span>' : `<span class="chip">${L('متوقف', 'Off')}</span>`}</div><div class="muted small num" style="margin:6px 0">${(+s.lat).toFixed(5)}, ${(+s.lng).toFixed(5)} · ${s.radius} ${L('م', 'm')}</div><div class="row"><a class="btn ghost sm" target="_blank" rel="noopener" href="https://maps.google.com/?q=${s.lat},${s.lng}">${L('الخريطة', 'Map')}</a><button class="btn ghost sm" data-edit="${s.id}">${t('edit')}</button></div></div>`).join('')}</div>`;
+  const dlg = (s = { radius: 100, active: 1, kind: 'office' }) => {
+    const { el: m, close } = modal({ title: s.id ? t('edit') : L('موقع جديد', 'New site'), body: `<div class="form two"><label class="f full">${L('الاسم', 'Name')}<input class="i" name="name" value="${esc(s.name || '')}"></label>
+      <label class="f">${L('النوع', 'Type')}<select class="i" name="kind">${[['office', 'مكتب', 'Office'], ['hub', 'هب', 'Hub'], ['warehouse', 'مخزن', 'Warehouse']].map(([k, a, b]) => `<option value="${k}" ${s.kind === k ? 'selected' : ''}>${L(a, b)}</option>`).join('')}</select></label>
+      <label class="f">${L('نصف القطر بالمتر', 'Radius (m)')}<input class="i num" type="number" name="radius" value="${s.radius}"></label>
+      <label class="f">Latitude<input class="i num" name="lat" value="${s.lat ?? ''}"></label><label class="f">Longitude<input class="i num" name="lng" value="${s.lng ?? ''}"></label>
+      <button class="btn ghost full" type="button" id="here">⌖ ${L('استخدم موقعي الحالي', 'Use my current location')}</button><label class="check"><input type="checkbox" name="active" ${+s.active ? 'checked' : ''}> ${L('مفعل', 'Active')}</label></div>`,
+      foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+    $('#here', m).onclick = () => navigator.geolocation.getCurrentPosition(p => { $('[name=lat]', m).value = p.coords.latitude.toFixed(6); $('[name=lng]', m).value = p.coords.longitude.toFixed(6); }, () => toast(L('مقدرناش نحدد موقعك', 'Could not get your location'), true), { enableHighAccuracy: true });
+    $('[data-go]', m).onclick = async () => { try { await api('siteSave', { id: s.id || 0, ...formData(m) }); close(); App.go(); } catch (e) { fail(e); } };
+  };
+  $('#add').onclick = () => dlg();
+  $$('[data-edit]', el).forEach(b => b.onclick = () => dlg(j.sites.find(s => s.id == b.dataset.edit)));
+};
+
+/* ---------- settings ---------- */
+App.pages.settings = async (el) => {
+  setTitle(t('m_settings'));
+  const [j, hj] = await Promise.all([get('settings'), get('holidays')]); const s = j.settings;
+  const num = (sec, k, l) => `<label class="f">${l}<input class="i num" type="number" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k])}"></label>`;
+  const txt = (sec, k, l, ty = 'text') => `<label class="f">${l}<input class="i" type="${ty}" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k] ?? '')}"></label>`;
+  el.innerHTML = `<div class="grid g2">
+    <div class="card"><h3>${L('بيانات الشركة', 'Company')}</h3><div class="form two">${txt('company', 'legal_name_ar', L('الاسم القانوني بالعربي', 'Legal name (Arabic)'))}${txt('company', 'legal_name', L('الاسم القانوني بالإنجليزي', 'Legal name (English)'))}${txt('company', 'commercial_register', L('السجل التجاري', 'Commercial register'))}${txt('company', 'city_ar', L('المدينة', 'City'))}<label class="f full">${L('العنوان', 'Address')}<input class="i" data-sec="company" data-k="address_ar" value="${esc(s.company.address_ar || '')}"></label></div><button class="btn pri" data-save="company" style="margin-top:12px">${t('save')}</button></div>
+    <div class="card"><h3>${L('الحضور', 'Attendance')}</h3><div class="form two">${num('attendance', 'grace_minutes', L('دقايق السماح', 'Grace minutes'))}${num('attendance', 'late_allowed_per_month', L('تأخيرات مسموحة في الشهر', 'Late arrivals allowed / month'))}${num('attendance', 'remind_before_min', L('تذكير قبل الشيفت (دقيقة)', 'Remind before shift (min)'))}${num('attendance', 'remind_after_min', L('تذكير بعد البداية (دقيقة)', 'Remind after start (min)'))}${num('attendance', 'final_remind_min', L('تذكير أخير وإبلاغ المدير (دقيقة)', 'Final reminder + manager (min)'))}${num('attendance', 'checkout_remind_min', L('تذكير الانصراف (دقيقة)', 'Checkout reminder (min)'))}
+      <label class="check full"><input type="checkbox" data-sec="attendance" data-k="selfie_required" ${s.attendance.selfie_required ? 'checked' : ''}> ${L('صورة شخصية إجبارية عند الحضور', 'Selfie required at check in')}</label>
+      <label class="f">${L('رمضان من', 'Ramadan from')}<input class="i" type="date" data-sec="attendance" data-k="ramadan.from" value="${esc(s.attendance.ramadan.from)}"></label><label class="f">${L('رمضان إلى', 'Ramadan to')}<input class="i" type="date" data-sec="attendance" data-k="ramadan.to" value="${esc(s.attendance.ramadan.to)}"></label>
+      <label class="f">${L('مواعيد رمضان من', 'Ramadan hours from')}<input class="i" type="time" data-sec="attendance" data-k="ramadan.start" value="${esc(s.attendance.ramadan.start)}"></label><label class="f">${L('إلى', 'to')}<input class="i" type="time" data-sec="attendance" data-k="ramadan.end" value="${esc(s.attendance.ramadan.end)}"></label></div><button class="btn pri" data-save="attendance" style="margin-top:12px">${t('save')}</button></div>
+    <div class="card"><h3>${L('قواعد الإجازات', 'Leave rules')}</h3><div class="form two">${num('leave', 'first_year_days', L('أيام السنة الأولى', 'First year days'))}${num('leave', 'first_year_after_months', L('بعد كام شهر', 'After months'))}${num('leave', 'normal_days', L('من السنة التانية', 'From second year'))}${num('leave', 'senior_days', L('بعد 10 سنين أو سن 50', 'After 10 years or age 50'))}${num('leave', 'disability_days', L('ذوي الإعاقة', 'Disability'))}${num('leave', 'casual_days', L('العارضة في السنة', 'Casual per year'))}${num('leave', 'casual_max_at_once', L('العارضة في المرة', 'Casual at once'))}</div><button class="btn pri" data-save="leave" style="margin-top:12px">${t('save')}</button></div>
+    <div class="card"><h3>${L('فترة الاختبار والمستندات', 'Probation and documents')}</h3><div class="form two">${num('probation', 'months', L('مدة الاختبار (شهور)', 'Probation (months)'))}${num('probation', 'alert_days_before', L('تنبيه قبلها بكام يوم', 'Alert days before'))}</div><button class="btn pri" data-save="probation" style="margin:12px 0">${t('save')}</button>
+      <div class="form two">${num('documents', 'remind_owner_days', L('تذكير التوقيع بعد (أيام)', 'Signature reminder after (days)'))}${num('documents', 'remind_manager_days', L('إبلاغ المدير بعد (أيام)', 'Tell manager after (days)'))}</div><button class="btn pri" data-save="documents" style="margin-top:12px">${t('save')}</button></div>
+    <div class="card"><h3>${L('مسارات الموافقة', 'Approval chains')}</h3><p class="muted small">${L('الأدوار بالترتيب، مفصولة بفاصلة: manager, hr, finance, ceo', 'Roles in order, comma separated: manager, hr, finance, ceo')}</p><div class="form">${Object.entries(s.chains).map(([k, v]) => `<label class="f">${DICT['rt_' + k] ? t('rt_' + k) : k === 'leave_unpaid' ? L('إجازة بدون أجر', 'Unpaid leave') : k}<input class="i num" data-chain="${k}" value="${esc(v.join(', '))}"></label>`).join('')}</div><button class="btn pri" id="saveChains" style="margin-top:12px">${t('save')}</button></div>
+    <div class="card"><h3>${L('الإجازات الرسمية', 'Public holidays')}</h3>${hj.holidays.map(h => `<div class="li"><span class="num">${esc(h.day)}</span><div class="grow">${esc(L(h.name_ar, h.name))}</div><button class="btn bad sm" data-hdel="${h.id}">${t('del')}</button></div>`).join('')}
+      <div class="row" style="margin-top:10px"><input class="i" type="date" id="hd" style="width:auto"><input class="i" id="hn" placeholder="${L('اسم الإجازة', 'Holiday name')}" style="flex:1"><button class="btn pri" id="hadd">${t('add')}</button></div></div>
+  </div>`;
+  $$('[data-save]', el).forEach(b => b.onclick = async () => {
+    const sec = b.dataset.save; const v = JSON.parse(JSON.stringify(s[sec]));
+    $$(`[data-sec="${sec}"]`, el).forEach(i => { const path = i.dataset.k.split('.'); let o = v; while (path.length > 1) o = o[path.shift()]; o[path[0]] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? +i.value : i.value; });
+    try { await api('settingsSave', { key: sec, value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); }
+  });
+  $('#saveChains').onclick = async () => { const v = {}; $$('[data-chain]', el).forEach(i => v[i.dataset.chain] = i.value.split(',').map(x => x.trim()).filter(Boolean)); try { await api('settingsSave', { key: 'chains', value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
+  $('#hadd').onclick = async () => { try { await api('holidaySave', { day: $('#hd').value, name_ar: $('#hn').value, name: $('#hn').value }); App.go(); } catch (e) { fail(e); } };
+  $$('[data-hdel]', el).forEach(b => b.onclick = async () => { await api('holidayDelete', { id: b.dataset.hdel }).catch(fail); App.go(); });
+};
+
+/* ---------- announcements ---------- */
+App.pages.announcements = async (el) => {
+  setTitle(t('m_ann'));
+  const j = await get('announcements');
+  el.innerHTML = `<div class="card"><h3>${L('إعلان جديد', 'New announcement')}</h3><div class="form"><input class="i" id="at" placeholder="${L('العنوان', 'Title')}"><textarea class="i" id="ab" placeholder="${L('النص', 'Text')}"></textarea><label class="check"><input type="checkbox" id="ap"> ${L('تثبيت في الأعلى', 'Pin to top')}</label><button class="btn pri" id="ago" style="justify-self:start">${L('انشر لكل الموظفين', 'Publish to everyone')}</button></div></div>
+    <div class="sec"><h2>${L('الإعلانات', 'Announcements')}</h2></div><div class="card">${j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${esc(a.author || '')} · ${fmtDate(a.created_at)}</div></div><button class="btn bad sm" data-del="${a.id}">${t('del')}</button></div>`).join('') || `<div class="empty">${L('مفيش', 'None')}</div>`}</div>`;
+  $('#ago').onclick = async () => { try { await api('announce', { title: $('#at').value, body: $('#ab').value, pinned: $('#ap').checked }); toast(L('اتنشر', 'Published')); App.go(); } catch (e) { fail(e); } };
+  $$('[data-del]', el).forEach(b => b.onclick = async () => { if (await confirmBox(L('تحذف الإعلان؟', 'Delete this announcement?'))) { await api('announce', { delete: b.dataset.del }).catch(fail); App.go(); } });
+};
+
+/* ---------- audit ---------- */
+App.pages.audit = async (el) => {
+  setTitle(t('m_audit'));
+  const q = (location.hash.match(/q=([^&]*)/) || [])[1] || '';
+  const j = await get('audit', q ? { q: decodeURIComponent(q) } : {});
+  el.innerHTML = `<div class="row" style="margin-bottom:14px"><input class="i" id="aq" value="${esc(decodeURIComponent(q))}" placeholder="${t('search')}" style="width:280px"><span class="muted small">${L('سجل ثابت لكل عملية في النظام، محدش يقدر يعدله.', 'A fixed record of every action. Nobody can edit it.')}</span></div>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الوقت', 'Time')}</th><th>${L('المستخدم', 'User')}</th><th>${L('العملية', 'Action')}</th><th>${L('على', 'Target')}</th><th>${L('تفاصيل', 'Details')}</th></tr></thead><tbody>
+    ${j.rows.map(r => `<tr><td class="small num">${esc(r.at)}</td><td>${esc(r.actor || L('النظام', 'System'))} <span class="muted small num">${esc(r.actor_code || '')}</span></td><td><span class="chip">${esc(r.action)}</span></td><td class="num">${esc(r.target || '')}</td><td class="small muted" style="max-width:340px;word-break:break-word">${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
+  $('#aq').onchange = e => location.hash = '#/audit/q=' + encodeURIComponent(e.target.value);
+};

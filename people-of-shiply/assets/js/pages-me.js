@@ -1,0 +1,256 @@
+/* People of Shiply · self service pages */
+'use strict';
+
+/* ---------- home ---------- */
+App.pages.home = async (el) => {
+  setTitle(t('m_home'));
+  const j = await get('home'); const me = App.me; const td = j.today; const rec = td.record;
+  const hour = new Date().getHours();
+  const hello = hour < 12 ? L('صباح الخير', 'Good morning') : L('مساء الخير', 'Good evening');
+  let attLine, attBtn;
+  if (td.leave) { attLine = L('انت في إجازة النهارده', 'You are on leave today'); attBtn = ''; }
+  else if (!td.workday) { attLine = L('النهارده إجازة رسمية أو عطلة أسبوعية', 'Today is a day off'); attBtn = ''; }
+  else if (!rec || !rec.check_in) { attLine = L(`الشيفت ${td.shift[0]} إلى ${td.shift[1]}. لسه مسجلتش حضور.`, `Shift ${td.shift[0]} to ${td.shift[1]}. Not checked in yet.`); attBtn = `<a class="btn yel lg" href="#/attendance">${L('سجل حضورك', 'Check in')}</a>`; }
+  else if (!rec.check_out) { attLine = L(`حضرت ${fmtTime(rec.check_in)}`, `Checked in at ${fmtTime(rec.check_in)}`) + (rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''); attBtn = `<a class="btn yel" href="#/attendance">${L('سجل انصرافك', 'Check out')}</a>`; }
+  else { attLine = L(`حضور ${fmtTime(rec.check_in)} · انصراف ${fmtTime(rec.check_out)}`, `In ${fmtTime(rec.check_in)} · Out ${fmtTime(rec.check_out)}`); attBtn = ''; }
+  const lv = j.leave;
+  el.innerHTML = `
+    <div class="card hero"><div class="row sb"><div class="stack" style="gap:6px"><h2 style="font-size:24px">${hello}، ${esc((nm(me) || '').split(' ')[0])}</h2>
+      <div class="muted">${new Date().toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div>${attLine}</div></div>${attBtn}</div></div>
+    ${j.probation ? `<div class="card" style="margin-top:16px;border-color:#F3D9A6;background:var(--warn-bg)"><b>${L('انت في فترة الاختبار', 'You are on probation')}</b> · ${L('بتخلص', 'ends')} ${fmtDate(j.probation.end)} (${j.probation.days_left} ${t('days')})</div>` : ''}
+    <div class="grid g4" style="margin-top:16px">
+      <div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${lv.remaining}</span><span class="l">${L('من', 'of')} ${lv.entitlement + lv.carried} · ${L('عارضة', 'casual')} ${lv.casual_used}/${lv.casual_limit}</span></div>
+      <a class="card stat" href="#/approvals"><span class="l">${L('موافقات مستنياك', 'Waiting for your approval')}</span><span class="v num">${j.inbox.length}</span><span class="l">${t('m_appr')}</span></a>
+      <a class="card stat" href="#/documents"><span class="l">${L('مستندات مستنية توقيع', 'Documents to sign')}</span><span class="v num">${j.my_documents.length}</span><span class="l">${t('m_docs')}</span></a>
+      <a class="card stat" href="#/policies"><span class="l">${L('سياسات محتاجة موافقتك', 'Policies to agree')}</span><span class="v num">${j.policies.length}</span><span class="l">${t('m_pol')}</span></a>
+    </div>
+    ${j.hr ? `<div class="sec"><h2>${L('نظرة الموارد البشرية', 'HR overview')}</h2></div><div class="grid g4">
+      <a class="card stat" href="#/people"><span class="l">${L('عدد الموظفين', 'Headcount')}</span><span class="v num">${j.hr.headcount}</span><span class="l">${L('حاضر النهارده', 'present today')} ${j.hr.present_today}</span></a>
+      <a class="card stat" href="#/documents/status=waiting"><span class="l">${L('في انتظار نسخة موقعة', 'Waiting for signed copy')}</span><span class="v num">${j.hr.waiting_signature}</span><span class="l">${L('محتاج مراجعة', 'to verify')} ${j.hr.to_verify}</span></a>
+      <div class="card stat"><span class="l">${L('عقود لسه متمضتش', 'Contracts not signed')}</span><span class="v num">${j.hr.unsigned_contracts}</span><span class="l">${L('في فترة اختبار', 'on probation')} ${j.hr.on_probation}</span></div>
+      <div class="card"><h3>${L('فترات اختبار قربت تخلص', 'Probation ending soon')}</h3>${j.hr.probation_ending.length ? j.hr.probation_ending.map(p => `<a class="li" href="#/people/${p.id}"><div class="grow"><div class="t">${esc(nm(p))}</div><div class="s">${fmtDate(p.probation_end)}</div></div></a>`).join('') : `<div class="muted small">${L('مفيش', 'None')}</div>`}</div>
+    </div>` : ''}
+    ${j.team ? `<div class="sec"><h2>${t('m_team')}</h2><div class="sp"></div><a class="btn ghost sm" href="#/team">${L('التفاصيل', 'Details')}</a></div><div class="grid g3">
+      <div class="card stat"><span class="l">${L('حجم الفريق', 'Team size')}</span><span class="v num">${j.team.size}</span></div>
+      <div class="card stat"><span class="l">${L('حاضر النهارده', 'Present today')}</span><span class="v num">${j.team.present}</span></div>
+      <div class="card stat"><span class="l">${L('متأخر', 'Late')}</span><span class="v num">${j.team.late}</span></div></div>` : ''}
+    <div class="grid g2" style="margin-top:16px">
+      <div class="card"><h3>${L('مطلوب منك', 'For you to do')}</h3>
+        ${j.inbox.map(r => `<a class="li" href="#/approvals"><span class="chip warn">${t('rt_' + r.type)}</span><div class="grow"><div class="t">${esc(nm(r))}</div><div class="s">${reqSummary(r)}</div></div></a>`).join('')}
+        ${j.my_documents.map(d => `<a class="li" href="#/documents/${d.id}">${chip(d.status)}<div class="grow"><div class="t">${esc(d.title)}</div><div class="s num">${esc(d.number)}</div></div></a>`).join('')}
+        ${j.policies.map(p => `<a class="li" href="#/policies/${p.id}"><span class="chip yel">${L('سياسة', 'Policy')}</span><div class="grow"><div class="t">${esc(L(p.title_ar, p.title))}</div><div class="s">${L('اقرأ ووافق', 'Read and agree')}</div></div></a>`).join('')}
+        ${!j.inbox.length && !j.my_documents.length && !j.policies.length ? `<div class="muted">${L('كله تمام، مفيش حاجة مستنياك', 'All clear, nothing waiting for you')}</div>` : ''}
+      </div>
+      <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
+    </div>
+    <div class="sec"><h2>${L('طلبات سريعة', 'Quick requests')}</h2></div>
+    <div class="row">${['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'].map(k => `<button class="btn ghost" data-new="${k}">${t('rt_' + k)}</button>`).join('')}</div>`;
+  $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
+};
+
+/* ---------- attendance (check in with location and selfie) ---------- */
+App.pages.attendance = async (el) => {
+  setTitle(t('m_att'));
+  const month = (location.hash.split('month=')[1] || '').slice(0, 7) || todayISO().slice(0, 7);
+  const [td, m] = await Promise.all([get('attToday'), get('attMonth', { month })]);
+  const rec = td.record; const done = rec && rec.check_out; const isIn = rec && rec.check_in;
+  el.innerHTML = `<div class="grid g2">
+    <div class="card"><div class="punch">
+      <div class="clock num" id="clk"></div>
+      <div class="muted">${L('الشيفت', 'Shift')} <span class="num">${td.shift[0]} – ${td.shift[1]}</span>${td.field_work ? ` · <span class="chip info">${L('عمل ميداني', 'Field work')}</span>` : ''}</div>
+      ${td.leave ? `<div class="chip info">${L('انت في إجازة النهارده', 'You are on leave today')}</div>` : ''}
+      ${isIn ? `<div>${L('حضور', 'In')} <b class="num">${fmtTime(rec.check_in)}</b>${rec.site ? ' · ' + esc(rec.site) : ''}${rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''}${done ? ` · ${L('انصراف', 'Out')} <b class="num">${fmtTime(rec.check_out)}</b>` : ''}</div>` : ''}
+      <div class="geo"><span class="ring wait" id="ring"></span><span id="geoTxt">${L('بنحدد موقعك…', 'Finding your location…')}</span></div>
+      <div class="cam hidden" id="cam"><video id="vid" playsinline autoplay muted></video></div>
+      <input type="file" accept="image/*" capture="user" id="camFile" class="hidden">
+      ${done ? `<div class="chip good">${L('يومك اتسجل كامل', 'Your day is recorded')}</div>` : `<button class="btn ${isIn ? 'pri' : 'yel'} lg" id="punchBtn" disabled>${isIn ? L('سجل انصراف', 'Check out') : L('سجل حضور', 'Check in')}</button>`}
+      <p class="muted small" style="max-width:360px">${L('الموقع والصورة بيتسجلوا لحظة الحضور بس، ومحدش بيشوفهم غير مديرك المباشر والموارد البشرية.', 'Location and selfie are taken only at check in and seen only by your manager and HR.')}</p>
+    </div></div>
+    <div class="card"><h3>${L('ملخص الشهر', 'This month')}<span class="sp"></span><input type="month" class="i" id="mon" value="${month}" style="width:auto;padding:4px 8px"></h3>
+      <div class="grid g3">
+        <div class="stat"><span class="v num">${m.summary.present}</span><span class="l">${t('present')}</span></div>
+        <div class="stat"><span class="v num">${m.summary.late}</span><span class="l">${t('late')} (${L('مسموح', 'allowed')} ${m.summary.late_allowed})</span></div>
+        <div class="stat"><span class="v num">${m.summary.absent}</span><span class="l">${t('absent')}</span></div>
+        <div class="stat"><span class="v num">${m.summary.leave}</span><span class="l">${t('leave')}</span></div>
+        <div class="stat"><span class="v num">${m.summary.late_minutes}</span><span class="l">${L('دقايق تأخير', 'late minutes')}</span></div>
+        <div class="stat"><span class="v num">${m.summary.rate}%</span><span class="l">${L('نسبة الالتزام', 'attendance rate')}</span></div>
+      </div>
+      <div class="row" style="margin-top:14px"><button class="btn ghost sm" data-new="correction">${t('rt_correction')}</button><button class="btn ghost sm" data-new="wfh">${t('rt_wfh')}</button><button class="btn ghost sm" data-new="early_leave">${t('rt_early_leave')}</button><button class="btn ghost sm" data-new="overtime">${t('rt_overtime')}</button></div>
+    </div></div>
+    <div class="sec"><h2>${L('أيام الشهر', 'Days')}</h2></div>
+    <div class="card">${calendar(m.days)}</div>`;
+  $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
+  $('#mon').onchange = e => { location.hash = '#/attendance/month=' + e.target.value; };
+  const clk = $('#clk'); const tick = () => { if (clk.isConnected) { clk.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); setTimeout(tick, 1000); } }; tick();
+  if (done || !$('#punchBtn')) { $('#ring').className = 'ring ok'; $('#geoTxt').textContent = ''; return; }
+  // location
+  let pos = null, stream = null, selfie = null;
+  const near = (p) => { let best = null; for (const s of td.sites) { const d = dist(p.latitude, p.longitude, s.lat, s.lng); if (!best || d < best.d) best = { s, d }; } return best; };
+  const setGeo = (p) => {
+    pos = p; const n = near(p.coords); const ok = td.field_work || (n && n.d <= n.s.radius);
+    $('#ring').className = 'ring ' + (ok ? 'ok' : 'no');
+    $('#geoTxt').innerHTML = n ? (ok && n.d <= n.s.radius ? L(`انت في ${esc(n.s.name)} (${Math.round(n.d)} م)`, `You are at ${esc(n.s.name)} (${Math.round(n.d)} m)`) : td.field_work ? L('عمل ميداني: الحضور مسموح من أي مكان', 'Field work: check in allowed anywhere') : L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. لازم تبقى في حدود ${n.s.radius} متر.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You must be within ${n.s.radius} m.`)) : L('مفيش مواقع متسجلة', 'No sites set up');
+    $('#punchBtn').disabled = !ok;
+  };
+  if (!navigator.geolocation) { $('#geoTxt').textContent = L('الجهاز ده مش بيدعم تحديد الموقع', 'This device has no location'); }
+  else navigator.geolocation.watchPosition(setGeo, err => { $('#ring').className = 'ring no'; $('#geoTxt').textContent = L('اسمح للتطبيق باستخدام الموقع من إعدادات المتصفح', 'Allow location for this site in your browser settings'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+  const snap = () => { const v = $('#vid'); const c = document.createElement('canvas'); const w = 480, h = Math.round(480 * (v.videoHeight / v.videoWidth || 4 / 3)); c.width = w; c.height = h; const x = c.getContext('2d'); x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); return c.toDataURL('image/jpeg', .72); };
+  const stop = () => stream && stream.getTracks().forEach(tk => tk.stop());
+  const send = async (img) => {
+    const b = $('#punchBtn'); busy(b, true);
+    try {
+      const r = await api('punch', { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0), selfie: img || '' });
+      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة`, `Checked in, ${r.late_minutes} min late`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) : L('اتسجل انصرافك', 'Checked out'));
+      stop(); App.go(); App.refreshBadges();
+    } catch (e) { fail(e); busy(b, false); }
+  };
+  $('#punchBtn').onclick = async () => {
+    if (!pos) return;
+    if (isIn || !td.selfie_required) return send('');
+    if (selfie) return send(selfie);
+    if (stream) { selfie = snap(); return send(selfie); }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 } }, audio: false });
+      $('#vid').srcObject = stream; $('#cam').classList.remove('hidden'); $('#punchBtn').textContent = L('صور وسجل الحضور', 'Take selfie and check in');
+    } catch {
+      $('#camFile').click();
+    }
+  };
+  $('#camFile').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); const w = 480; c.width = w; c.height = Math.round(w * img.height / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); selfie = c.toDataURL('image/jpeg', .72); send(selfie); }; img.src = URL.createObjectURL(f); };
+};
+function dist(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180; const x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(x))); }
+function calendar(days) {
+  if (!days.length) return `<div class="empty">${L('مفيش أيام', 'No days')}</div>`;
+  const heads = App.lang === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+  const first = new Date(days[0].day + 'T00:00:00').getDay();
+  return `<div class="cal">${heads.map(h => `<div class="h">${h}</div>`).join('')}${'<div></div>'.repeat(first)}${days.map(d => `<div class="d ${d.state}" title="${esc(d.flags || '')}"><b class="num">${+d.day.slice(8)}</b>${d.state === 'leave' ? t('lt_' + d.leave_type) : d.check_in ? `<span class="num">${fmtTime(d.check_in)}${d.check_out ? '–' + fmtTime(d.check_out) : ''}</span>` : d.state === 'absent' ? t('absent') : ''}${d.late_minutes ? `<div class="num">+${d.late_minutes}</div>` : ''}</div>`).join('')}</div>`;
+}
+
+/* ---------- requests ---------- */
+const REQ_FORMS = {
+  leave: (b) => `<label class="f">${L('نوع الإجازة', 'Leave type')}<select class="i" name="leave_type">${['annual', 'casual', 'sick', 'unpaid', 'emergency', 'marriage', 'bereavement', 'hajj', 'exams', 'childbirth'].map(k => `<option value="${k}">${t('lt_' + k)}</option>`).join('')}</select></label>
+    <div class="form two"><label class="f">${L('من', 'From')}<input class="i" type="date" name="from" value="${todayISO()}"></label><label class="f">${L('إلى', 'To')}<input class="i" type="date" name="to" value="${todayISO()}"></label></div>
+    ${b ? `<div class="muted small">${L('رصيدك', 'Your balance')}: <b class="num">${b.remaining}</b> ${t('days')} · ${L('عارضة', 'casual')} ${b.casual_used}/${b.casual_limit}</div>` : ''}`,
+  overtime: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('عدد الساعات', 'Hours')}<input class="i" type="number" step="0.5" min="0.5" max="4" name="hours" value="1"></label></div><label class="check"><input type="checkbox" name="night"> ${L('ساعات ليلية', 'Night hours')}</label>`,
+  advance: () => `<div class="form two"><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"></label><label class="f">${L('عدد الأقساط', 'Instalments')}<select class="i" name="instalments">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label></div>`,
+  letter: () => `<label class="f">${L('نوع الخطاب', 'Letter type')}<select class="i" name="letter_type">${['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'].map(k => `<option value="${k}">${t('lr_' + k)}</option>`).join('')}</select></label><label class="f">${L('موجه إلى', 'Addressed to')}<input class="i" name="addressed_to" placeholder="${L('مثلا: البنك الأهلي المصري', 'e.g. National Bank of Egypt')}"></label>`,
+  correction: () => `<label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}" max="${todayISO()}"></label><div class="form two"><label class="f">${L('وقت الحضور', 'Check in time')}<input class="i" type="time" name="check_in"></label><label class="f">${L('وقت الانصراف', 'Check out time')}<input class="i" type="time" name="check_out"></label></div>`,
+  wfh: () => `<label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label>`,
+  early_leave: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('وقت الانصراف', 'Leave at')}<input class="i" type="time" name="time" value="15:00"></label></div>`,
+  expense: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"></label></div><label class="f">${L('النوع', 'Category')}<select class="i" name="category">${[['transport', 'مواصلات', 'Transport'], ['fuel', 'بنزين', 'Fuel'], ['client_meeting', 'مقابلة عميل', 'Client meeting'], ['other', 'أخرى', 'Other']].map(([k, a, e]) => `<option value="${k}">${L(a, e)}</option>`).join('')}</select></label>`,
+};
+function fitPage(wrap) { const pg = wrap && $('.page', wrap); if (!pg) return; const f = () => { if (!pg.isConnected) return removeEventListener('resize', f); pg.style.zoom = Math.min(1, (wrap.clientWidth - 40) / 794); }; f(); addEventListener('resize', f); }
+async function newRequest(type, after) {
+  let bal = null; if (type === 'leave') bal = (await get('leaveBalance')).balance;
+  const { el, close } = modal({ title: L('طلب جديد: ', 'New request: ') + t('rt_' + type), body: `<div class="form">${REQ_FORMS[type](bal)}<label class="f">${L('السبب أو ملاحظات', 'Reason or notes')}<textarea class="i" name="reason"></textarea></label></div>`,
+    foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-send>${t('send')}</button>` });
+  $('[data-send]', el).onclick = async (e) => {
+    const data = formData(el); busy(e.target, true);
+    try { await api('requestCreate', { type, data }); close(); toast(L('اتبعت الطلب', 'Request sent')); after && after(); } catch (er) { fail(er); busy(e.target, false); }
+  };
+}
+App.pages.requests = async (el) => {
+  setTitle(t('m_req'));
+  const j = await get('requests'); const b = j.balance;
+  el.innerHTML = `<div class="grid g4"><div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${b.remaining}</span></div><div class="card stat"><span class="l">${L('المستخدم', 'Used')}</span><span class="v num">${b.used}</span></div><div class="card stat"><span class="l">${L('قيد الموافقة', 'Pending')}</span><span class="v num">${b.pending}</span></div><div class="card stat"><span class="l">${L('عارضة', 'Casual')}</span><span class="v num">${b.casual_used}/${b.casual_limit}</span></div></div>
+    <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div><div class="row">${Object.keys(REQ_FORMS).map(k => `<button class="btn ghost" data-new="${k}">${t('rt_' + k)}</button>`).join('')}</div>
+    <div class="sec"><h2>${L('طلباتي', 'My requests')}</h2></div>
+    <div class="stack">${j.requests.length ? j.requests.map(r => reqCard(r, true)).join('') : `<div class="card empty">${L('مفيش طلبات لسه', 'No requests yet')}</div>`}</div>`;
+  $$('[data-new]', el).forEach(x => x.onclick = () => newRequest(x.dataset.new, () => App.go()));
+  $$('[data-cancel]', el).forEach(x => x.onclick = async () => { if (await confirmBox(L('تلغي الطلب ده؟', 'Cancel this request?'))) { await api('requestCancel', { id: x.dataset.cancel }).catch(fail); App.go(); } });
+};
+function reqCard(r, mine) {
+  const steps = (r.chain || []).map((s, i) => { const cls = r.status === 'rejected' && i === r.step ? 'bad' : (i < r.step || r.status === 'approved') ? 'done' : (i === r.step && r.status === 'pending' ? 'now' : ''); return `<div class="st ${cls}">${stepLabel(s)}</div>`; }).join('');
+  const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || '')}: ${esc(a.note)}</div>`).join('');
+  return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div>
+    <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}
+    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && r.status === 'pending' ? `<button class="btn bad sm" data-cancel="${r.id}">${L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
+}
+
+/* ---------- my file ---------- */
+App.pages.me = async (el) => { setTitle(t('m_file')); await employeeView(el, App.me.id, true); };
+
+/* ---------- documents ---------- */
+App.pages.documents = async (el, arg) => {
+  if (arg && /^\d+$/.test(arg)) return documentView(el, +arg);
+  const admin = App.me.perms.includes('docs.issue') || App.me.perms.includes('docs.verify');
+  setTitle(admin ? t('m_alldocs') : t('m_docs'));
+  const status = (arg.match(/status=(\w+)/) || [])[1] || '';
+  const j = await get('documents', status ? { status } : {});
+  const c = j.counts;
+  el.innerHTML = `${admin ? `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('كل مستند بيطلع من النظام بيفضل مستني النسخة الموقعة لحد ما تترفع وتتراجع.', 'Every generated document waits until its signed copy is uploaded and verified.')}</div><button class="btn pri" id="issue">${L('إصدار مستند', 'Issue a document')}</button></div>` : ''}
+    <div class="tabs">${[['', t('all')], ['waiting', t('st_waiting')], ['uploaded', t('st_uploaded')], ['verified', t('st_verified')], ['rejected', t('st_rejected')]].map(([k, l]) => `<button class="${status === k ? 'on' : ''}" data-s="${k}">${l}${k && c[k] ? ` <span class="chip">${c[k]}</span>` : ''}</button>`).join('')}</div>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('المستند', 'Document')}</th>${admin ? `<th>${L('الموظف', 'Employee')}</th>` : ''}<th>${L('الحالة', 'Status')}</th><th>${L('اتصدر', 'Issued')}</th></tr></thead><tbody>
+    ${j.documents.length ? j.documents.map(d => `<tr class="click" data-id="${d.id}"><td class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</td><td>${esc(d.title)}</td>${admin ? `<td>${esc(nm(d))} <span class="muted small num">${esc(d.code)}</span></td>` : ''}<td>${chip(d.status)}</td><td class="small">${fmtDate(d.issued_at)}</td></tr>`).join('') : `<tr><td colspan="5" class="empty">${L('مفيش مستندات', 'No documents')}</td></tr>`}
+    </tbody></table></div>`;
+  $$('[data-s]', el).forEach(b => b.onclick = () => location.hash = '#/documents/' + (b.dataset.s ? 'status=' + b.dataset.s : ''));
+  $$('tr[data-id]', el).forEach(r => r.onclick = () => location.hash = '#/documents/' + r.dataset.id);
+  $('#issue') && ($('#issue').onclick = () => issueDocDialog());
+};
+function docPage(d) {
+  return `<div class="page"><div class="ph"><span class="logo">Ship<b>ly</b></span><div class="no"><div class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</div><div>People of Shiply</div></div></div>
+    <div class="pb">${d.body}</div><div class="pf"><span>${esc(d.number)}</span><span>${L('مستند صادر من نظام People of Shiply · لا يعتد به إلا بعد التوقيع', 'Issued by People of Shiply · valid only once signed')}</span></div></div>`;
+}
+async function documentView(el, id) {
+  const j = await get('document', { id }); const d = j.document;
+  setTitle(d.title);
+  const steps = [
+    ['issued', L('اتصدر واتقفل', 'Issued and locked'), d.issued_at, d.issued_by_name],
+    ['waiting', L('في انتظار التوقيع', 'Waiting for signature'), null, null],
+    ['uploaded', L('النسخة الموقعة اترفعت', 'Signed copy uploaded'), d.uploaded_at, d.uploaded_by_name],
+    ['verified', L('اتراجع واتعتمد', 'Verified and active'), d.status === 'verified' ? d.verified_at : null, d.status === 'verified' ? d.verified_by_name : null],
+  ];
+  const order = { waiting: 1, rejected: 1, uploaded: 2, verified: 3, voided: 0 }[d.status];
+  el.innerHTML = `<div class="row" style="margin-bottom:12px"><a class="btn ghost sm" href="#/documents">← ${t('back')}</a><div class="sp" style="flex:1"></div>${chip(d.status)}</div>
+  <div class="grid" style="grid-template-columns:minmax(0,1fr) 320px;align-items:start">
+    <div class="docwrap" id="docPrev">${docPage(d)}</div>
+    <div class="stack">
+      <div class="card"><h3>${esc(d.title)}</h3><div class="muted small num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</div><div style="margin-top:6px">${esc(nm(j.employee))}</div>
+        <div class="tl" style="margin-top:14px">${steps.map((s, i) => `<div class="st ${i < order || (i === order && d.status === 'verified') ? 'done' : i === order ? 'now' : ''}"><b>${s[1]}</b>${s[2] ? `<div class="s small muted">${fmtDT(s[2])}${s[3] ? ' · ' + esc(s[3]) : ''}</div>` : ''}</div>`).join('')}</div>
+        ${d.status === 'rejected' ? `<div class="chip bad" style="white-space:normal">${L('اترفضت', 'Rejected')}: ${esc(d.reject_reason)}</div>` : ''}
+      </div>
+      <div class="card stack">
+        <button class="btn pri" id="print">🖨 ${L('اطبع للتوقيع', 'Print for signature')}</button>
+        ${d.can_upload ? `<label class="btn yel" style="cursor:pointer">⬆ ${L('ارفع النسخة الموقعة', 'Upload signed copy')}<input type="file" id="up" accept="application/pdf,image/*" class="hidden"></label><div class="muted small">${L('PDF أو صورة، لحد 10 ميجا', 'PDF or photo, up to 10 MB')}</div>` : ''}
+        ${d.has_file ? `<a class="btn ghost" href="api/?a=docFile&id=${d.id}" target="_blank">📄 ${L('افتح النسخة الموقعة', 'Open signed copy')}</a>` : ''}
+        ${d.can_verify ? `<div class="row"><button class="btn good" id="ver" style="flex:1">${L('مطابقة، اعتمد', 'Matches, verify')}</button><button class="btn bad" id="rej">${t('reject')}</button></div><div class="muted small">${L('قارن النسخة الموقعة بالمستند الصادر: الصفحات كاملة، مفيش تعديلات بخط اليد، والتوقيعات موجودة.', 'Compare the signed copy with the issued document: all pages, no handwritten changes, all signatures present.')}</div>` : ''}
+        ${d.history.length ? `<div class="small muted">${L('نسخ سابقة', 'Earlier revisions')}: ${d.history.map(h => `<a href="#/documents/${h.id}">R${h.revision}</a>`).join(' · ')}</div>` : ''}
+      </div>
+    </div></div>`;
+  if (innerWidth < 1100) { el.querySelector('.grid').style.gridTemplateColumns = '1fr'; }
+  fitPage($('#docPrev'));
+  $('#print').onclick = () => { $('#printArea').innerHTML = docPage(d); window.print(); };
+  $('#up') && ($('#up').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; const fd = new FormData(); fd.append('id', d.id); fd.append('file', f); try { await api('docUpload', fd); toast(L('اترفعت، مستنية المراجعة', 'Uploaded, waiting for verification')); App.go(); } catch (er) { fail(er); } });
+  $('#ver') && ($('#ver').onclick = async () => { try { await api('docVerify', { id: d.id }); toast(L('اتعتمد المستند', 'Document verified')); App.go(); } catch (er) { fail(er); } });
+  $('#rej') && ($('#rej').onclick = () => { const { el: m, close } = modal({ title: L('رفض النسخة الموقعة', 'Reject signed copy'), body: `<label class="f">${L('السبب', 'Reason')}<textarea class="i" name="reason" placeholder="${L('مثلا: صفحة ناقصة، تعديل بخط اليد', 'e.g. missing page, handwritten change')}"></textarea></label><p class="muted small">${L('هيتصدر نسخة جديدة بنفس الرقم ومراجعة جديدة.', 'A new revision is issued under the same number.')}</p>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn bad" data-go>${t('reject')}</button>` }); $('[data-go]', m).onclick = async () => { try { const r = await api('docReject', { id: d.id, reason: $('[name=reason]', m).value }); close(); location.hash = '#/documents/' + (r.new_id || d.id); } catch (er) { fail(er); } }; });
+}
+
+/* ---------- policies ---------- */
+App.pages.policies = async (el, arg) => {
+  setTitle(t('m_pol'));
+  const j = await get('policies'); const manage = App.me.perms.includes('policies.manage');
+  if (arg && /^\d+$/.test(arg)) {
+    const p = j.policies.find(x => x.id == arg); if (!p) return location.hash = '#/policies';
+    setTitle(L(p.title_ar, p.title));
+    el.innerHTML = `<a class="btn ghost sm" href="#/policies">← ${t('back')}</a><div class="card" style="margin-top:12px"><div class="row sb"><h2>${esc(L(p.title_ar, p.title))}</h2><span class="chip">${L('نسخة', 'Version')} ${p.version}</span></div>
+      <div class="muted small" style="margin:6px 0 14px">${L('اتنشرت', 'Published')} ${fmtDate(p.published_at)}</div><div class="policy-body">${esc(L(p.body_ar, p.body))}</div>
+      <div class="row" style="margin-top:16px">${p.my_ack ? `<span class="chip good">✓ ${L('وافقت', 'You agreed')} ${fmtDT(p.my_ack)}</span>` : `<button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}
+      ${manage ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="rep">${L('مين وافق', 'Who agreed')}</button>` : ''}</div></div>`;
+    $('#ack') && ($('#ack').onclick = async () => { await api('policyAck', { id: p.id }).catch(fail); toast(L('شكرا، اتسجلت موافقتك', 'Thanks, your agreement is recorded')); App.refreshBadges(); App.go(); });
+    $('#edit') && ($('#edit').onclick = () => policyDialog(p));
+    $('#rep') && ($('#rep').onclick = async () => { const r = await get('policyReport', { id: p.id }); modal({ title: L('الموافقات على ', 'Agreements: ') + esc(L(p.title_ar, p.title)), body: `<div class="tablewrap"><table class="tbl"><tbody>${r.people.map(x => `<tr><td class="num">${esc(x.code)}</td><td>${esc(nm(x))}</td><td>${x.acked_at ? `<span class="chip good">${fmtDT(x.acked_at)}</span>` : `<span class="chip bad">${L('لسه', 'Not yet')}</span>`}</td></tr>`).join('')}</tbody></table></div>` }); });
+    return;
+  }
+  el.innerHTML = `${manage ? `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('أي تعديل في نص السياسة بيعمل نسخة جديدة ويطلب موافقة الكل من تاني.', 'Any change to a policy text creates a new version and asks everyone to agree again.')}</div><button class="btn pri" id="newPol">${L('سياسة جديدة', 'New policy')}</button></div>` : ''}
+    <div class="grid g3">${j.policies.map(p => `<a class="card" href="#/policies/${p.id}"><div class="row sb"><b>${esc(L(p.title_ar, p.title))}</b>${p.my_ack ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('محتاج موافقتك', 'Needs you')}</span>`}</div>
+      <div class="muted small" style="margin-top:6px">${L('نسخة', 'Version')} ${p.version} · ${fmtDate(p.published_at)}</div>
+      ${manage && p.total ? `<div style="margin-top:10px" class="small">${L('وافق', 'Agreed')} <span class="num">${p.acked_count}/${p.total}</span><div class="bar"><i style="width:${Math.round(100 * p.acked_count / p.total)}%"></i></div></div>` : ''}</a>`).join('')}</div>`;
+  $('#newPol') && ($('#newPol').onclick = () => policyDialog());
+};
+function policyDialog(p = {}) {
+  const { el, close } = modal({ title: p.id ? t('edit') : L('سياسة جديدة', 'New policy'), wide: true, body: `<div class="form two"><label class="f">${L('العنوان بالعربي', 'Title (Arabic)')}<input class="i" name="title_ar" value="${esc(p.title_ar || '')}"></label><label class="f">${L('العنوان بالإنجليزي', 'Title (English)')}<input class="i" name="title" value="${esc(p.title || '')}"></label>
+    <label class="f">${L('النص بالعربي', 'Text (Arabic)')}<textarea class="i" name="body_ar" style="min-height:220px">${esc(p.body_ar || '')}</textarea></label><label class="f">${L('النص بالإنجليزي', 'Text (English)')}<textarea class="i" name="body" style="min-height:220px">${esc(p.body || '')}</textarea></label>
+    <label class="f">${L('التصنيف', 'Category')}<input class="i" name="category" value="${esc(p.category || '')}"></label><label class="check"><input type="checkbox" name="active" ${p.active === 0 ? '' : 'checked'}> ${L('منشورة', 'Published')}</label></div>`,
+    foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  $('[data-go]', el).onclick = async () => { try { const r = await api('policySave', { id: p.id || 0, ...formData(el) }); close(); toast(L('اتحفظت', 'Saved')); location.hash = '#/policies/' + r.id; App.go(); } catch (e) { fail(e); } };
+}

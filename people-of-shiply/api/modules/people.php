@@ -1,0 +1,156 @@
+<?php
+// Employees, departments, org chart, onboarding and offboarding checklists
+declare(strict_types=1);
+
+function employeeRow(int $id): array { $e = one('SELECT * FROM employees WHERE id = ?', [$id]); if (!$e) fail('not_found', 404); return $e; }
+
+function a_employees(): array {
+  $u = requireUser();
+  $rows = all("SELECT e.*, d.name AS dept, d.name_ar AS dept_ar, m.name AS manager_name, m.name_ar AS manager_name_ar FROM employees e
+    LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN employees m ON m.id = e.manager_id
+    WHERE e.status != 'left' OR ? = 1 ORDER BY e.code", [arg('with_left') ? 1 : 0]);
+  $rows = array_values(array_filter($rows, fn($e) => canSeeEmployee($u, $e)));
+  return ['employees' => array_map(fn($e) => publicEmployee($e, $u), $rows)];
+}
+
+function a_employee(): array {
+  $u = requireUser();
+  $e = employeeRow((int) arg('id'));
+  need(canSeeEmployee($u, $e));
+  $out = ['employee' => publicEmployee($e, $u)];
+  $d = one('SELECT name, name_ar FROM departments WHERE id = ?', [$e['department_id']]); $out['employee']['dept'] = $d['name'] ?? ''; $out['employee']['dept_ar'] = $d['name_ar'] ?? '';
+  $out['employee']['manager'] = $e['manager_id'] ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$e['manager_id']]) : null;
+  $out['reports'] = all("SELECT id, code, name, name_ar, title FROM employees WHERE manager_id = ? AND status != 'left'", [$e['id']]);
+  $out['documents'] = all('SELECT id, number, revision, title, tkey, status, issued_at, uploaded_at, verified_at FROM documents WHERE employee_id = ? ORDER BY id DESC', [$e['id']]);
+  $out['requests'] = all('SELECT id, type, status, created_at, data FROM requests WHERE employee_id = ? ORDER BY id DESC LIMIT 20', [$e['id']]);
+  $out['leave'] = leaveBalance($e);
+  $out['checklists'] = all('SELECT * FROM checklists WHERE employee_id = ? ORDER BY kind, id', [$e['id']]);
+  $out['policies'] = array_map(fn($p) => ['id' => $p['id'], 'title' => $p['title'], 'title_ar' => $p['title_ar'], 'version' => $p['version'],
+    'acked' => val('SELECT acked_at FROM policy_acks WHERE policy_id = ? AND version = ? AND employee_id = ?', [$p['id'], $p['version'], $e['id']])],
+    all('SELECT * FROM policies WHERE active = 1 ORDER BY id'));
+  $out['attendance'] = attSummary((int) $e['id'], date('Y-m'));
+  return $out;
+}
+
+function newActivationCode(): string { $c = ''; $alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; for ($i = 0; $i < 8; $i++) $c .= $alpha[random_int(0, strlen($alpha) - 1)]; return $c; }
+
+function a_employeeSave(): array {
+  $u = requireUser();
+  need(can($u, 'people.edit'));
+  $id = (int) arg('id', 0);
+  $f = (array) arg('employee', []);
+  $allowed = ['code', 'name', 'name_ar', 'title', 'department_id', 'manager_id', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'address',
+    'emergency_contact', 'gender', 'hire_date', 'contract_type', 'probation_months', 'site_id', 'field_work', 'shift_start', 'shift_end', 'basic', 'allowances',
+    'insured_wage', 'bank_account', 'disability', 'carried_leave'];
+  $row = [];
+  foreach ($allowed as $k) if (array_key_exists($k, $f)) $row[$k] = is_string($f[$k]) ? trim(mb_substr($f[$k], 0, 300)) : $f[$k];
+  foreach (['department_id', 'manager_id', 'site_id'] as $k) if (isset($row[$k]) && !$row[$k]) $row[$k] = null;
+  foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
+  foreach (['probation_months', 'field_work', 'disability'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
+  if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
+  if (isset($row['role']) && !in_array($row['role'], ['employee', 'hr', 'finance', 'sales', 'sales_manager', 'ceo', 'admin'], true)) fail('bad_role');
+  if (isset($row['role']) && $row['role'] === 'ceo' && $u['role'] !== 'ceo') fail('not_allowed', 403);
+  if ($id && $id == $u['id']) { unset($row['role'], $row['basic'], $row['allowances'], $row['insured_wage']); } // nobody changes own role or pay
+  if (isset($row['code'])) {
+    $row['code'] = strtoupper($row['code']);
+    if (!preg_match('/^[A-Z0-9-]{2,20}$/', $row['code'])) fail('bad_code');
+    if (val('SELECT COUNT(*) FROM employees WHERE UPPER(code) = ? AND id != ?', [$row['code'], $id])) fail('code_taken');
+  }
+  if (isset($row['manager_id']) && $id && (int) $row['manager_id'] === $id) fail('bad_manager');
+  if ($id) {
+    $old = employeeRow($id);
+    if (isset($row['hire_date']) || isset($row['probation_months'])) {
+      if ($old['status'] === 'probation') $row['probation_end'] = addMonths($row['hire_date'] ?? $old['hire_date'], (int) ($row['probation_months'] ?? $old['probation_months']));
+    }
+    update('employees', $id, $row);
+    $changed = array_keys(array_filter($row, fn($v, $k) => (string) ($old[$k] ?? '') !== (string) $v, ARRAY_FILTER_USE_BOTH));
+    audit('employee_updated', $old['code'], array_values(array_intersect($changed, ['basic', 'allowances', 'insured_wage', 'role', 'manager_id', 'title', 'bank_account'])) ?: $changed);
+    return ['id' => $id];
+  }
+  foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);
+  $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
+  $row['status'] = 'probation';
+  $row['probation_end'] = addMonths($row['hire_date'], (int) $row['probation_months']);
+  $row['activation_code'] = newActivationCode();
+  $row['created_at'] = now();
+  $newId = insert('employees', $row);
+  createChecklist('onboarding', $newId, $row['hire_date']);
+  audit('employee_created', $row['code']);
+  if (!empty($row['manager_id'])) notify((int) $row['manager_id'], 'موظف جديد في فريقك: ' . ($row['name_ar'] ?: $row['name']), 'يبدأ ' . $row['hire_date'], '#/people/' . $newId);
+  return ['id' => $newId, 'activation_code' => $row['activation_code']];
+}
+
+function a_employeeActivation(): array {
+  $u = requireUser(); need(can($u, 'people.edit'));
+  $e = employeeRow((int) arg('id'));
+  $code = newActivationCode();
+  update('employees', (int) $e['id'], ['activation_code' => $code, 'pin_hash' => null]);
+  audit('activation_reset', $e['code']);
+  return ['activation_code' => $code];
+}
+
+function checklistItems(string $kind): array {
+  return $kind === 'onboarding' ? [
+    ['Collect national ID, certificates, military status, criminal record, photo||استلام البطاقة والشهادات وموقف التجنيد والفيش والصورة', 'hr', 0],
+    ['Generate the employment contract and upload the signed copy||إصدار عقد العمل ورفع النسخة الموقعة', 'hr', 1],
+    ['Register in social insurance (Form 1)||التسجيل في التأمينات الاجتماعية (استمارة 1)', 'hr', 7],
+    ['Create the main system (Qeema Tech) account if the job needs it||فتح حساب على النظام الرئيسي (قيمة تك) لو الوظيفة محتاجاه', 'admin', 1],
+    ['Hand over laptop, phone, SIM and keys (asset form signed)||تسليم اللابتوب والموبايل والخط والمفاتيح (نموذج عهدة موقع)', 'admin', 1],
+    ['Install the app on the phone, allow location and notifications||تنزيل التطبيق على الموبايل وتفعيل الموقع والإشعارات', 'hr', 1],
+    ['Read and agree to all policies||قراءة كل السياسات والموافقة عليها', 'employee', 7],
+    ['First week plan and introductions||خطة الأسبوع الأول والتعريف بالفريق', 'manager', 3],
+  ] : [
+    ['Return laptop, phone, SIM, keys and any custody||استرجاع اللابتوب والموبايل والخط والمفاتيح وأي عهدة', 'admin', 0],
+    ['Close the main system (Qeema Tech) account on the last day||قفل حساب النظام الرئيسي (قيمة تك) في آخر يوم', 'admin', 0],
+    ['Close the People of Shiply account on the last day||قفل حساب People of Shiply في آخر يوم', 'admin', 0],
+    ['Settle loans and advances in the final payroll||تسوية السلف في آخر مرتب', 'finance', 0],
+    ['Pay out unused leave in the final settlement||صرف رصيد الإجازات في المخالصة', 'finance', 0],
+    ['Issue social insurance Form 6||إصدار استمارة 6 تأمينات', 'hr', 7],
+    ['Issue the experience letter||إصدار شهادة الخبرة', 'hr', 3],
+    ['Final settlement and clearance signed and uploaded||المخالصة النهائية موقعة ومرفوعة', 'hr', 7],
+  ];
+}
+function createChecklist(string $kind, int $empId, string $from): void {
+  foreach (checklistItems($kind) as [$item, $role, $days])
+    insert('checklists', ['kind' => $kind, 'employee_id' => $empId, 'item' => $item, 'owner_role' => $role, 'due' => date('Y-m-d', strtotime("$from +$days days"))]);
+}
+
+function a_checklistToggle(): array {
+  $u = requireUser();
+  $c = one('SELECT * FROM checklists WHERE id = ?', [(int) arg('id')]); if (!$c) fail('not_found', 404);
+  $e = employeeRow((int) $c['employee_id']);
+  $ok = can($u, 'people.edit') || ($c['owner_role'] === 'manager' && $e['manager_id'] == $u['id']) || ($c['owner_role'] === 'employee' && $e['id'] == $u['id'])
+    || $u['role'] === $c['owner_role'];
+  need($ok);
+  $done = $c['done_at'] ? null : now();
+  q('UPDATE checklists SET done_at = ?, done_by = ? WHERE id = ?', [$done, $done ? $u['id'] : null, $c['id']]);
+  audit($done ? 'checklist_done' : 'checklist_undone', $e['code'], $c['item']);
+  return ['done_at' => $done];
+}
+
+function a_offboard(): array {
+  $u = requireUser(); need(can($u, 'people.edit'));
+  $e = employeeRow((int) arg('id'));
+  $last = str('last_day', 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $last)) fail('bad_date');
+  if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$e['id']])) createChecklist('offboarding', (int) $e['id'], $last);
+  update('employees', (int) $e['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));
+  audit('offboarding_started', $e['code'], ['last_day' => $last, 'reason' => str('reason', 300)]);
+  notifyRole('admin', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'آخر يوم ' . $last . '. اقفل الحسابات في النظامين.', '#/people/' . $e['id']);
+  return [];
+}
+
+function a_departments(): array { requireUser(); return ['departments' => all('SELECT d.*, (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id AND e.status != \'left\') AS headcount FROM departments d ORDER BY name')]; }
+function a_departmentSave(): array {
+  $u = requireUser(); need(can($u, 'people.edit'));
+  $row = ['name' => str('name', 150), 'name_ar' => str('name_ar', 150)]; if (!$row['name']) fail('missing_name');
+  $id = (int) arg('id', 0);
+  if ($id) update('departments', $id, $row); else $id = insert('departments', $row);
+  audit('department_saved', $row['name']);
+  return ['id' => $id];
+}
+
+function a_org(): array {
+  requireUser();
+  return ['people' => all("SELECT e.id, e.code, e.name, e.name_ar, e.title, e.manager_id, e.status, d.name AS dept, d.name_ar AS dept_ar FROM employees e
+    LEFT JOIN departments d ON d.id = e.department_id WHERE e.status != 'left' ORDER BY e.code")];
+}

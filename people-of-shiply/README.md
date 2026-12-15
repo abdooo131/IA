@@ -1,0 +1,63 @@
+# People of Shiply
+
+Shiply's internal system for its own office team. It is written from scratch: the old HR portal's code is not used, only its rules, which became editable default settings.
+
+Shiply's main system (built by Qeema Tech) keeps operations and finance. This system keeps everything about the people. The two are not linked yet; data moves by monthly uploads and handover tasks.
+
+## What works now (phase 1 and 2)
+
+* **Sign in** with employee code and a private password. HR gives each new person a one time activation code, and they choose their own password on first sign in. Five wrong tries lock the code for 15 minutes.
+* **Attendance** with location and a selfie. Check in is only accepted inside the office or hub circle (set per site). Field staff can check in anywhere, and their location is recorded. In app reminders arrive before the shift, after it starts, at the final reminder (the manager is told too), and at checkout. Lateness is counted after the grace minutes, and Ramadan hours are supported.
+* **Requests** for leave (annual, casual, sick, unpaid and others), overtime, salary advance, letters, attendance correction, work from home, early leave and expenses. They all run through one approval engine whose chains are set in Settings. Leave balances follow the Egyptian Labour Law defaults (15, 21, 30 or 45 days, 7 casual days, at most 2 at a time).
+* **Generated documents that wait for the signed copy.** Each one is numbered (EMP-2026-001 and so on) and locked. It moves from waiting for signature, to signed copy uploaded, to verified, or it is rejected and reissued under the same number as a new revision. Built in templates: employment contract, probation confirmation, contract change, final settlement, and five letters. **The Arabic wording is a draft. A lawyer must review it before real use.**
+* **Probation:** 30 days before the end, the manager is asked to confirm or end it, followed by HR and the CEO. Confirming issues the confirmation letter, and the person becomes permanent only after the signed letter is verified. That is the moment to add them to the payroll tax system.
+* **Employee file** with profile, documents, requests, attendance, leave, onboarding and offboarding checklists, and policy acknowledgements. Pay is visible only to HR, Finance and the CEO, and nobody can change their own role or pay.
+* **Policies** with version tracking: when a policy changes, everyone must read and agree again, and HR sees who has not.
+* **Org chart, team board, company attendance board, announcements, sites, settings, public holidays, audit log.**
+* Arabic first (right to left) with English, on phone and desktop. It can be added to the home screen as an app.
+
+Marked "Soon" in the menu: CRM and pipeline, portfolio (phase 3), KPIs with monthly upload (phase 4), commission and payroll with payslips (phase 5).
+
+## Try it on a computer
+
+You need PHP 8.1 or newer with the pdo_sqlite extension.
+
+```bash
+cd people-of-shiply
+php -S 127.0.0.1:8090
+```
+
+Open http://127.0.0.1:8090. The demo data is invented. Every demo account uses the password `shiply123`:
+
+* S-001 CEO, S-002 HR, S-003 Finance, S-004 Sales manager
+* S-005 Sales on probation (contract not signed yet), S-006 Sales, S-007 Hub manager, S-008 Support on probation, S-009 System admin
+
+To start over, delete `data/pos.sqlite`.
+
+## Put it on Hostinger
+
+1. Create a MySQL database in hPanel.
+2. Upload the `people-of-shiply` folder (for example to `public_html/people`).
+3. Copy `config.sample.php` to `config.php` and set:
+   * `db` to `['driver' => 'mysql', 'host' => 'localhost', 'name' => '...', 'user' => '...', 'pass' => '...']`
+   * `seed_demo` to `false`
+   * `cron_key` to a long random string
+4. Open the site once. The tables are created automatically, and one account is made: code `ADMIN`, with its activation code written to `data/FIRST_LOGIN.txt`. Read it in the File Manager, sign in, choose a password, then delete the file.
+5. Add a cron job every 5 minutes so reminders arrive on time even when nobody has the system open:
+   `curl -s "https://YOUR-DOMAIN/people/api/?a=cron&key=YOUR_CRON_KEY"`
+6. Use HTTPS. Phones only share location and camera with secure sites.
+
+The `data` folder holds the database (when using SQLite), the uploaded signed copies and the selfies. It is blocked from the web by `data/.htaccess`; keep it in your backups.
+
+## Before going live
+
+* A lawyer reviews every template (Settings is where company details go; templates are stored in the database).
+* HR fills in company details, sites with their exact location and radius, holidays, and the approval chains.
+* HR adds each employee, prints and signs their contract, uploads it, and hands over their activation code.
+
+## How it is built
+
+* `api/`: PHP. `index.php` is the single entry point (`api/?a=action`). `schema.php` holds the tables and default settings, and `modules/` holds one file per area.
+* `assets/`: plain JavaScript, no build step. `core.js` holds the shell, menu, language and helpers; `pages-me.js` and `pages-manage.js` hold the pages.
+* SQLite by default, MySQL for production; the same code runs on both.
+* Every change is written to the audit log.

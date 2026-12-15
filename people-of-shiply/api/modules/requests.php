@@ -1,0 +1,257 @@
+<?php
+// One approval engine for every request type, leave balances, probation decisions
+declare(strict_types=1);
+
+const REQUEST_TYPES = ['leave', 'overtime', 'advance', 'letter', 'correction', 'expense', 'wfh', 'early_leave', 'probation'];
+const LEAVE_TYPES = ['annual', 'casual', 'sick', 'unpaid', 'emergency', 'marriage', 'bereavement', 'hajj', 'exams', 'childbirth'];
+const LETTER_TYPES = ['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'];
+
+function isWorkDay(string $day): bool {
+  $weekend = setting('attendance')['weekend'] ?? [5, 6];
+  if (in_array((int) date('w', strtotime($day)), $weekend, true)) return false;
+  return !val('SELECT COUNT(*) FROM holidays WHERE day = ?', [$day]);
+}
+function workDays(string $from, string $to): int {
+  $n = 0; for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) if (isWorkDay($d)) $n++;
+  return $n;
+}
+
+function leaveBalance(array $e): array {
+  $r = setting('leave');
+  $hire = $e['hire_date'] ?: today();
+  $months = (int) floor(daysBetween($hire, today()) / 30.44);
+  $age = $e['birth_date'] ? (int) floor(daysBetween($e['birth_date'], today()) / 365.25) : 0;
+  if ($e['disability']) $ent = $r['disability_days'];
+  elseif ($months >= 12 * $r['senior_years'] || $age >= $r['senior_age']) $ent = $r['senior_days'];
+  elseif ($months >= 12) $ent = $r['normal_days'];
+  elseif ($months >= $r['first_year_after_months']) $ent = $r['first_year_days'];
+  else $ent = 0;
+  $y = date('Y');
+  $sum = function (string $status, array $types) use ($e, $y): float {
+    $t = 0.0;
+    foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = 'leave' AND status = ?", [$e['id'], $status]) as $q) {
+      $d = json_decode($q['data'], true);
+      if (in_array($d['leave_type'] ?? '', $types, true) && substr($d['from'] ?? '', 0, 4) === $y) $t += (float) ($d['days'] ?? 0);
+    }
+    return $t;
+  };
+  $used = $sum('approved', ['annual', 'casual']); $pending = $sum('pending', ['annual', 'casual']);
+  $casualUsed = $sum('approved', ['casual']);
+  $carried = (float) ($e['carried_leave'] ?? 0);
+  return ['entitlement' => $ent, 'carried' => $carried, 'used' => $used, 'pending' => $pending, 'remaining' => $ent + $carried - $used - $pending,
+    'casual_used' => $casualUsed, 'casual_limit' => $r['casual_days'], 'casual_max_at_once' => $r['casual_max_at_once'], 'months_of_service' => $months,
+    'sick_used' => $sum('approved', ['sick'])];
+}
+function a_leaveBalance(): array {
+  $u = requireUser();
+  $e = arg('id') ? employeeRow((int) arg('id')) : $u; need(canSeeEmployee($u, $e));
+  return ['balance' => leaveBalance($e)];
+}
+
+/** Turn a chain of roles into concrete steps, skipping steps the requester would approve themselves. */
+function resolveChain(string $type, array $data, array $emp): array {
+  $chains = setting('chains');
+  $key = ($type === 'leave' && ($data['leave_type'] ?? '') === 'unpaid') ? 'leave_unpaid' : $type;
+  $steps = [];
+  foreach ($chains[$key] ?? ['hr'] as $role) {
+    if ($role === 'manager') { if ($emp['manager_id']) $steps[] = 'manager:' . $emp['manager_id']; continue; }
+    if ($role === $emp['role']) continue; // nobody approves their own request
+    $steps[] = $role;
+  }
+  $steps = array_values(array_unique($steps));
+  if (!$steps) $steps = [$emp['role'] === 'ceo' ? 'hr' : 'ceo'];
+  return $steps;
+}
+function stepMatches(string $step, array $u): bool {
+  if (str_starts_with($step, 'manager:')) return (int) substr($step, 8) === (int) $u['id'];
+  return $step === $u['role'];
+}
+function inboxFor(array $u): array {
+  $out = [];
+  foreach (all("SELECT r.*, e.code, e.name, e.name_ar, e.title FROM requests r JOIN employees e ON e.id = r.employee_id WHERE r.status = 'pending' ORDER BY r.id") as $r) {
+    $chain = json_decode($r['chain'], true) ?: [];
+    if ($r['employee_id'] == $u['id'] && $r['type'] !== 'probation') continue;
+    if ($r['type'] === 'probation' && $r['employee_id'] == $u['id']) continue;
+    if (isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u)) { $r['data'] = json_decode($r['data'], true); $r['chain'] = $chain; $out[] = $r; }
+  }
+  return $out;
+}
+
+function validateRequest(string $type, array $in, array $emp): array {
+  $d = [];
+  $date = fn($k) => preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($in[$k] ?? '')) ? $in[$k] : fail('bad_' . $k);
+  $d['reason'] = mb_substr(trim((string) ($in['reason'] ?? '')), 0, 1000);
+  switch ($type) {
+    case 'leave':
+      $lt = (string) ($in['leave_type'] ?? ''); if (!in_array($lt, LEAVE_TYPES, true)) fail('bad_leave_type');
+      $d += ['leave_type' => $lt, 'from' => $date('from'), 'to' => $date('to')];
+      if ($d['to'] < $d['from']) fail('bad_range');
+      $d['days'] = workDays($d['from'], $d['to']); if ($d['days'] < 1) fail('no_work_days');
+      $b = leaveBalance($emp);
+      if (in_array($lt, ['annual', 'casual'], true) && $d['days'] > $b['remaining']) fail('not_enough_balance');
+      if ($lt === 'casual' && ($d['days'] > $b['casual_max_at_once'] || $b['casual_used'] + $d['days'] > $b['casual_limit'])) fail('casual_limit');
+      break;
+    case 'overtime':
+      $d += ['day' => $date('day'), 'hours' => (float) ($in['hours'] ?? 0), 'night' => !empty($in['night'])];
+      if ($d['hours'] < 0.5 || $d['hours'] > 4) fail('bad_hours');
+      break;
+    case 'advance':
+      $d += ['amount' => (float) ($in['amount'] ?? 0), 'instalments' => (int) ($in['instalments'] ?? 1)];
+      if ($d['amount'] <= 0 || $d['amount'] > 1000000) fail('bad_amount');
+      if ($d['instalments'] < 1 || $d['instalments'] > 6) fail('bad_instalments');
+      break;
+    case 'letter':
+      $lt = (string) ($in['letter_type'] ?? ''); if (!in_array($lt, LETTER_TYPES, true)) fail('bad_letter_type');
+      $d += ['letter_type' => $lt, 'addressed_to' => mb_substr(trim((string) ($in['addressed_to'] ?? '')), 0, 200)];
+      break;
+    case 'correction':
+      $d += ['day' => $date('day'), 'check_in' => (string) ($in['check_in'] ?? ''), 'check_out' => (string) ($in['check_out'] ?? '')];
+      foreach (['check_in', 'check_out'] as $k) if ($d[$k] !== '' && !preg_match('/^\d{2}:\d{2}$/', $d[$k])) fail('bad_time');
+      if ($d['day'] > today()) fail('future_day');
+      break;
+    case 'expense':
+      $d += ['day' => $date('day'), 'amount' => (float) ($in['amount'] ?? 0), 'category' => mb_substr((string) ($in['category'] ?? ''), 0, 60)];
+      if ($d['amount'] <= 0) fail('bad_amount');
+      break;
+    case 'wfh': $d += ['day' => $date('day')]; break;
+    case 'early_leave':
+      $d += ['day' => $date('day'), 'time' => (string) ($in['time'] ?? '')];
+      if (!preg_match('/^\d{2}:\d{2}$/', $d['time'])) fail('bad_time');
+      break;
+    default: fail('bad_type');
+  }
+  if ($d['reason'] === '' && in_array($type, ['leave', 'overtime', 'advance', 'correction', 'expense', 'early_leave'], true) && !in_array($d['leave_type'] ?? '', ['annual'], true)) fail('missing_reason');
+  return $d;
+}
+
+function createRequest(string $type, int $empId, array $data, ?int $by = null): int {
+  $emp = employeeRow($empId);
+  $chain = resolveChain($type, $data, $emp);
+  $id = insert('requests', ['type' => $type, 'employee_id' => $empId, 'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'status' => 'pending', 'step' => 0,
+    'chain' => json_encode($chain), 'created_at' => now(), 'updated_at' => now(), 'created_by' => $by]);
+  insert('request_actions', ['request_id' => $id, 'actor_id' => $by, 'action' => 'created', 'note' => $data['reason'] ?? '', 'at' => now()]);
+  notifyStep($id, $chain[0], $type, $emp);
+  audit('request_created', $type . '#' . $id, ['employee' => $emp['code']]);
+  return $id;
+}
+function notifyStep(int $id, string $step, string $type, array $emp): void {
+  $title = 'طلب محتاج موافقتك: ' . typeLabelAr($type) . ' · ' . ($emp['name_ar'] ?: $emp['name']);
+  if (str_starts_with($step, 'manager:')) notify((int) substr($step, 8), $title, '', '#/approvals');
+  else notifyRole($step, $title, '', '#/approvals');
+}
+function typeLabelAr(string $t): string {
+  return ['leave' => 'إجازة', 'overtime' => 'وقت إضافي', 'advance' => 'سلفة', 'letter' => 'خطاب', 'correction' => 'تصحيح حضور', 'expense' => 'مصروفات',
+    'wfh' => 'عمل من البيت', 'early_leave' => 'انصراف مبكر', 'probation' => 'قرار فترة الاختبار'][$t] ?? $t;
+}
+
+function a_requestCreate(): array {
+  $u = requireUser();
+  $type = str('type', 30);
+  if (!in_array($type, REQUEST_TYPES, true) || $type === 'probation') fail('bad_type');
+  $data = validateRequest($type, (array) arg('data', []), $u);
+  return ['id' => createRequest($type, (int) $u['id'], $data, (int) $u['id'])];
+}
+
+function a_requests(): array {
+  $u = requireUser();
+  $rows = all("SELECT * FROM requests WHERE employee_id = ? AND type != 'probation' ORDER BY id DESC LIMIT 100", [$u['id']]);
+  foreach ($rows as &$r) { $r['data'] = json_decode($r['data'], true); $r['chain'] = json_decode($r['chain'], true); $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]); }
+  return ['requests' => $rows, 'balance' => leaveBalance($u)];
+}
+
+function a_inbox(): array {
+  $u = requireUser();
+  $rows = inboxFor($u);
+  foreach ($rows as &$r) {
+    $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
+    if ($r['type'] === 'leave') { $emp = employeeRow((int) $r['employee_id']); $r['balance'] = leaveBalance($emp); }
+    if ($r['type'] === 'probation') $r['employee'] = publicEmployee(employeeRow((int) $r['employee_id']), $u);
+  }
+  $done = all('SELECT r.id, r.type, r.status, r.updated_at, e.name, e.name_ar, a.action FROM request_actions a JOIN requests r ON r.id = a.request_id JOIN employees e ON e.id = r.employee_id
+    WHERE a.actor_id = ? AND a.action IN (\'approved\',\'rejected\') ORDER BY a.id DESC LIMIT 15', [$u['id']]);
+  return ['inbox' => $rows, 'recent' => $done];
+}
+
+function a_requestAct(): array {
+  $u = requireUser();
+  $r = one('SELECT * FROM requests WHERE id = ?', [(int) arg('id')]); if (!$r) fail('not_found', 404);
+  need($r['status'] === 'pending', 'wrong_status', 409);
+  $chain = json_decode($r['chain'], true);
+  need(isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u) && ($r['employee_id'] != $u['id']));
+  $action = arg('action') === 'reject' ? 'rejected' : 'approved';
+  $note = str('note', 1000);
+  $data = json_decode($r['data'], true);
+  if ($r['type'] === 'probation' && $r['step'] == 0 && $action === 'approved') {
+    $dec = str('decision', 20); if (!in_array($dec, ['confirm', 'end'], true)) fail('missing_decision');
+    $data['decision'] = $dec; $data['manager_note'] = $note;
+  }
+  if ($action === 'rejected' && $note === '') fail('missing_reason');
+  insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => $action, 'note' => $note, 'at' => now()]);
+  $emp = employeeRow((int) $r['employee_id']);
+  if ($action === 'rejected') {
+    update('requests', (int) $r['id'], ['status' => 'rejected', 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    if ($r['type'] !== 'probation') notify((int) $r['employee_id'], 'طلبك اترفض: ' . typeLabelAr($r['type']), $note, '#/requests');
+    audit('request_rejected', $r['type'] . '#' . $r['id']);
+    return ['status' => 'rejected'];
+  }
+  $next = (int) $r['step'] + 1;
+  if ($next < count($chain)) {
+    update('requests', (int) $r['id'], ['step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    notifyStep((int) $r['id'], $chain[$next], $r['type'], $emp);
+    audit('request_step_approved', $r['type'] . '#' . $r['id']);
+    return ['status' => 'pending'];
+  }
+  update('requests', (int) $r['id'], ['status' => 'approved', 'step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+  audit('request_approved', $r['type'] . '#' . $r['id']);
+  applyRequest($r['type'], $data, $emp, (int) $r['id']);
+  if ($r['type'] !== 'probation') notify((int) $r['employee_id'], 'طلبك اتوافق عليه: ' . typeLabelAr($r['type']), '', '#/requests');
+  return ['status' => 'approved'];
+}
+
+function applyRequest(string $type, array $d, array $emp, int $reqId): void {
+  switch ($type) {
+    case 'letter':
+      issueDocument('letter_' . $d['letter_type'], (int) $emp['id'], ['addressed_to' => $d['addressed_to'] ?: 'لمن يهمه الأمر'], $reqId);
+      break;
+    case 'correction':
+      $row = one('SELECT * FROM attendance WHERE employee_id = ? AND day = ?', [$emp['id'], $d['day']]);
+      $set = ['source' => 'correction', 'note' => 'تصحيح معتمد #' . $reqId];
+      if ($d['check_in']) { $set['check_in'] = $d['day'] . ' ' . $d['check_in'] . ':00'; $set['late_minutes'] = lateMinutes($emp, $d['day'], $set['check_in']); }
+      if ($d['check_out']) $set['check_out'] = $d['day'] . ' ' . $d['check_out'] . ':00';
+      if ($row) update('attendance', (int) $row['id'], $set); else insert('attendance', $set + ['employee_id' => $emp['id'], 'day' => $d['day']]);
+      break;
+    case 'wfh':
+      if (!val('SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND day = ?', [$emp['id'], $d['day']])) insert('attendance', ['employee_id' => $emp['id'], 'day' => $d['day'], 'source' => 'wfh', 'flags' => 'wfh', 'note' => 'عمل من البيت #' . $reqId]);
+      break;
+    case 'probation':
+      if (($d['decision'] ?? '') === 'confirm') {
+        issueDocument('probation_confirmation', (int) $emp['id'], [], $reqId);
+        notifyRole('hr', 'اطبع خطاب تثبيت ' . ($emp['name_ar'] ?: $emp['name']) . ' وارفع النسخة الموقعة', '', '#/people/' . $emp['id']);
+      } else {
+        $last = $emp['probation_end'] ?: today();
+        if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$emp['id']])) createChecklist('offboarding', (int) $emp['id'], $last);
+        update('employees', (int) $emp['id'], ['left_at' => $last]);
+        notifyRole('hr', 'إنهاء خلال فترة الاختبار: ' . ($emp['name_ar'] ?: $emp['name']), 'آخر يوم ' . $last, '#/people/' . $emp['id']);
+      }
+      break;
+  }
+}
+
+function a_requestCancel(): array {
+  $u = requireUser();
+  $r = one('SELECT * FROM requests WHERE id = ? AND employee_id = ?', [(int) arg('id'), $u['id']]); if (!$r) fail('not_found', 404);
+  need($r['status'] === 'pending', 'wrong_status', 409);
+  update('requests', (int) $r['id'], ['status' => 'cancelled', 'updated_at' => now()]);
+  insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => 'cancelled', 'note' => '', 'at' => now()]);
+  return [];
+}
+
+/** 30 days before probation ends, open a decision request for the manager. */
+function probationAlerts(): void {
+  $days = (int) (setting('probation')['alert_days_before'] ?? 30);
+  $cut = date('Y-m-d', strtotime("+$days days"));
+  foreach (all("SELECT * FROM employees WHERE status = 'probation' AND probation_end IS NOT NULL AND probation_end <= ? AND left_at IS NULL", [$cut]) as $e) {
+    if (val("SELECT COUNT(*) FROM requests WHERE employee_id = ? AND type = 'probation' AND status IN ('pending','approved')", [$e['id']])) continue;
+    createRequest('probation', (int) $e['id'], ['end' => $e['probation_end'], 'reason' => 'فترة الاختبار بتخلص ' . $e['probation_end']], null);
+  }
+}

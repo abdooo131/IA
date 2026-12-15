@@ -1,0 +1,264 @@
+/* People of Shiply · core: api, language, router, layout, dialogs */
+'use strict';
+const App = { me: null, csrf: '', lang: localStorage.getItem('pos_lang') || 'ar', pages: {}, route: '', badges: {} };
+
+/* ---------- language ---------- */
+const DICT = {
+  appName: ['People of Shiply', 'People of Shiply'], tagline: ['نظام شيبلي الداخلي لكل الفريق', "Shiply's internal system for the whole team"],
+  login: ['تسجيل الدخول', 'Sign in'], code: ['كود الموظف', 'Employee code'], pin: ['الرقم السري أو كود التفعيل', 'Password or activation code'],
+  enter: ['دخول', 'Sign in'], firstTime: ['أول مرة؟ اكتب كودك وكود التفعيل اللي إداهولك قسم الموارد البشرية، وبعدها هتختار رقمك السري.', 'First time? Enter your code and the activation code from HR, then choose your own password.'],
+  forgot: ['نسيت الرقم السري؟ اطلب من الموارد البشرية كود تفعيل جديد.', 'Forgot your password? Ask HR for a new activation code.'],
+  setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (6 حروف أو أرقام على الأقل)', 'New password (at least 6 characters)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
+  save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
+  approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
+  // menu
+  g_me: ['شغلي', 'My work'], g_team: ['الفريق', 'Team'], g_sales: ['المبيعات', 'Sales'], g_people: ['الموظفين', 'People'], g_admin: ['الإدارة', 'Admin'],
+  m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
+  m_pol: ['السياسات', 'Policies'], m_appr: ['الموافقات', 'Approvals'], m_team: ['فريقي', 'My team'], m_offers: ['العروض والعقود', 'Offers & contracts'],
+  m_crm: ['العملاء المحتملين', 'CRM & pipeline'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
+  m_people: ['الموظفين', 'Employees'], m_org: ['الهيكل التنظيمي', 'Org chart'], m_alldocs: ['المستندات', 'Documents'], m_allatt: ['حضور الشركة', 'Company attendance'],
+  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_ann: ['الإعلانات', 'Announcements'],
+  soon: ['قريبا', 'Soon'], notifications: ['الإشعارات', 'Notifications'], markAll: ['تعليم الكل كمقروء', 'Mark all read'], noNotif: ['مفيش إشعارات', 'No notifications'],
+  // statuses
+  st_pending: ['قيد الموافقة', 'Pending'], st_approved: ['اتوافق', 'Approved'], st_rejected: ['اترفض', 'Rejected'], st_cancelled: ['اتلغى', 'Cancelled'],
+  st_waiting: ['في انتظار النسخة الموقعة', 'Waiting for signed copy'], st_uploaded: ['محتاج مراجعة', 'To verify'], st_verified: ['معتمد', 'Active'], st_voided: ['ملغي', 'Voided'],
+  st_probation: ['فترة اختبار', 'Probation'], st_active: ['مثبت', 'Permanent'], st_left: ['ترك العمل', 'Left'],
+  present: ['حاضر', 'Present'], late: ['متأخر', 'Late'], absent: ['غائب', 'Absent'], leave: ['إجازة', 'Leave'], off: ['عطلة', 'Off'], not_yet: ['لسه', 'Not yet'], pending: ['النهارده', 'Today'],
+  // request types
+  rt_leave: ['إجازة', 'Leave'], rt_overtime: ['وقت إضافي', 'Overtime'], rt_advance: ['سلفة', 'Salary advance'], rt_letter: ['خطاب', 'Letter'], rt_correction: ['تصحيح حضور', 'Attendance correction'],
+  rt_expense: ['مصروفات', 'Expense claim'], rt_wfh: ['عمل من البيت', 'Work from home'], rt_early_leave: ['انصراف مبكر', 'Early leave'], rt_probation: ['قرار فترة الاختبار', 'Probation decision'],
+  lt_annual: ['سنوية', 'Annual'], lt_casual: ['عارضة', 'Casual'], lt_sick: ['مرضية', 'Sick'], lt_unpaid: ['بدون أجر', 'Unpaid'], lt_emergency: ['طارئة', 'Emergency'], lt_marriage: ['زواج', 'Marriage'],
+  lt_bereavement: ['وفاة', 'Bereavement'], lt_hajj: ['حج', 'Hajj'], lt_exams: ['امتحانات', 'Exams'], lt_childbirth: ['وضع', 'Childbirth'],
+  lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
+  lr_embassy: ['خطاب سفارة', 'Embassy letter'], lr_insurance_statement: ['بيان تأميني', 'Insurance statement'],
+  role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'],
+  step_manager: ['المدير المباشر', 'Line manager'], step_hr: ['الموارد البشرية', 'HR'], step_ceo: ['الرئيس التنفيذي', 'CEO'], step_finance: ['المالية', 'Finance'],
+  days: ['يوم', 'days'], minutes: ['دقيقة', 'min'], egp: ['جنيه', 'EGP'],
+};
+const ERR = {
+  wrong_login: ['الكود أو الرقم السري غلط', 'Wrong code or password'], wrong_activation: ['كود التفعيل غلط', 'Wrong activation code'], weak_pin: ['الرقم السري لازم 6 حروف أو أرقام على الأقل', 'Password must be at least 6 characters'],
+  too_many_attempts: ['محاولات كتير غلط. استنى 15 دقيقة', 'Too many attempts. Wait 15 minutes'], login_required: ['سجل دخول الأول', 'Please sign in'], not_allowed: ['مش مسموح لك', 'Not allowed'],
+  not_enough_balance: ['رصيد الإجازات مش كفاية', 'Not enough leave balance'], casual_limit: ['العارضة بحد أقصى يومين في المرة و7 في السنة', 'Casual leave: max 2 at a time, 7 a year'],
+  missing_reason: ['اكتب السبب', 'Please write a reason'], no_work_days: ['الفترة دي مفيهاش أيام عمل', 'No working days in this range'], bad_range: ['تاريخ النهاية قبل البداية', 'End date is before start'],
+  selfie_required: ['لازم صورة شخصية عشان تسجل الحضور', 'A selfie is needed to check in'], location_required: ['لازم تسمح بالموقع', 'Location permission is needed'],
+  already_checked_out: ['سجلت انصرافك النهارده خلاص', 'You already checked out today'], missing_decision: ['اختار القرار', 'Choose a decision'], code_taken: ['الكود مستخدم قبل كده', 'Code already used'],
+  bad_file_type: ['الملف لازم PDF أو صورة', 'File must be a PDF or image'], file_too_big: ['الملف أكبر من 10 ميجا', 'File is larger than 10 MB'], no_file: ['اختار ملف', 'Choose a file'],
+  wrong_pin: ['الرقم السري الحالي غلط', 'Current password is wrong'], bad_csrf: ['انتهت الجلسة، حدث الصفحة', 'Session expired, refresh the page'], server_error: ['حصل خطأ، جرب تاني', 'Something went wrong, try again'],
+};
+function t(k) { const v = DICT[k]; return v ? v[App.lang === 'en' ? 1 : 0] : k; }
+function L(ar, en) { return App.lang === 'en' ? (en || ar) : (ar || en); }
+function errMsg(code) {
+  if (code && code.startsWith('outside_site:')) { const [, m, s] = code.split(':'); return L(`انت برا نطاق الموقع. أقرب موقع ${s} على بعد ${m} متر`, `You are outside the site. Nearest site ${s} is ${m} m away`); }
+  const v = ERR[code]; return v ? v[App.lang === 'en' ? 1 : 0] : (code || t('server_error'));
+}
+function bi(s) { if (!s) return ''; const p = String(s).split('||'); return p.length > 1 ? (App.lang === 'en' ? p[0] : p[1]) : s; }
+function nm(o) { return o ? (App.lang === 'en' ? (o.name || o.name_ar) : (o.name_ar || o.name)) : ''; }
+
+/* ---------- helpers ---------- */
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function fmtDate(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); if (isNaN(x)) return d; return x.toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function fmtTime(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); return isNaN(x) ? '' : x.toLocaleTimeString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); }
+function fmtDT(d) { return d ? fmtDate(d) + ' · ' + fmtTime(d) : ''; }
+function money(n) { return Number(n || 0).toLocaleString(App.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 0 }); }
+function initials(o) { const n = nm(o) || '?'; return n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(''); }
+function todayISO() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
+function chip(status) {
+  const cls = { pending: 'warn', approved: 'good', rejected: 'bad', cancelled: '', waiting: 'yel', uploaded: 'info', verified: 'good', voided: '', probation: 'warn', active: 'good', left: '',
+    present: 'good', late: 'warn', absent: 'bad', leave: 'info', off: '', not_yet: '', rejected_doc: 'bad' }[status] ?? '';
+  const label = DICT['st_' + status] ? t('st_' + status) : t(status);
+  return `<span class="chip ${cls}">${esc(label)}</span>`;
+}
+function stepLabel(s) { return s.startsWith('manager:') ? t('step_manager') : t('step_' + s); }
+function reqSummary(r) {
+  const d = r.data || {};
+  switch (r.type) {
+    case 'leave': return `${t('lt_' + d.leave_type)} · ${fmtDate(d.from)} → ${fmtDate(d.to)} · <span class="num">${d.days}</span> ${t('days')}`;
+    case 'overtime': return `${fmtDate(d.day)} · <span class="num">${d.hours}</span> ${L('ساعة', 'h')}${d.night ? ' · ' + L('ليلي', 'night') : ''}`;
+    case 'advance': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${d.instalments} ${L('قسط', 'instalments')}`;
+    case 'letter': return `${t('lr_' + d.letter_type)}${d.addressed_to ? ' · ' + esc(d.addressed_to) : ''}`;
+    case 'correction': return `${fmtDate(d.day)} · ${esc(d.check_in || '')} ${d.check_out ? '→ ' + esc(d.check_out) : ''}`;
+    case 'expense': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${esc(d.category)} · ${fmtDate(d.day)}`;
+    case 'wfh': return fmtDate(d.day);
+    case 'early_leave': return `${fmtDate(d.day)} · ${esc(d.time)}`;
+    case 'probation': return `${L('فترة الاختبار بتخلص', 'Probation ends')} ${fmtDate(d.end)}${d.decision ? ' · ' + (d.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')) : ''}`;
+  }
+  return '';
+}
+
+/* ---------- api ---------- */
+async function api(action, body, opts = {}) {
+  const isForm = body instanceof FormData;
+  const res = await fetch('api/?a=' + action, {
+    method: opts.get ? 'GET' : 'POST', credentials: 'same-origin',
+    headers: opts.get ? {} : (isForm ? { 'X-CSRF': App.csrf } : { 'Content-Type': 'application/json', 'X-CSRF': App.csrf }),
+    body: opts.get ? undefined : (isForm ? body : JSON.stringify(body || {})),
+  });
+  let j; try { j = await res.json(); } catch { j = { ok: false, error: 'server_error' }; }
+  if (j.csrf) App.csrf = j.csrf;
+  if (!j.ok) { if (j.error === 'login_required') { App.me = null; App.render(); } const e = new Error(j.error); e.code = j.error; throw e; }
+  return j;
+}
+async function get(action, params = {}) {
+  const qs = Object.entries(params).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('');
+  const res = await fetch('api/?a=' + action + qs, { credentials: 'same-origin' });
+  const j = await res.json().catch(() => ({ ok: false, error: 'server_error' }));
+  if (!j.ok) { if (j.error === 'login_required') { App.me = null; App.render(); } const e = new Error(j.error); e.code = j.error; throw e; }
+  return j;
+}
+
+/* ---------- ui primitives ---------- */
+function toast(msg, bad) { $$('.toast').forEach(x => x.remove()); const d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); }
+function fail(e) { console.error(e); toast(errMsg(e.code || e.message), true); }
+function modal({ title, body, foot, wide, onOpen }) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="box ${wide ? 'wide' : ''}"><div class="hd"><h3>${title}</h3><button class="iconbtn" data-x>✕</button></div><div class="bd">${body}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
+  const close = () => m.remove();
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) close(); });
+  document.body.appendChild(m);
+  onOpen && onOpen(m, close);
+  return { el: m, close };
+}
+function confirmBox(text, okLabel) {
+  return new Promise(res => {
+    const { el, close } = modal({ title: L('تأكيد', 'Confirm'), body: `<p>${text}</p>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-ok>${okLabel || L('تأكيد', 'Confirm')}</button>` });
+    el.querySelector('[data-ok]').onclick = () => { close(); res(true); };
+    el.addEventListener('click', e => { if (e.target.closest('[data-x]')) res(false); });
+  });
+}
+function formData(root) {
+  const o = {};
+  $$('[name]', root).forEach(el => { if (el.type === 'checkbox') o[el.name] = el.checked ? 1 : 0; else if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; } else o[el.name] = el.value; });
+  return o;
+}
+function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '…'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
+
+/* ---------- menu ---------- */
+function menu() {
+  const me = App.me, p = me.perms || [], r = me.role;
+  const sales = ['sales', 'sales_manager', 'ceo'].includes(r);
+  const items = [
+    { g: 'g_me', k: 'home', ic: '⌂' }, { g: 'g_me', k: 'attendance', ic: '◷', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: '✎', l: 'm_req' },
+    { g: 'g_me', k: 'documents', ic: '▤', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
+    { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
+    { g: 'g_team', k: 'approvals', ic: '✓', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
+    { g: 'g_team', k: 'team', ic: '◎', l: 'm_team', show: me.is_manager },
+    { g: 'g_sales', k: 'offers', ic: '◆', l: 'm_offers', show: sales || r === 'admin', href: '../shiply-offer-builder/index.html' },
+    { g: 'g_sales', k: 'crm', ic: '◇', l: 'm_crm', show: sales, soon: 3 }, { g: 'g_sales', k: 'portfolio', ic: '◇', l: 'm_portfolio', show: sales, soon: 3 },
+    { g: 'g_sales', k: 'commission', ic: '◇', l: 'm_comm', show: sales || r === 'finance', soon: 5 }, { g: 'g_sales', k: 'kpis', ic: '◇', l: 'm_kpi', soon: 4 },
+    { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' },
+    { g: 'g_people', k: 'company-attendance', ic: '◷', l: 'm_allatt', show: p.includes('attendance.all') },
+    { g: 'g_people', k: 'payroll', ic: '◇', l: 'm_payroll', show: p.includes('pay.view'), soon: 5 },
+    { g: 'g_admin', k: 'announcements', ic: '✉', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: '⌖', l: 'm_sites', show: p.includes('sites.manage') },
+    { g: 'g_admin', k: 'settings', ic: '⚙', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: '☰', l: 'm_audit', show: p.includes('audit.view') },
+  ].filter(i => i.show === undefined || i.show);
+  let html = '', g = '';
+  for (const i of items) {
+    if (i.g !== g) { g = i.g; html += `<div class="grp">${t(g)}</div>`; }
+    const b = i.badge && App.badges[i.badge] ? `<span class="badge">${App.badges[i.badge]}</span>` : '';
+    const soon = i.soon ? `<span class="soon-tag">${t('soon')}</span>` : '';
+    const href = i.href || '#/' + i.k;
+    html += `<a class="item ${App.route === i.k ? 'on' : ''} ${i.soon ? 'soon' : ''}" href="${href}" ${i.href ? 'target="_blank" rel="noopener"' : ''} data-soon="${i.soon || ''}"><span class="ic">${i.ic}</span><span>${t(i.l || 'm_' + i.k)}</span>${b}${soon}</a>`;
+  }
+  return html;
+}
+
+/* ---------- render ---------- */
+App.render = function () {
+  document.documentElement.lang = App.lang; document.body.dir = App.lang === 'en' ? 'ltr' : 'rtl'; document.documentElement.dir = document.body.dir;
+  const root = $('#root');
+  if (!App.me) { root.innerHTML = loginView(); bindLogin(); return; }
+  root.innerHTML = `<div class="app">
+    <aside class="side" id="side"><div class="top"><div><span class="logo">Ship<b>ly</b></span><div class="sub">PEOPLE OF SHIPLY</div></div></div>
+      <nav id="nav">${menu()}</nav>
+      <div class="me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div style="font-weight:700;color:#fff">${esc(nm(App.me))}</div><div class="small" style="color:#9FB0D0">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></div>
+    </aside>
+    <div class="main"><header class="topbar">
+      <button class="iconbtn menu-btn" id="menuBtn">☰</button><div class="title" id="pageTitle"></div><div class="sp"></div>
+      <button class="iconbtn" id="langBtn">${App.lang === 'en' ? 'عربي' : 'English'}</button>
+      <button class="iconbtn" id="bellBtn" title="${t('notifications')}">🔔${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
+      <button class="iconbtn" id="outBtn" title="${t('logout')}">⎋</button>
+    </header><section class="content" id="page"></section></div></div>`;
+  $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
+  $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
+  $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
+  $('#outBtn').onclick = async () => { await api('logout').catch(() => {}); App.me = null; location.hash = ''; App.render(); };
+  $('#bellBtn').onclick = openNotifications;
+  App.go();
+};
+App.refreshBadges = async function () {
+  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
+};
+App.go = async function () {
+  const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
+  App.route = name;
+  const nav = $('#nav'); if (nav) nav.innerHTML = menu();
+  const page = App.pages[name] || App.pages.home;
+  const el = $('#page'); if (!el) return;
+  el.innerHTML = '<div class="empty">…</div>';
+  window.scrollTo(0, 0);
+  try { await page(el, decodeURIComponent(arg || '')); } catch (e) { fail(e); el.innerHTML = `<div class="card empty">${esc(errMsg(e.code))}</div>`; }
+};
+function setTitle(s) { const el = $('#pageTitle'); if (el) el.textContent = s; document.title = s + ' · People of Shiply'; }
+
+/* ---------- login ---------- */
+function loginView() {
+  return `<div class="login"><div class="brand"><span class="logo" style="font-size:40px">Ship<b>ly</b></span><h1>People of Shiply</h1><p>${t('tagline')}</p>
+    <div class="chips"><span>${t('m_att')}</span><span>${t('m_req')}</span><span>${t('m_appr')}</span><span>${t('m_alldocs')}</span><span>${t('m_pol')}</span></div></div>
+    <div class="form"><div class="box" id="loginBox">
+      <h2>${t('login')}</h2>
+      <label class="f">${t('code')}<input class="i num" id="lc" autocomplete="username" placeholder="S-001" style="text-align:start"></label>
+      <label class="f">${t('pin')}<input class="i" id="lp" type="password" autocomplete="current-password"></label>
+      <button class="btn pri lg" id="lgo">${t('enter')}</button>
+      <p class="hint">${t('firstTime')}</p><p class="hint">${t('forgot')}</p>
+      <button class="btn ghost sm" id="llang" style="align-self:flex-start">${App.lang === 'en' ? 'عربي' : 'English'}</button>
+    </div></div></div>`;
+}
+function bindLogin() {
+  const go = async () => {
+    const code = $('#lc').value.trim(), pin = $('#lp').value;
+    if (!code || !pin) return;
+    busy($('#lgo'), true);
+    try {
+      const j = await api('login', { code, pin });
+      if (j.activate) return showActivate(code, pin.trim().toUpperCase());
+      App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
+    } catch (e) { fail(e); } finally { busy($('#lgo'), false); }
+  };
+  $('#lgo').onclick = go; $('#lp').onkeydown = e => { if (e.key === 'Enter') go(); };
+  $('#llang').onclick = () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); App.render(); };
+}
+function showActivate(code, activation) {
+  $('#loginBox').innerHTML = `<h2>${t('setPin')}</h2><p class="hint">${L('أهلا بيك في شيبلي! اختار رقم سري محدش غيرك يعرفه.', 'Welcome to Shiply! Choose a password only you know.')}</p>
+    <label class="f">${t('newPin')}<input class="i" id="p1" type="password" autocomplete="new-password"></label>
+    <label class="f">${t('confirmPin')}<input class="i" id="p2" type="password" autocomplete="new-password"></label>
+    <button class="btn pri lg" id="pgo">${t('save')}</button>`;
+  $('#pgo').onclick = async () => {
+    const a = $('#p1').value, b = $('#p2').value;
+    if (a !== b) return toast(L('الرقمين مش زي بعض', 'Passwords do not match'), true);
+    busy($('#pgo'), true);
+    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
+  };
+}
+
+/* ---------- notifications ---------- */
+async function openNotifications() {
+  const old = $('.panel'); if (old) return old.remove();
+  const p = document.createElement('div'); p.className = 'panel'; p.innerHTML = '<div class="empty">…</div>'; document.body.appendChild(p);
+  const j = await get('notifications');
+  p.innerHTML = `<div class="li" style="position:sticky;top:0;background:#fff"><b class="grow">${t('notifications')}</b><button class="btn ghost sm" id="nAll">${t('markAll')}</button></div>` +
+    (j.notifications.length ? j.notifications.map(n => `<a class="li ${n.read_at ? '' : 'unread'}" href="${esc(n.link || '#/home')}" data-id="${n.id}"><div class="grow"><div class="t">${esc(n.title)}</div>${n.body ? `<div class="s">${esc(n.body)}</div>` : ''}<div class="s">${fmtDT(n.created_at)}</div></div></a>`).join('') : `<div class="empty">${t('noNotif')}</div>`);
+  $('#nAll', p).onclick = async () => { await api('notifRead'); p.remove(); App.refreshBadges(); };
+  p.addEventListener('click', e => { const a = e.target.closest('a[data-id]'); if (a) { api('notifRead', { id: a.dataset.id }).then(App.refreshBadges); p.remove(); } });
+  setTimeout(() => document.addEventListener('click', function h(e) { if (!p.contains(e.target) && e.target.id !== 'bellBtn') { p.remove(); document.removeEventListener('click', h); } }), 0);
+}
+
+/* ---------- start ---------- */
+App.start = async function () {
+  window.addEventListener('hashchange', () => App.me && App.go());
+  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
+  App.render();
+  setInterval(() => App.me && App.refreshBadges(), 60000);
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+};

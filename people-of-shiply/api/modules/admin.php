@@ -1,0 +1,72 @@
+<?php
+// Notifications, sites, settings, holidays, announcements, audit log
+declare(strict_types=1);
+
+function a_notifications(): array {
+  $u = requireUser();
+  return ['notifications' => all('SELECT * FROM notifications WHERE employee_id = ? ORDER BY id DESC LIMIT 60', [$u['id']])];
+}
+function a_notifRead(): array {
+  $u = requireUser();
+  if (arg('id')) q('UPDATE notifications SET read_at = ? WHERE id = ? AND employee_id = ?', [now(), (int) arg('id'), $u['id']]);
+  else q('UPDATE notifications SET read_at = ? WHERE employee_id = ? AND read_at IS NULL', [now(), $u['id']]);
+  return [];
+}
+
+function a_sites(): array { requireUser(); return ['sites' => all('SELECT * FROM sites ORDER BY active DESC, name')]; }
+function a_siteSave(): array {
+  $u = requireUser(); need(can($u, 'sites.manage'));
+  $row = ['name' => str('name', 150), 'kind' => in_array(arg('kind'), ['office', 'hub', 'warehouse'], true) ? arg('kind') : 'office',
+    'lat' => (float) arg('lat'), 'lng' => (float) arg('lng'), 'radius' => max(20, min(2000, (int) arg('radius', 100))), 'active' => arg('active', 1) ? 1 : 0];
+  if (!$row['name']) fail('missing_name');
+  if (abs($row['lat']) > 90 || abs($row['lng']) > 180 || (!$row['lat'] && !$row['lng'])) fail('bad_location');
+  $id = (int) arg('id', 0);
+  if ($id) update('sites', $id, $row); else $id = insert('sites', $row);
+  audit('site_saved', $row['name'], $row);
+  return ['id' => $id];
+}
+
+const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains'];
+function a_settings(): array {
+  $u = requireUser(); need(can($u, 'settings.manage'));
+  $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
+  return ['settings' => $out, 'defaults' => defaultSettings()];
+}
+function a_settingsSave(): array {
+  $u = requireUser(); need(can($u, 'settings.manage'));
+  $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
+  if ($k === 'chains' && $u['role'] !== 'ceo' && $u['role'] !== 'admin') fail('not_allowed', 403);
+  $v = arg('value'); if (!is_array($v)) fail('bad_value');
+  $merged = array_replace(defaultSettings()[$k], setting($k, []), $v);
+  setSetting($k, $merged);
+  audit('settings_saved', $k, $v);
+  return ['value' => $merged];
+}
+
+function a_holidays(): array { requireUser(); return ['holidays' => all('SELECT * FROM holidays WHERE day >= ? ORDER BY day', [date('Y') . '-01-01'])]; }
+function a_holidaySave(): array {
+  $u = requireUser(); need(can($u, 'settings.manage'));
+  $day = str('day', 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $day)) fail('bad_date');
+  insert('holidays', ['day' => $day, 'name' => str('name', 150), 'name_ar' => str('name_ar', 150)]);
+  audit('holiday_added', $day);
+  return [];
+}
+function a_holidayDelete(): array { $u = requireUser(); need(can($u, 'settings.manage')); q('DELETE FROM holidays WHERE id = ?', [(int) arg('id')]); audit('holiday_deleted', (string) arg('id')); return []; }
+
+function a_announcements(): array { requireUser(); return ['announcements' => all('SELECT a.*, COALESCE(e.name_ar, e.name) AS author FROM announcements a LEFT JOIN employees e ON e.id = a.created_by ORDER BY pinned DESC, a.id DESC LIMIT 50')]; }
+function a_announce(): array {
+  $u = requireUser(); need(can($u, 'announce'));
+  if (arg('delete')) { q('DELETE FROM announcements WHERE id = ?', [(int) arg('delete')]); audit('announcement_deleted', (string) arg('delete')); return []; }
+  $t = str('title', 300); if (!$t) fail('missing_title');
+  $id = insert('announcements', ['title' => $t, 'body' => str('body', 5000), 'pinned' => arg('pinned') ? 1 : 0, 'created_by' => $u['id'], 'created_at' => now()]);
+  foreach (all("SELECT id FROM employees WHERE status != 'left' AND id != ?", [$u['id']]) as $e) notify((int) $e['id'], 'إعلان: ' . $t, '', '#/home');
+  audit('announcement', $t);
+  return ['id' => $id];
+}
+
+function a_audit(): array {
+  $u = requireUser(); need(can($u, 'audit.view'));
+  $p = []; $w = '';
+  if ($s = str('q', 80)) { $w = ' WHERE a.action LIKE ? OR a.target LIKE ?'; $p = ["%$s%", "%$s%"]; }
+  return ['rows' => all("SELECT a.*, e.code AS actor_code, COALESCE(e.name_ar, e.name) AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id$w ORDER BY a.id DESC LIMIT 300", $p)];
+}

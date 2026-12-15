@@ -1,0 +1,5 @@
+# Keep config and internal PHP files private; only api/index.php is public.
+<FilesMatch "^(config\.php|config\.sample\.php|README\.md)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes

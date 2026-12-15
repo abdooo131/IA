@@ -1,0 +1,65 @@
+<?php
+// People of Shiply: single API entry. Call as api/?a=<action>, JSON body, header X-CSRF.
+declare(strict_types=1);
+require __DIR__ . '/bootstrap.php';
+require __DIR__ . '/schema.php';
+foreach (glob(__DIR__ . '/modules/*.php') as $f) require $f;
+
+header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+header('Cache-Control: no-store');
+
+// [handler, needs login, needs csrf]
+$ROUTES = [
+  'load' => ['a_load', false, false], 'login' => ['a_login', false, true], 'activate' => ['a_activate', false, true], 'logout' => ['a_logout', true, true],
+  'changePin' => ['a_changePin', true, true], 'setLang' => ['a_setLang', true, true], 'home' => ['a_home', true, false],
+  'employees' => ['a_employees', true, false], 'employee' => ['a_employee', true, false], 'employeeSave' => ['a_employeeSave', true, true],
+  'employeeActivation' => ['a_employeeActivation', true, true], 'offboard' => ['a_offboard', true, true], 'checklistToggle' => ['a_checklistToggle', true, true],
+  'departments' => ['a_departments', true, false], 'departmentSave' => ['a_departmentSave', true, true], 'org' => ['a_org', true, false],
+  'policies' => ['a_policies', true, false], 'policySave' => ['a_policySave', true, true], 'policyAck' => ['a_policyAck', true, true], 'policyReport' => ['a_policyReport', true, false],
+  'templates' => ['a_templates', true, false], 'templateSave' => ['a_templateSave', true, true], 'docIssue' => ['a_docIssue', true, true],
+  'documents' => ['a_documents', true, false], 'document' => ['a_document', true, false], 'docUpload' => ['a_docUpload', true, true],
+  'docVerify' => ['a_docVerify', true, true], 'docReject' => ['a_docReject', true, true], 'docVoid' => ['a_docVoid', true, true], 'docFile' => ['a_docFile', true, false],
+  'requestCreate' => ['a_requestCreate', true, true], 'requests' => ['a_requests', true, false], 'inbox' => ['a_inbox', true, false],
+  'requestAct' => ['a_requestAct', true, true], 'requestCancel' => ['a_requestCancel', true, true], 'leaveBalance' => ['a_leaveBalance', true, false],
+  'attToday' => ['a_attToday', true, false], 'punch' => ['a_punch', true, true], 'attMonth' => ['a_attMonth', true, false], 'attDay' => ['a_attDay', true, false],
+  'selfie' => ['a_selfie', true, false],
+  'notifications' => ['a_notifications', true, false], 'notifRead' => ['a_notifRead', true, true],
+  'sites' => ['a_sites', true, false], 'siteSave' => ['a_siteSave', true, true], 'settings' => ['a_settings', true, false], 'settingsSave' => ['a_settingsSave', true, true],
+  'holidays' => ['a_holidays', true, false], 'holidaySave' => ['a_holidaySave', true, true], 'holidayDelete' => ['a_holidayDelete', true, true],
+  'announcements' => ['a_announcements', true, false], 'announce' => ['a_announce', true, true], 'audit' => ['a_audit', true, false],
+  'cron' => ['a_cron', false, false],
+];
+
+try {
+  $schemaV = 1;
+  try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
+  if ($have !== $schemaV) { migrate(); ensureSettings(); ensureTemplates(); setSetting('schema_v', $schemaV); }
+  if (!val('SELECT COUNT(*) FROM employees')) {
+    if (function_exists('seedDemo') && cfg('seed_demo', true)) seedDemo();
+    else { // first run on a real server: one admin account, its activation code saved in a file only the server owner can open
+      $act = newActivationCode();
+      insert('employees', ['code' => 'ADMIN', 'name' => 'System Admin', 'name_ar' => 'مسؤول النظام', 'title' => 'System Administrator', 'role' => 'admin',
+        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'lang' => 'ar', 'created_at' => now()]);
+      @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nEmployee code: ADMIN\nActivation code: $act\nDelete this file after you sign in.\n");
+    }
+  }
+  startSession();
+  $a = (string) ($_GET['a'] ?? '');
+  if (!isset($ROUTES[$a])) fail('unknown_action', 404);
+  [$fn, $auth, $csrf] = $ROUTES[$a];
+  if ($csrf && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('post_required', 405);
+  if ($csrf && !hash_equals($_SESSION['csrf'], (string) ($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('bad_csrf', 403);
+  if ($auth) requireUser();
+  if (me()) tick();
+  $out = $fn();
+  if ($out !== null) echo json_encode(['ok' => true] + $out, JSON_UNESCAPED_UNICODE);
+} catch (ApiError $e) {
+  http_response_code($e->status);
+  echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+} catch (Throwable $e) {
+  http_response_code(500);
+  error_log('[pos] ' . $e->getMessage() . ' @ ' . $e->getFile() . ':' . $e->getLine());
+  echo json_encode(['ok' => false, 'error' => cfg('debug') ? $e->getMessage() : 'server_error']);
+}
