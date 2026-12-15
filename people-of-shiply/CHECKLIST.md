@@ -139,7 +139,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Sales person cannot confirm their own deal.
 * 🟦 Duplicate check: same mobile or same company name warns before adding (can still add on purpose); a repeat from the website form goes to the existing lead and tells its owner.
 * 🟦 Follow ups list: late, today, this week, and leads with no next step.
-* 🟦 Drag a lead between New, Contacted and Qualified on the board.
+* 🟦 Trello style lead board: drag with mouse or touch (long press) between stages, a lifted card and a landing slot, auto scroll, Escape cancels. Lost asks the reason; Offer offers to build the price card; Contract and Won are refused and the card goes back. Works in Arabic and on phones.
 * 🟦 Sales report for the sales manager and CEO: funnel, win rate, days to sign, sources, why we lose, per person numbers, last 6 months.
 * 🟦 Import leads from a CSV file (Excel or Google Sheets), duplicates skipped, owner by employee code.
 * 🟦 Client page for each signed merchant: contacts, shipments each month, health (healthy, slowing, needs attention), activity and complaints, next step with reminder.
@@ -172,6 +172,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-15: CRM board now moves like Trello (section 11). CRM, roles, Speak up and screen tests passed.
 * 2026-12-15: Combined policies Word document added (section 8).
 * 2026-12-15: Speak up (whistleblowing) built and tested (section 9): anonymous or named reports, follow up by reference and key, CEO inbox, HR only if the CEO allows.
 * 2026-12-15: Walked the whole system as each of the 10 demo employees: no errors; pages outside a role now show a kind note. Added the Roles and access page (section 1) and the full CRM pieces (section 11). Full regression passed.

@@ -456,3 +456,52 @@ label.f{font-weight:600;font-size:13px;color:var(--ink2)}
 .lead-card.dragging{opacity:.45}.board .col.drop{outline:2px dashed #023FFC;outline-offset:-4px;background:#EEF3FF}
 .tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:#E5484D;color:#fff;font-size:11px;line-height:18px;text-align:center}
 .lockcell{white-space:nowrap;color:var(--muted,#6B7280)}.lockcell small{font-size:10px;margin-inline-start:3px;opacity:.7}
+
+/* =====================================================================
+   CRM lead board, Trello style: lists side by side that scroll sideways,
+   each list scrolls on its own, cards lift and tilt when dragged.
+   ===================================================================== */
+.board{display:flex;align-items:flex-start;gap:12px;overflow-x:auto;overflow-y:hidden;padding:2px 2px 14px;scroll-padding-inline:2px;overscroll-behavior-x:contain;scrollbar-width:thin}
+.board::-webkit-scrollbar{height:10px}.board::-webkit-scrollbar-thumb{background:#C9CFDC;border-radius:99px}.board::-webkit-scrollbar-track{background:transparent}
+.board .col{flex:0 0 272px;width:272px;display:flex;flex-direction:column;gap:0;min-height:0;max-height:max(380px,calc(100dvh - 300px));padding:0;background:#EEF1F6;border-radius:14px;transition:background .15s,box-shadow .15s}
+.board .colh{display:flex;align-items:center;gap:8px;padding:12px 14px 8px;font-weight:700;font-size:14px;color:var(--ink)}
+.board .colh-name{display:flex;align-items:center;gap:8px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .colh .dot{width:8px;height:8px;border-radius:99px;flex:none;background:#9AA3B5}
+.board .colh .dot.info{background:var(--blue)}.board .colh .dot.yel{background:#9DB80F}.board .colh .dot.warn{background:#E08A00}.board .colh .dot.good{background:#0E8A4A}.board .colh .dot.bad{background:#D0342C}
+.board .colh-lock{display:inline-flex;color:#8A93A8}
+.board .colh-n{min-width:24px;padding:1px 8px;border-radius:99px;background:rgba(14,26,61,.07);color:#4B5568;font-size:12px;font-weight:700;text-align:center}
+.board .col-cards{position:relative;display:flex;flex-direction:column;gap:8px;padding:2px 8px 10px;overflow-y:auto;overflow-x:hidden;min-height:56px;scrollbar-width:thin}
+.board .col-cards::-webkit-scrollbar{width:8px}.board .col-cards::-webkit-scrollbar-thumb{background:#CDD3DF;border-radius:99px}
+.board .empty-col{display:none;text-align:center;padding:16px 8px;border:1.5px dashed #D3D9E5;border-radius:10px;color:#8A93A8;font-size:12.5px}
+.board .col.is-empty .empty-col{display:block}
+.lead-card{position:relative;background:#fff;border:0;border-radius:10px;padding:10px 12px;cursor:pointer;box-shadow:0 1px 1px rgba(14,26,61,.18),0 0 1px rgba(14,26,61,.22);transition:box-shadow .15s;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+@media(hover:hover){.lead-card:hover{box-shadow:0 0 0 2px var(--blue),0 2px 6px rgba(14,26,61,.12)}}
+@media(hover:none){.lead-card:hover{box-shadow:0 1px 1px rgba(14,26,61,.18),0 0 1px rgba(14,26,61,.22)}}
+.lead-card.locked{cursor:pointer}
+.lead-card .lc-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:2px}
+.lead-card .lc-name{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+.lead-card .lc-vol{margin-top:4px;color:var(--ink2,#3A3F4B)}
+.lead-card .lc-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.lead-card .lc-next{min-width:0;overflow-wrap:anywhere;color:var(--ink2,#3A3F4B)}
+.lead-card .lc-av{flex:none;width:26px;height:26px;border-radius:99px;display:grid;place-items:center;background:var(--navy);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.02em}
+.lead-card.pressing{transform:scale(.97);transition:transform .3s,box-shadow .15s}
+/* the grey slot where the card will land (it is the card itself, emptied) */
+.lead-card.lead-ph{background:rgba(14,26,61,.09);box-shadow:none;cursor:grabbing}
+.lead-card.lead-ph > *{visibility:hidden}
+/* the copy that follows the pointer */
+.lead-ghost{position:fixed!important;left:0;top:0;margin:0;z-index:9999;pointer-events:none;cursor:grabbing;will-change:translate;rotate:0deg;scale:1;box-shadow:0 1px 1px rgba(14,26,61,.18);transition:rotate .16s ease,scale .16s ease,box-shadow .16s ease}
+.lead-ghost.lift{rotate:3.5deg;scale:1.03;box-shadow:0 14px 30px rgba(14,26,61,.28),0 2px 6px rgba(14,26,61,.14)}
+body[dir=rtl] .lead-ghost.lift{rotate:-3.5deg}
+.lead-ghost.land{transition:translate .18s cubic-bezier(.2,.7,.3,1),rotate .18s ease,scale .18s ease,box-shadow .18s ease}
+body.lead-dragging,body.lead-dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
+.board.dragging{scroll-snap-type:none!important}
+.board.dragging .lead-card:not(.lead-ph):hover{box-shadow:0 1px 1px rgba(14,26,61,.18),0 0 1px rgba(14,26,61,.22)}
+/* the list the card is over */
+.board .col.drop-ok{background:#E3EAFF;box-shadow:inset 0 0 0 2px rgba(22,71,240,.35)}
+.board .col.drop-no{background:#FCEDEC;box-shadow:inset 0 0 0 2px rgba(208,52,44,.35)}
+.board .col .colh{order:-2}
+.board .col.drop-no::after{content:attr(data-no);order:-1;display:block;margin:0 8px 8px;padding:8px 10px;border-radius:8px;background:#fff;color:var(--bad);font-size:12.5px;font-weight:600;text-align:center}
+@media(max-width:760px){
+  .board{gap:10px;scroll-snap-type:x mandatory;margin-inline:-14px;padding-inline:14px;scroll-padding-inline:14px}
+  .board .col{flex-basis:82vw;width:82vw;max-width:320px;scroll-snap-align:start;max-height:max(360px,calc(100dvh - 230px))}
+}

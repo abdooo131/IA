@@ -138,6 +138,183 @@ App.pages.client = async (el, arg) => {
   $('#addNote').onclick = async ev => { busy(ev.target, true); try { await api('clientNote', { id, kind, body: $('#nb').value, next_action: $('#na').value, next_action_at: $('#nat').value }); toast(L('اتسجل', 'Saved')); App.go(); } catch (e) { fail(e); busy(ev.target, false); } };
 };
 
+/* ---------- lead board: Trello style drag between stages ----------
+   Pointer events, not HTML5 drag, so a mouse, a pen and a finger all work. On touch a long press picks the card up,
+   so a normal swipe still scrolls the page and the board. The card itself becomes the grey slot where it will land,
+   a tilted copy follows the pointer, and the other cards slide aside. Drops are optimistic and go back if the server refuses. */
+const LEAD_OPEN = ['new', 'contacted', 'qualified'];
+const LEAD_SHUT = ['negotiation', 'won']; // these follow the offer and the signed contract, never set by hand
+const LOCK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+// the server refuses to move a lead once its stage follows the deal (see a_leadStage)
+const leadLocked = l => l.stage === 'won' || (l.stage === 'negotiation' && !!l.deal_id);
+const leadInitials = p => nm(p).trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+
+function leadBoardDrag(board, j) {
+  if (!board) return;
+  let s = null, noClickUntil = 0;
+  const byId = id => j.leads.find(x => String(x.id) === String(id));
+  const cardsIn = col => [...$('.col-cards', col).children].filter(e => e.classList.contains('lead-card'));
+  const sync = col => { if (!col) return; const n = cardsIn(col).length; $('.colh-n', col).textContent = n; col.classList.toggle('is-empty', !n); };
+  const shutMsg = () => L('المرحلة دي ماشية مع العرض والعقد الموقع، مش بتتغير بالسحب.', 'This stage follows the offer and the signed contract, so it cannot be set by dragging.');
+  const lockMsg = () => L('العميل ده ماشي مع الصفقة والعقد الموقع، فمش بيتسحب.', 'This lead follows its deal and signed contract, so it cannot be dragged.');
+
+  // slide every card that changed place to its new spot (FLIP), except the grey slot itself
+  const flip = fn => {
+    const els = $$('.lead-card:not(.lead-ph)', board), was = new Map(els.map(e => [e, e.getBoundingClientRect()]));
+    fn();
+    els.forEach(e => {
+      const a = was.get(e), b = e.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+      if (!dx && !dy) return;
+      e.style.transition = 'none'; e.style.transform = `translate(${dx}px,${dy}px)`; void e.offsetWidth;
+      e.style.transition = 'transform .2s cubic-bezier(.2,.7,.3,1)'; e.style.transform = '';
+      setTimeout(() => { e.style.transition = ''; }, 220);
+    });
+  };
+  const moveTo = (card, col, before) => { const from = card.closest('.col'); flip(() => $('.col-cards', col).insertBefore(card, before || null)); sync(from); sync(col); };
+  const home = st => { const cc = $('.col-cards', st.from); return st.next && st.next.parentNode === cc ? st.next : null; };
+
+  const listen = on => {
+    const f = on ? addEventListener : removeEventListener;
+    f('pointermove', move, true); f('pointerup', up, true); f('pointercancel', cancel, true); f('keydown', key, true); f('hashchange', abort);
+  };
+  const end = () => { if (!s) return; clearTimeout(s.timer); cancelAnimationFrame(s.raf); listen(false); board.classList.remove('dragging'); document.body.classList.remove('lead-dragging'); $$('.col.drop-ok, .col.drop-no', board).forEach(c => c.classList.remove('drop-ok', 'drop-no')); const st = s; s = null; return st; };
+
+  board.addEventListener('dragstart', e => e.preventDefault());
+  board.addEventListener('contextmenu', e => { if (s) e.preventDefault(); });
+  board.addEventListener('touchmove', e => { if (s && s.on) e.preventDefault(); }, { passive: false }); // hold the page still while a card is up
+  board.addEventListener('click', e => { if (Date.now() < noClickUntil) { e.preventDefault(); e.stopPropagation(); } }, true); // a drag is never a click
+  board.addEventListener('pointerdown', e => {
+    if (s || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const c = e.target.closest('.lead-card'); if (!c || e.target.closest('a,button,input,select')) return;
+    s = { c, pid: e.pointerId, touch: e.pointerType === 'touch', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, on: false };
+    if (s.touch) { c.classList.add('pressing'); s.timer = setTimeout(() => { if (s && !s.on) begin(); }, 380); }
+    listen(true);
+  });
+
+  function begin() {
+    const l = byId(s.c.dataset.id); s.c.classList.remove('pressing');
+    if (!l) return abort();
+    if (leadLocked(l)) { s.blocked = true; toast(lockMsg(), true); return; }
+    const r = s.c.getBoundingClientRect();
+    Object.assign(s, { on: true, l, from: s.c.closest('.col'), next: s.c.nextElementSibling, dx: s.x0 - r.left, dy: s.y0 - r.top });
+    const g = s.c.cloneNode(true); g.classList.add('lead-ghost'); g.classList.remove('pressing'); g.style.width = r.width + 'px'; g.style.translate = `${r.left}px ${r.top}px`;
+    document.body.appendChild(g); s.g = g;
+    s.c.style.height = r.height + 'px'; s.c.classList.add('lead-ph');
+    board.classList.add('dragging'); document.body.classList.add('lead-dragging');
+    requestAnimationFrame(() => g.classList.add('lift'));
+    if (s.touch && navigator.vibrate) try { navigator.vibrate(12); } catch (_) {}
+    follow(); s.raf = requestAnimationFrame(tick);
+  }
+  function follow() { if (s && s.g) s.g.style.translate = `${s.x - s.dx}px ${s.y - s.dy}px`; }
+
+  // find the column under the pointer and open the slot where the card will land
+  function place() {
+    const hit = document.elementFromPoint(s.x, s.y), col = hit && hit.closest('.col[data-stage]');
+    if (col && board.contains(col)) s.over = col;
+    const over = s.over; if (!over) return;
+    const to = over.dataset.stage, no = LEAD_SHUT.includes(to) && to !== s.l.stage;
+    $$('.col', board).forEach(c => { c.classList.toggle('drop-ok', c === over && !no); c.classList.toggle('drop-no', c === over && no); });
+    // a refused stage, or the card's own column (order there is by last update), keeps the slot at home
+    if (no || over === s.from) { if (s.c.parentNode !== $('.col-cards', s.from) || s.c.nextElementSibling !== home(s)) moveTo(s.c, s.from, home(s)); return; }
+    const cc = $('.col-cards', over), top = cc.getBoundingClientRect().top + cc.clientTop - cc.scrollTop;
+    const before = cardsIn(over).find(e => e !== s.c && top + e.offsetTop + e.offsetHeight / 2 > s.y) || null;
+    if (s.c.parentNode === cc && (s.c.nextElementSibling === before || (before === null && s.c === cc.lastElementChild))) return;
+    if (before && before.previousElementSibling === s.c) return;
+    moveTo(s.c, over, before);
+  }
+
+  // scroll the board, the column and the page when the card nears an edge
+  function tick() {
+    if (!s || !s.on) return;
+    const br = board.getBoundingClientRect(), E = Math.min(70, br.width / 8), sp = d => Math.min(20, Math.ceil((E - Math.max(0, d)) / E * 20));
+    const x0 = board.scrollLeft, w0 = scrollY; let y0 = 0, cc = null;
+    if (s.x < br.left + E) board.scrollLeft -= sp(s.x - br.left);
+    else if (s.x > br.right - E) board.scrollLeft += sp(br.right - s.x);
+    if (s.over) { cc = $('.col-cards', s.over); y0 = cc.scrollTop; const r = cc.getBoundingClientRect();
+      if (s.y < r.top + 40 && s.y > r.top - 60) cc.scrollTop -= sp(s.y - r.top + 30);
+      else if (s.y > r.bottom - 40 && s.y < r.bottom + 60) cc.scrollTop += sp(r.bottom - s.y + 30); }
+    if (s.y < 50) scrollBy(0, -sp(s.y)); else if (s.y > innerHeight - 50) scrollBy(0, sp(innerHeight - s.y));
+    if (board.scrollLeft !== x0 || scrollY !== w0 || (cc && cc.scrollTop !== y0)) place();
+    s.raf = requestAnimationFrame(tick);
+  }
+
+  function move(e) {
+    if (!s || e.pointerId !== s.pid) return;
+    s.x = e.clientX; s.y = e.clientY;
+    if (!s.on) {
+      const d = Math.hypot(s.x - s.x0, s.y - s.y0);
+      if (s.touch) { if (d > 10) abort(); return; } // the finger is scrolling, not picking up
+      if (d > 5 && !s.blocked) begin();
+      if (!s || !s.on) return;
+    }
+    e.preventDefault(); follow(); place();
+  }
+  function up(e) {
+    if (!s || e.pointerId !== s.pid) return;
+    if (!s.on) { if (s.blocked) noClickUntil = Date.now() + 400; s.c.classList.remove('pressing'); end(); return; } // a plain tap or click opens the lead
+    e.preventDefault(); noClickUntil = Date.now() + 400; drop(end());
+  }
+  function cancel(e) { if (!s || (e && e.pointerId !== s.pid)) return; s.c.classList.remove('pressing'); const st = end(); if (st.on) back(st); }
+  function key(e) { if (e.key === 'Escape' && s) { e.preventDefault(); e.stopPropagation(); noClickUntil = Date.now() + 400; cancel(); } }
+  function abort() { if (!s) return; s.c.classList.remove('pressing'); const st = end(); if (st.on) { st.g.remove(); unslot(st); moveTo(st.c, st.from, home(st)); } }
+
+  const unslot = st => { st.c.classList.remove('lead-ph'); st.c.style.height = ''; };
+  // fly the copy onto the slot, then show the real card there
+  const settle = st => new Promise(res => {
+    const r = st.c.getBoundingClientRect(); st.g.classList.remove('lift'); st.g.classList.add('land'); st.g.style.translate = `${r.left}px ${r.top}px`;
+    setTimeout(() => { st.g.remove(); unslot(st); res(); }, 190);
+  });
+  // put the card back where it came from
+  const back = async st => { moveTo(st.c, st.from, home(st)); await settle(st); };
+  const revert = (st, oldStage) => { st.l.stage = oldStage; moveTo(st.c, st.from, home(st)); };
+  // a yes or no question that also answers no when the box is closed by its cross, the backdrop or Escape
+  const ask = (text, ok) => new Promise(res => {
+    const { el: m, close } = modal({ title: L('تأكيد', 'Confirm'), body: `<p>${text}</p>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-ok>${ok}</button>` });
+    let yes = false; $('[data-ok]', m).onclick = () => { yes = true; close(); };
+    const ob = new MutationObserver(() => { if (!m.isConnected) { ob.disconnect(); res(yes); } }); ob.observe(document.body, { childList: true });
+  });
+  const landed = st => { const i = j.leads.indexOf(st.l); if (i > 0) { j.leads.splice(i, 1); j.leads.unshift(st.l); } }; // newest first, as the server orders them
+
+  async function drop(st) {
+    const col = st.c.closest('.col'), to = col.dataset.stage, l = st.l, was = l.stage;
+    const target = st.over ? st.over.dataset.stage : was;
+    if (LEAD_SHUT.includes(target) && target !== was) { await back(st); return toast(shutMsg(), true); }
+    if (to === was) return settle(st); // dropped back home: nothing to save
+    await settle(st);
+    if (LEAD_OPEN.includes(to)) {
+      l.stage = to; landed(st);
+      try { await api('leadStage', { id: l.id, stage: to }); } catch (e) { revert(st, was); fail(e); }
+      return;
+    }
+    if (to === 'lost') {
+      let saved = false;
+      const { el: m, close } = modal({ title: L('العميل مش مهتم', 'Not interested'), body: `<label class="f">${L('ليه؟', 'Why?')}<textarea class="i" name="reason" placeholder="${L('مثلا: السعر، عنده شركة تانية، الحجم صغير', 'For example: price, has another courier, volume too small')}"></textarea></label>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn bad" data-go>${t('save')}</button>` });
+      const gone = new MutationObserver(() => { if (!m.isConnected) { gone.disconnect(); if (!saved) revert(st, was); } });
+      gone.observe(document.body, { childList: true });
+      setTimeout(() => { const ta = $('textarea', m); ta && ta.focus(); }, 30);
+      $('[data-go]', m).onclick = async ev => {
+        const f = formData(m); if (!f.reason.trim()) { toast(L('اكتب السبب', 'Write the reason'), true); return; }
+        busy(ev.target, true);
+        try { await api('leadStage', { id: l.id, stage: 'lost', ...f }); saved = true; l.stage = 'lost'; l.lost_reason = f.reason; landed(st); close(); }
+        catch (e) { fail(e); busy(ev.target, false); }
+      };
+      return;
+    }
+    if (to === 'offer') {
+      if (l.deal_id) {
+        revert(st, was);
+        if (await ask(L('العميل ده عنده كارت أسعار، والمرحلة بتمشي معاه: بتبقى "عرض أسعار" لما العرض يطلع من الكارت.', 'This lead already has a price card, and the stage follows it: it becomes Offer when the offer is made from the card.'), L('افتح الصفقة', 'Open the deal'))) location.hash = '#/deals/' + l.deal_id;
+        return;
+      }
+      const yes = await ask(L('مرحلة عرض الأسعار بتبدأ من كارت الأسعار. تعمل كارت الأسعار دلوقتي؟', 'The Offer stage starts from the price card. Build the price card now?'), L('اعمل كارت الأسعار', 'Build the price card'));
+      if (!yes) return revert(st, was);
+      try { const r = await api('leadToDeal', { id: l.id }); location.href = 'sales/?deal=' + r.deal_id; } catch (e) { revert(st, was); fail(e); }
+      return;
+    }
+    revert(st, was); toast(shutMsg(), true);
+  }
+}
+
 App.pages.crm = async (el, arg) => {
   if (arg && /^\d+/.test(arg)) return leadView(el, parseInt(arg, 10));
   setTitle(t('m_crm'));
@@ -157,38 +334,26 @@ App.pages.crm = async (el, arg) => {
     <div id="crmBody"></div>`;
   const filt = () => { const q = $('#q').value.trim().toLowerCase(), o = $('#own') ? $('#own').value : '';
     return j.leads.filter(l => (!o || String(l.owner_id) === o) && (!q || [l.number, l.company, l.contact_name, l.phone, l.city].join(' ').toLowerCase().includes(q))); };
-  const card = l => `<div class="lead-card" data-id="${l.id}"><div class="row sb"><b><bdi>${esc(l.company)}</bdi></b>${l.source === 'website' ? `<span class="chip info sm">${L('الموقع', 'Web')}</span>` : ''}</div>
-      <div class="muted small">${esc(l.contact_name || '')}${l.city ? ' · ' + esc(l.city) : ''}</div>
-      <div class="small" style="margin-top:4px">${volTxt(l.monthly_volume)}</div>
-      ${l.next_action || l.next_action_at ? `<div class="small" style="margin-top:6px">${esc(l.next_action || '')} ${dueTxt(l)}</div>` : ''}
-      ${j.all && l.owner ? `<div class="muted small" style="margin-top:4px">${esc(nm(l.owner))}</div>` : ''}</div>`;
+  const card = l => `<div class="lead-card${leadLocked(l) ? ' locked' : ''}" data-id="${l.id}"><div class="lc-top"><b class="lc-name"><bdi>${esc(l.company)}</bdi></b>${l.source === 'website' ? `<span class="chip info sm">${L('الموقع', 'Web')}</span>` : ''}</div>
+      ${l.contact_name || l.city ? `<div class="muted small">${esc(l.contact_name || '')}${l.city ? (l.contact_name ? ' · ' : '') + esc(l.city) : ''}</div>` : ''}
+      ${l.monthly_volume ? `<div class="small lc-vol">${volTxt(l.monthly_volume)}</div>` : ''}
+      ${l.next_action || l.next_action_at || (j.all && l.owner) ? `<div class="lc-foot">${l.next_action || l.next_action_at ? `<span class="lc-next small">${esc(l.next_action || '')} ${dueTxt(l)}</span>` : '<span></span>'}${j.all && l.owner ? `<span class="lc-av" title="${esc(nm(l.owner))}">${esc(leadInitials(l.owner))}</span>` : ''}</div>` : ''}</div>`;
   const draw = async () => {
     const rows = filt(); let v = localStorage.getItem('pos_crm_view') || 'board'; if (v === 'report' && !j.all) v = 'board';
     if (v === 'follow') { $('#crmBody').innerHTML = followUpsHTML(rows, j.all); }
     else if (v === 'report') { $('#crmBody').innerHTML = '<div class="empty">…</div>'; $('#crmBody').innerHTML = await crmReportHTML(); return; }
     else if (v === 'board') {
-      $('#crmBody').innerHTML = `<div class="board">${j.stages.map(s => { const c = rows.filter(l => l.stage === s);
-        return `<div class="col" data-stage="${s}"><div class="colh">${leadChip(s)} <span class="chip num">${c.length}</span></div>${c.map(card).join('') || `<div class="muted small empty-col">—</div>`}</div>`; }).join('')}</div>`;
+      $('#crmBody').innerHTML = `<div class="board">${j.stages.map(s => { const c = rows.filter(l => l.stage === s), shut = LEAD_SHUT.includes(s);
+        return `<div class="col${c.length ? '' : ' is-empty'}" data-stage="${s}" ${shut ? `data-no="${esc(L('بتتحرك مع العقد الموقع', 'Moves with the signed contract'))}"` : ''}><div class="colh"><span class="colh-name"><i class="dot ${LEAD_STAGE_CLS[s] || ''}"></i>${esc(t('ls_' + s))}</span>${shut ? `<span class="colh-lock" title="${esc(L('المرحلة دي ماشية مع العرض والعقد الموقع', 'This stage follows the offer and the signed contract'))}">${LOCK_SVG}</span>` : ''}<span class="colh-n num">${c.length}</span></div>
+          <div class="col-cards"><div class="empty-col">${shut ? L('بتتحرك لوحدها مع العقد', 'Moves on its own with the contract') : L('اسحب كارت هنا', 'Drop a card here')}</div>${c.map(card).join('')}</div></div>`; }).join('')}</div>`;
     } else {
       $('#crmBody').innerHTML = `<div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('الشركة', 'Company')}</th><th>${L('المرحلة', 'Stage')}</th><th>${L('الحجم', 'Volume')}</th><th>${L('المصدر', 'Source')}</th>${j.all ? `<th>${L('المسؤول', 'Owner')}</th>` : ''}<th>${L('الخطوة الجاية', 'Next step')}</th></tr></thead><tbody>
         ${rows.map(l => `<tr class="click" data-id="${l.id}"><td class="num">${esc(l.number)}</td><td><b><bdi>${esc(l.company)}</bdi></b><div class="muted small">${esc(l.contact_name || '')}</div></td><td>${leadChip(l.stage)}</td><td class="small">${volTxt(l.monthly_volume)}</td><td class="small">${srcLabel(l.source)}</td>${j.all ? `<td class="small">${esc(l.owner ? nm(l.owner) : '')}</td>` : ''}<td class="small">${esc(l.next_action || '')} ${dueTxt(l)}</td></tr>`).join('')
         || `<tr><td colspan="7" class="empty">${L('مفيش عملاء محتملين', 'No leads')}</td></tr>`}</tbody></table></div>`;
     }
     $$('[data-id]', $('#crmBody')).forEach(r => r.onclick = () => location.hash = '#/crm/' + r.dataset.id);
-    // drag a card to another early stage (later stages follow the price card and the contract)
-    const MANUAL = ['new', 'contacted', 'qualified'];
-    $$('.lead-card', $('#crmBody')).forEach(c => { c.draggable = true; c.ondragstart = e => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); }; c.ondragend = () => c.classList.remove('dragging'); });
-    $$('.col[data-stage]', $('#crmBody')).forEach(col => {
-      col.ondragover = e => { if (MANUAL.includes(col.dataset.stage)) { e.preventDefault(); col.classList.add('drop'); } };
-      col.ondragleave = () => col.classList.remove('drop');
-      col.ondrop = async e => {
-        e.preventDefault(); col.classList.remove('drop');
-        const id = e.dataTransfer.getData('text/plain'), l = j.leads.find(x => String(x.id) === id);
-        if (!l || l.stage === col.dataset.stage) return;
-        if (!MANUAL.includes(l.stage)) return toast(L('المرحلة دي ماشية مع كارت الأسعار والعقد', 'This stage follows the price card and the contract'), true);
-        try { await api('leadStage', { id, stage: col.dataset.stage }); l.stage = col.dataset.stage; toast(L('اتنقل', 'Moved')); draw(); } catch (er) { fail(er); }
-      };
-    });
+    // Trello style drag between stages (pointer events, so mouse and touch both work)
+    if (v === 'board') leadBoardDrag($('.board', $('#crmBody')), j);
   };
   $$('[data-v]', el).forEach(b => b.onclick = () => { localStorage.setItem('pos_crm_view', b.dataset.v); $$('[data-v]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
   $('#q').oninput = draw; $('#own') && ($('#own').onchange = draw); draw();
