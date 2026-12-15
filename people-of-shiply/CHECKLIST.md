@@ -113,6 +113,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Seven gross misconduct cases lead to termination after the case.
 * 🟦 Warnings expire (verbal 6 months, written and final 12) and stay on the record.
 * 🟨 The person who opens a case can also decide it; should be someone else.
+* 🟦 Speak up (whistleblowing): anyone raises a concern with their name or without it. Anonymous reports keep no name, code, IP or time of day; the reporter follows up and adds information with a reference and private key shown once. Reports go to the CEO; HR too only if the CEO switches it on and the reporter did not choose "CEO only". The CEO replies, tracks status, and closes with a written outcome. Waiting on the CEO: who else may receive reports, and the written speak up policy with protection from retaliation.
+* 🟨 Speak up: the CEO's notification of a new report carries the time it arrived; a very small office could guess who was online. Needs a delayed or daily digest notification if the CEO wants stronger anonymity.
 * ⏳ Deductions on warnings: parked by the CEO.
 
 ## 10. Pay
@@ -169,6 +171,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-15: Speak up (whistleblowing) built and tested (section 9): anonymous or named reports, follow up by reference and key, CEO inbox, HR only if the CEO allows.
 * 2026-12-15: Walked the whole system as each of the 10 demo employees: no errors; pages outside a role now show a kind note. Added the Roles and access page (section 1) and the full CRM pieces (section 11). Full regression passed.
 * 2026-12-15: Modern redesign and jump to search added (section 2). Full regression passed.
 * 2026-12-15: Fixed: the activation code window for a new employee closed before HR could read it. Full regression passed (cases, work, pay, deals, CRM API tests; e2e, e2e6, flows, pay, sales, CRM screen tests).

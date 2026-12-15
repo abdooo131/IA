@@ -21,7 +21,7 @@ const DICT = {
   src_website: ['فورم الموقع', 'Website form'], src_referral: ['ترشيح', 'Referral'], src_cold_call: ['مكالمة مباشرة', 'Cold call'], src_social: ['سوشيال ميديا', 'Social media'], src_event: ['معرض أو فعالية', 'Event'], src_manual: ['اتضاف يدوي', 'Added by sales'], src_other: ['تاني', 'Other'],
   la_note: ['ملاحظة', 'Note'], la_call: ['مكالمة', 'Call'], la_meeting: ['اجتماع', 'Meeting'], la_email: ['إيميل', 'Email'], la_whatsapp: ['واتساب', 'WhatsApp'], la_visit: ['زيارة', 'Visit'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
   m_people: ['الموظفين', 'Employees'], m_org: ['الهيكل التنظيمي', 'Org chart'], m_alldocs: ['المستندات', 'Documents'], m_allatt: ['حضور الشركة', 'Company attendance'],
-  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_ann: ['الإعلانات', 'Announcements'],
+  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_speakup: ['اتكلم بأمان', 'Speak up'], m_ann: ['الإعلانات', 'Announcements'],
   soon: ['قريبا', 'Soon'], notifications: ['الإشعارات', 'Notifications'], markAll: ['تعليم الكل كمقروء', 'Mark all read'], noNotif: ['مفيش إشعارات', 'No notifications'],
   // statuses
   st_pending: ['قيد الموافقة', 'Pending'], st_approved: ['اتوافق', 'Approved'], st_rejected: ['اترفض', 'Rejected'], st_cancelled: ['اتلغى', 'Cancelled'],
@@ -49,7 +49,7 @@ const DICT = {
 };
 const ERR = {
   not_self: ['ده لازم حد تاني يعمله، مش صاحب الطلب نفسه. ده لحمايتك انت كمان', 'Someone else needs to do this one, not the person it is about. It protects you too'],
-  ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'], locked_rule: ['دي قاعدة ثابتة لحماية الكل ومينفعش تتغير', 'This is a fixed safety rule and cannot be changed'], duplicate_lead: ['العميل ده موجود قبل كده', 'This client is already in the CRM'],
+  ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'], speakup_not_found: ['الرقم أو المفتاح مش صح', 'The reference or the key is not right'], missing_outcome: ['اكتب النتيجة قبل ما تقفل البلاغ', 'Write the outcome before closing the report'], locked_rule: ['دي قاعدة ثابتة لحماية الكل ومينفعش تتغير', 'This is a fixed safety rule and cannot be changed'], duplicate_lead: ['العميل ده موجود قبل كده', 'This client is already in the CRM'],
   too_old: ['التاريخ ده عدى عليه وقت طويل. كلم الموارد البشرية وهيساعدوك', 'That date is too far back. Talk to HR and they will help'],
   too_far: ['التاريخ ده بعيد أوي. اختار تاريخ أقرب', 'That date is too far ahead. Pick a closer one'],
   leave_overlap: ['عندك إجازة تانية في نفس الأيام دي', 'You already have leave on some of these days'],
@@ -229,7 +229,7 @@ function menuItems() {
   return [
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' },
+    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
     { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
