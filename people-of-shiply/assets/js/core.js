@@ -40,7 +40,7 @@ const DICT = {
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
   lr_embassy: ['خطاب سفارة', 'Embassy letter'], lr_insurance_statement: ['بيان تأميني', 'Insurance statement'],
   role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'], role_account_manager: ['مدير حسابات', 'Account manager'],
-  m_mymonth: ['شهري', 'My month'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'],
+  m_mymonth: ['شهري', 'My month'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'], m_cases: ['القضايا والجزاءات', 'Cases and penalties'],
   ws_verbal: ['لفت نظر شفهي', 'Verbal warning'], ws_written_1: ['إنذار كتابي أول', 'First written warning'], ws_written_2: ['إنذار كتابي تاني', 'Second written warning'], ws_final: ['إنذار نهائي', 'Final warning'], ws_termination: ['إنهاء خدمة', 'Termination'],
   ph_new: ['عميل جديد', 'New merchant'], ph_portfolio: ['محفظة', 'Portfolio'], ph_ended: ['خلصت المدة', 'Window over'], ph_not_shipping: ['لسه مبدأش يشحن', 'Not shipping yet'],
   wd_0: ['الأحد', 'Sunday'], wd_1: ['الاتنين', 'Monday'], wd_2: ['التلات', 'Tuesday'], wd_3: ['الأربع', 'Wednesday'], wd_4: ['الخميس', 'Thursday'], wd_5: ['الجمعة', 'Friday'], wd_6: ['السبت', 'Saturday'],
@@ -51,7 +51,9 @@ const ERR = {
   wrong_login: ['الكود أو الرقم السري غلط', 'Wrong code or password'], wrong_activation: ['كود التفعيل غلط', 'Wrong activation code'], weak_pin: ['الرقم السري لازم 6 حروف أو أرقام على الأقل', 'Password must be at least 6 characters'],
   too_many_attempts: ['محاولات كتير غلط. استنى 15 دقيقة', 'Too many attempts. Wait 15 minutes'], login_required: ['سجل دخول الأول', 'Please sign in'], not_allowed: ['مش مسموح لك', 'Not allowed'],
   not_enough_balance: ['رصيد الإجازات مش كفاية', 'Not enough leave balance'], casual_limit: ['العارضة بحد أقصى يومين في المرة و7 في السنة', 'Casual leave: max 2 at a time, 7 a year'],
-  missing_reason: ['اكتب السبب', 'Please write a reason'], no_work_days: ['الفترة دي مفيهاش أيام عمل', 'No working days in this range'], bad_range: ['تاريخ النهاية قبل البداية', 'End date is before start'],
+  missing_reason: ['اكتب السبب', 'Please write a reason'], response_window_open: ['لسه في وقت لرد الموظف. القرار بعد ما يرد أو الميعاد يعدي', 'The employee still has time to respond. Decide after the response or the deadline'],
+  closed: ['القضية دي مش في المرحلة دي', 'The case is not at this stage'], appeal_closed: ['ميعاد التظلم عدى', 'The appeal window has closed'], bad_kind: ['نوع مش معروف', 'Unknown kind'],
+  bad_item: ['اختار المخالفة', 'Choose the misconduct'], bad_amount: ['اكتب المبلغ', 'Enter the amount'], bad_decision: ['اختار القرار', 'Choose a decision'], no_work_days: ['الفترة دي مفيهاش أيام عمل', 'No working days in this range'], bad_range: ['تاريخ النهاية قبل البداية', 'End date is before start'],
   selfie_required: ['لازم صورة شخصية عشان تسجل الحضور', 'A selfie is needed to check in'], location_required: ['لازم تسمح بالموقع', 'Location permission is needed'],
   already_checked_out: ['سجلت انصرافك النهارده خلاص', 'You already checked out today'], missing_decision: ['اختار القرار', 'Choose a decision'], code_taken: ['الكود مستخدم قبل كده', 'Code already used'],
   bad_file_type: ['الملف لازم PDF أو صورة', 'File must be a PDF or image'], file_too_big: ['الملف أكبر من 10 ميجا', 'File is larger than 10 MB'], no_file: ['اختار ملف', 'Choose a file'],
@@ -189,7 +191,7 @@ const ICONS = {
   more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
 };
 const icon = (k, cls = '') => ICONS[k] ? `<svg class="svg ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : `<span class="glyph">${k}</span>`;
-const logoHTML = (white) => `<span class="brandlogo${white ? ' w' : ''}"><img src="assets/brand/${white ? 'mark-white' : 'mark'}.png" alt="Shiply"><span>hiply</span></span>`;
+const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 'navy' ? 'logo-on-navy' : v ? 'logo-white' : 'logo'}.png" alt="Shiply"></span>`;
 
 function menu() {
   const me = App.me, p = me.perms || [], r = me.role;
@@ -197,7 +199,7 @@ function menu() {
   const items = [
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' },
+    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' },
     { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
@@ -227,7 +229,7 @@ App.render = function () {
   const root = $('#root');
   if (!App.me) { root.innerHTML = loginView(); bindLogin(); return; }
   root.innerHTML = `<div class="app">
-    <aside class="side" id="side"><div class="top">${logoHTML(true)}<div class="sub">People</div></div>
+    <aside class="side" id="side"><div class="top">${logoHTML('navy')}<div class="sub">People</div></div>
       <nav id="nav">${menu()}</nav>
       <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></a>
     </aside>
