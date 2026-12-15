@@ -48,6 +48,8 @@ $ROUTES = [
   'kpiTargets' => ['a_kpiTargets', true, true], 'structure' => ['a_structure', true, false], 'planTemplate' => ['a_planTemplate', true, false],
   'merchantUpload' => ['a_merchantUpload', true, true], 'merchants' => ['a_merchants', true, false], 'dealAm' => ['a_dealAm', true, true],
   'warnings' => ['a_warnings', true, false], 'warningIssue' => ['a_warningIssue', true, true], 'warningAck' => ['a_warningAck', true, true],
+  'papers' => ['a_papers', true, false], 'papersBoard' => ['a_papersBoard', true, false], 'paperUpload' => ['a_paperUpload', true, true],
+  'paperFile' => ['a_paperFile', true, false], 'paperCheck' => ['a_paperCheck', true, true], 'paperReceive' => ['a_paperReceive', true, true],
   'warningCancel' => ['a_warningCancel', true, true], 'myMonth' => ['a_myMonth', true, false], 'payPlanSave' => ['a_payPlanSave', true, true],
   'cases' => ['a_cases', true, false], 'case' => ['a_case', true, false], 'caseOpen' => ['a_caseOpen', true, true], 'caseRespond' => ['a_caseRespond', true, true],
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
@@ -56,7 +58,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 10;
+  $schemaV = 11;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

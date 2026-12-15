@@ -5,6 +5,7 @@
 const LEAD_STAGE_CLS = { new: 'info', contacted: '', qualified: 'yel', offer: 'warn', negotiation: 'warn', won: 'good', lost: 'bad' };
 const leadChip = s => `<span class="chip ${LEAD_STAGE_CLS[s] || ''}">${esc(t('ls_' + s))}</span>`;
 const srcLabel = s => t('src_' + s);
+const revTxt = v => v == null ? '' : `<span class="num">${Math.round(v).toLocaleString('en')}</span> ${L('ج/شهر', 'EGP a month')}`;
 const volTxt = v => v ? `<span class="num">${Number(v).toLocaleString('en')}</span> ${L('شحنة/شهر', 'per month')}` : '';
 const dueTxt = l => l.next_action_at ? `<span class="${l.overdue ? 'txt-bad' : l.next_action_at === todayISO() ? 'txt-warn' : 'muted'}">${l.overdue ? '⚠ ' : ''}${fmtDate(l.next_action_at)}</span>` : '';
 function todayISO() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
@@ -19,6 +20,8 @@ function leadForm(l = {}, j = {}) {
     <label class="f">${L('المدينة', 'City')}<input class="i" name="city" value="${esc(l.city || '')}"></label>
     <label class="f">${L('نوع النشاط', 'Business type')}<input class="i" name="business_type" value="${esc(l.business_type || '')}"></label>
     <label class="f">${L('عدد الشحنات في الشهر (تقريبا)', 'Shipments a month (about)')}<input class="i num" type="number" min="0" name="monthly_volume" value="${l.monthly_volume ?? ''}"></label>
+    <label class="f">${L('إيراد شيبلي على الشحنة (جنيه)', 'Shiply revenue per shipment (EGP)')}<input class="i num" type="number" min="0" step="0.01" name="revenue_per_shipment" value="${l.revenue_per_shipment ?? ''}"></label>
+    <p class="muted small" style="margin:-4px 0 4px">${L('الإيراد المتوقع في الشهر = عدد الشحنات × الإيراد على الشحنة', 'Expected revenue a month = shipments × revenue per shipment')}</p>
     <label class="f">${L('المصدر', 'Source')}<select class="i" name="source">${src.map(s => `<option value="${s}" ${(l.source || 'manual') === s ? 'selected' : ''}>${srcLabel(s)}</option>`).join('')}</select></label>
     ${!l.id && j.all && j.people?.length ? `<label class="f">${L('المسؤول', 'Owner')}<select class="i" name="owner_id">${j.people.map(p => `<option value="${p.id}" ${p.id === App.me.id ? 'selected' : ''}>${esc(nm(p))}</option>`).join('')}</select></label>` : ''}
     <label class="f">${L('الخطوة الجاية', 'Next step')}<input class="i" name="next_action" value="${esc(l.next_action || '')}" placeholder="${L('مثلا: اتصل وحدد ميعاد', 'For example: call to book a meeting')}"></label>
@@ -58,8 +61,8 @@ async function crmReportHTML() {
         ${r.sources.sort((a, b) => b.leads - a.leads).map(s => `<tr><td>${srcLabel(s.source)}</td><td class="num">${s.leads}</td><td class="num">${s.won}</td><td class="num">${pct(s.won, s.leads)}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">—</td></tr>`}</tbody></table></div></div>
       <div class="card"><h3>${L('ليه بنخسر', 'Why we lose')}</h3>${r.reasons.map(x => `<div class="li"><div class="grow">${esc(x.reason)}</div><span class="chip num">${x.count}</span></div>`).join('') || `<div class="muted small">${L('لسه مفيش', 'Nothing yet')}</div>`}</div>
     </div>
-    <div class="card" style="margin-top:14px"><h3>${L('الفريق', 'The team')}</h3><div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الاسم', 'Name')}</th><th>${L('مفتوح', 'Open')}</th><th>${L('شحنات في الطريق', 'Pipeline shipments')}</th><th>${L('اتقفل', 'Won')}</th><th>${L('خسرنا', 'Lost')}</th><th>${L('نسبة القفل', 'Win rate')}</th><th>${L('اتكلم معاهم آخر 30 يوم', 'Contacted in 30 days')}</th><th>${L('متأخرة', 'Late follow ups')}</th><th>${L('من غير خطوة', 'No next step')}</th></tr></thead><tbody>
-      ${r.people.map(p => `<tr><td><b>${esc(nm(p))}</b></td><td class="num">${p.open}</td><td class="num">${p.pipeline.toLocaleString('en')}</td><td class="num">${p.won}</td><td class="num">${p.lost}</td><td class="num">${p.win_rate === null ? '—' : p.win_rate + '%'}</td><td class="num">${p.touched_30}</td><td class="num ${p.overdue ? 'txt-bad' : ''}">${p.overdue}</td><td class="num ${p.no_next ? 'txt-warn' : ''}">${p.no_next}</td></tr>`).join('')}</tbody></table></div></div>`;
+    <div class="card" style="margin-top:14px"><h3>${L('الفريق', 'The team')}</h3><div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الاسم', 'Name')}</th><th>${L('مفتوح', 'Open')}</th><th>${L('شحنات في الطريق', 'Pipeline shipments')}</th><th>${L('إيراد متوقع/شهر', 'Expected revenue a month')}</th><th>${L('اتقفل', 'Won')}</th><th>${L('خسرنا', 'Lost')}</th><th>${L('نسبة القفل', 'Win rate')}</th><th>${L('اتكلم معاهم آخر 30 يوم', 'Contacted in 30 days')}</th><th>${L('متأخرة', 'Late follow ups')}</th><th>${L('من غير خطوة', 'No next step')}</th></tr></thead><tbody>
+      ${r.people.map(p => `<tr><td><b>${esc(nm(p))}</b></td><td class="num">${p.open}</td><td class="num">${p.pipeline.toLocaleString('en')}</td><td class="num">${Math.round(p.expected_revenue || 0).toLocaleString('en')}</td><td class="num">${p.won}</td><td class="num">${p.lost}</td><td class="num">${p.win_rate === null ? '—' : p.win_rate + '%'}</td><td class="num">${p.touched_30}</td><td class="num ${p.overdue ? 'txt-bad' : ''}">${p.overdue}</td><td class="num ${p.no_next ? 'txt-warn' : ''}">${p.no_next}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 
 /* ---------- import leads from a spreadsheet ---------- */
@@ -323,10 +326,12 @@ App.pages.crm = async (el, arg) => {
   const open = j.leads.filter(l => !['won', 'lost'].includes(l.stage));
   const due = open.filter(l => l.next_action_at && l.next_action_at <= todayISO());
   const vol = open.reduce((a, l) => a + (l.monthly_volume || 0), 0);
+  const exp = open.reduce((a, l) => a + (l.expected_revenue || 0), 0), noExp = open.filter(l => l.expected_revenue == null).length;
   el.innerHTML = `<div class="stats" style="margin-bottom:14px">
       <div class="stat"><div class="v num">${open.length}</div><div class="l">${L('عملاء محتملين مفتوحين', 'Open leads')}</div></div>
       <div class="stat"><div class="v num ${due.length ? 'txt-warn' : ''}">${due.length}</div><div class="l">${L('متابعات النهارده أو متأخرة', 'Follow ups due')}</div></div>
       <div class="stat"><div class="v num">${vol.toLocaleString('en')}</div><div class="l">${L('شحنات/شهر في الطريق', 'Shipments a month in the pipeline')}</div></div>
+      <div class="stat"><div class="v num">${Math.round(exp).toLocaleString('en')}</div><div class="l">${L('إيراد متوقع في الشهر (جنيه)', 'Expected revenue a month (EGP)')}${noExp ? ` <span class="muted">· ${noExp} ${L('من غير أرقام', 'missing numbers')}</span>` : ''}</div></div>
       <div class="stat"><div class="v num">${j.leads.filter(l => l.stage === 'won').length}</div><div class="l">${L('اتقفلوا', 'Won')}</div></div></div>
     <div class="row sb" style="margin-bottom:10px;gap:8px;flex-wrap:wrap"><div class="tabs" style="margin:0"><button data-v="board" class="${view === 'board' ? 'on' : ''}">${L('المراحل', 'Board')}</button><button data-v="list" class="${view === 'list' ? 'on' : ''}">${L('قايمة', 'List')}</button><button data-v="follow" class="${view === 'follow' ? 'on' : ''}">${L('المتابعات', 'Follow ups')}${due.length ? ` <span class="badge">${due.length}</span>` : ''}</button>${j.all ? `<button data-v="report" class="${view === 'report' ? 'on' : ''}">${L('التقرير', 'Report')}</button>` : ''}</div>
       <div class="row" style="gap:8px">${j.all ? `<select class="i" id="own" style="width:180px"><option value="">${L('كل البياعين', 'All salespeople')}</option>${j.people.map(p => `<option value="${p.id}">${esc(nm(p))}</option>`).join('')}</select>` : ''}
@@ -336,7 +341,7 @@ App.pages.crm = async (el, arg) => {
     return j.leads.filter(l => (!o || String(l.owner_id) === o) && (!q || [l.number, l.company, l.contact_name, l.phone, l.city].join(' ').toLowerCase().includes(q))); };
   const card = l => `<div class="lead-card${leadLocked(l) ? ' locked' : ''}" data-id="${l.id}"><div class="lc-top"><b class="lc-name"><bdi>${esc(l.company)}</bdi></b>${l.source === 'website' ? `<span class="chip info sm">${L('الموقع', 'Web')}</span>` : ''}</div>
       ${l.contact_name || l.city ? `<div class="muted small">${esc(l.contact_name || '')}${l.city ? (l.contact_name ? ' · ' : '') + esc(l.city) : ''}</div>` : ''}
-      ${l.monthly_volume ? `<div class="small lc-vol">${volTxt(l.monthly_volume)}</div>` : ''}
+      ${l.monthly_volume ? `<div class="small lc-vol">${volTxt(l.monthly_volume)}${l.expected_revenue != null ? ' · ' + revTxt(l.expected_revenue) : ''}</div>` : ''}
       ${l.next_action || l.next_action_at || (j.all && l.owner) ? `<div class="lc-foot">${l.next_action || l.next_action_at ? `<span class="lc-next small">${esc(l.next_action || '')} ${dueTxt(l)}</span>` : '<span></span>'}${j.all && l.owner ? `<span class="lc-av" title="${esc(nm(l.owner))}">${esc(leadInitials(l.owner))}</span>` : ''}</div>` : ''}</div>`;
   const draw = async () => {
     const rows = filt(); let v = localStorage.getItem('pos_crm_view') || 'board'; if (v === 'report' && !j.all) v = 'board';
@@ -344,7 +349,7 @@ App.pages.crm = async (el, arg) => {
     else if (v === 'report') { $('#crmBody').innerHTML = '<div class="empty">…</div>'; $('#crmBody').innerHTML = await crmReportHTML(); return; }
     else if (v === 'board') {
       $('#crmBody').innerHTML = `<div class="board">${j.stages.map(s => { const c = rows.filter(l => l.stage === s), shut = LEAD_SHUT.includes(s);
-        return `<div class="col${c.length ? '' : ' is-empty'}" data-stage="${s}" ${shut ? `data-no="${esc(L('بتتحرك مع العقد الموقع', 'Moves with the signed contract'))}"` : ''}><div class="colh"><span class="colh-name"><i class="dot ${LEAD_STAGE_CLS[s] || ''}"></i>${esc(t('ls_' + s))}</span>${shut ? `<span class="colh-lock" title="${esc(L('المرحلة دي ماشية مع العرض والعقد الموقع', 'This stage follows the offer and the signed contract'))}">${LOCK_SVG}</span>` : ''}<span class="colh-n num">${c.length}</span></div>
+        return `<div class="col${c.length ? '' : ' is-empty'}" data-stage="${s}" ${shut ? `data-no="${esc(L('بتتحرك مع العقد الموقع', 'Moves with the signed contract'))}"` : ''}><div class="colh"><span class="colh-name"><i class="dot ${LEAD_STAGE_CLS[s] || ''}"></i>${esc(t('ls_' + s))}</span>${shut ? `<span class="colh-lock" title="${esc(L('المرحلة دي ماشية مع العرض والعقد الموقع', 'This stage follows the offer and the signed contract'))}">${LOCK_SVG}</span>` : ''}<span class="colh-n num">${c.length}</span></div>${!shut && c.some(l => l.expected_revenue) ? `<div class="muted small colh-sum" style="padding:0 10px 6px">≈ ${revTxt(c.reduce((a, l) => a + (l.expected_revenue || 0), 0))}</div>` : ''}
           <div class="col-cards"><div class="empty-col">${shut ? L('بتتحرك لوحدها مع العقد', 'Moves on its own with the contract') : L('اسحب كارت هنا', 'Drop a card here')}</div>${c.map(card).join('')}</div></div>`; }).join('')}</div>`;
     } else {
       $('#crmBody').innerHTML = `<div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('الشركة', 'Company')}</th><th>${L('المرحلة', 'Stage')}</th><th>${L('الحجم', 'Volume')}</th><th>${L('المصدر', 'Source')}</th>${j.all ? `<th>${L('المسؤول', 'Owner')}</th>` : ''}<th>${L('الخطوة الجاية', 'Next step')}</th></tr></thead><tbody>
@@ -382,6 +387,8 @@ async function leadView(el, id) {
           ${l.city ? `<div><span>${L('المدينة', 'City')}</span><b>${esc(l.city)}</b></div>` : ''}
           ${l.business_type ? `<div><span>${L('النشاط', 'Business')}</span><b>${esc(l.business_type)}</b></div>` : ''}
           ${l.monthly_volume ? `<div><span>${L('الحجم', 'Volume')}</span><b>${volTxt(l.monthly_volume)}</b></div>` : ''}
+          ${l.revenue_per_shipment != null ? `<div><span>${L('الإيراد على الشحنة', 'Revenue per shipment')}</span><b><span class="num">${money(l.revenue_per_shipment)}</span> ${t('egp')}</b></div>` : ''}
+          ${l.expected_revenue != null ? `<div><span>${L('الإيراد المتوقع', 'Expected revenue')}</span><b>${revTxt(l.expected_revenue)}</b></div>` : ''}
         </div>
         ${l.message ? `<div class="soft-box" style="margin-top:12px"><div class="muted small">${L('رسالة العميل من الموقع', 'Message from the website form')}</div>${esc(l.message)}</div>` : ''}
         ${l.stage === 'lost' && l.lost_reason ? `<div class="chip bad" style="margin-top:10px;white-space:normal">${L('السبب', 'Reason')}: ${esc(l.lost_reason === 'deal' ? L('الصفقة اتقفلت كمكملتش', 'the deal was marked lost') : l.lost_reason)}</div>` : ''}

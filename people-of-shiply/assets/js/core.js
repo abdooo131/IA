@@ -21,7 +21,7 @@ const DICT = {
   src_website: ['فورم الموقع', 'Website form'], src_referral: ['ترشيح', 'Referral'], src_cold_call: ['مكالمة مباشرة', 'Cold call'], src_social: ['سوشيال ميديا', 'Social media'], src_event: ['معرض أو فعالية', 'Event'], src_manual: ['اتضاف يدوي', 'Added by sales'], src_other: ['تاني', 'Other'],
   la_note: ['ملاحظة', 'Note'], la_call: ['مكالمة', 'Call'], la_meeting: ['اجتماع', 'Meeting'], la_email: ['إيميل', 'Email'], la_whatsapp: ['واتساب', 'WhatsApp'], la_visit: ['زيارة', 'Visit'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
   m_people: ['الموظفين', 'Employees'], m_org: ['الهيكل التنظيمي', 'Org chart'], m_alldocs: ['المستندات', 'Documents'], m_allatt: ['حضور الشركة', 'Company attendance'],
-  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_speakup: ['اتكلم بأمان', 'Speak up'], m_ann: ['الإعلانات', 'Announcements'],
+  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_papers: ['ورقي', 'My papers'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_speakup: ['اتكلم بأمان', 'Speak up'], m_ann: ['الإعلانات', 'Announcements'],
   soon: ['قريبا', 'Soon'], notifications: ['الإشعارات', 'Notifications'], markAll: ['تعليم الكل كمقروء', 'Mark all read'], noNotif: ['مفيش إشعارات', 'No notifications'],
   // statuses
   st_pending: ['قيد الموافقة', 'Pending'], st_approved: ['اتوافق', 'Approved'], st_rejected: ['اترفض', 'Rejected'], st_cancelled: ['اتلغى', 'Cancelled'],
@@ -54,6 +54,10 @@ const ERR = {
   too_far: ['التاريخ ده بعيد أوي. اختار تاريخ أقرب', 'That date is too far ahead. Pick a closer one'],
   leave_overlap: ['عندك إجازة تانية في نفس الأيام دي', 'You already have leave on some of these days'],
   advance_open: ['عندك سلفة لسه مفتوحة (مستنية رد أو بتتسدد). أول ما تخلص تقدر تطلب تاني', 'You still have an advance open (waiting for a reply or being repaid). You can ask again once it is done'],
+  bad_national_id: ['الرقم القومي لازم 14 رقم زي ما هو في البطاقة', 'The national ID number must be the 14 digits on the card'],
+  missing_number: ['اكتب الرقم زي ما هو في الورقة', 'Please type the number as written on the paper'], missing_issue_date: ['اكتب تاريخ الإصدار', 'Please type the issue date'],
+  missing_expiry_date: ['اكتب تاريخ الانتهاء', 'Please type the expiry date'], bad_paper: ['الورقة دي مش في القايمة', 'That paper is not on the list'],
+  already_received: ['الأصل ده اتسلم قبل كده', 'That hard copy was already received'], no_file: ['اختار الملف الأول', 'Please choose the file first'],
   not_work_day: ['اليوم ده مش يوم شغل في جدولك', 'That day is not a working day on your schedule'],
   duplicate_request: ['انت طلبت ده قبل كده لنفس اليوم', 'You already asked for this on the same day'],
   bad_hours: ['الساعات الإضافية من نص ساعة لـ 4 ساعات', 'Overtime is between half an hour and 4 hours'],
@@ -191,6 +195,7 @@ function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.data
 /* ---------- icons (stroke svg) ---------- */
 const ICONS = {
   home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
@@ -230,7 +235,7 @@ function menuItems() {
   return [
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
+    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'papers', ic: 'folder', l: 'm_papers' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
     { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },

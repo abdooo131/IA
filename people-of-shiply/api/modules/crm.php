@@ -35,14 +35,22 @@ function leadOut(array $l): array {
   $l['owner'] = $l['owner_id'] ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$l['owner_id']]) : null;
   $l['overdue'] = $l['next_action_at'] && $l['next_action_at'] < today() && !in_array($l['stage'], ['won', 'lost'], true);
   $l['monthly_volume'] = $l['monthly_volume'] === null ? null : (int) $l['monthly_volume'];
+  $l['revenue_per_shipment'] = ($l['revenue_per_shipment'] ?? null) === null ? null : (float) $l['revenue_per_shipment'];
+  $l['expected_revenue'] = leadExpected($l);
   unset($l['ip']);
   return $l;
+}
+/** Expected monthly revenue of a lead: shipments a month × what Shiply earns on each shipment. Unknown when either is missing. */
+function leadExpected(array $l): ?float {
+  $v = $l['monthly_volume'] ?? null; $r = $l['revenue_per_shipment'] ?? null;
+  return $v === null || $r === null || $v === '' || $r === '' ? null : round((float) $v * (float) $r, 2);
 }
 function leadFields(): array {
   $row = [];
   foreach (['company' => 200, 'contact_name' => 150, 'phone' => 40, 'email' => 190, 'city' => 100, 'business_type' => 100, 'next_action' => 300] as $k => $max)
     if (arg($k) !== null) $row[$k] = str($k, $max);
   if (arg('monthly_volume') !== null) $row['monthly_volume'] = arg('monthly_volume') === '' ? null : max(0, (int) arg('monthly_volume'));
+  if (arg('revenue_per_shipment') !== null) $row['revenue_per_shipment'] = arg('revenue_per_shipment') === '' ? null : min(100000, max(0, round((float) arg('revenue_per_shipment'), 2)));
   if (arg('next_action_at') !== null) { $d = str('next_action_at', 10); $row['next_action_at'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null; $row['reminded_on'] = null; }
   if (arg('source') !== null) { $s = str('source', 30); $row['source'] = in_array($s, LEAD_SOURCES, true) ? $s : 'other'; }
   if (isset($row['email']) && $row['email'] !== '' && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) fail('bad_email');
@@ -87,6 +95,7 @@ function a_crmReport(): array {
     $people[] = $p + ['open' => count($open), 'won' => count($w), 'lost' => count($lo),
       'win_rate' => count($w) + count($lo) ? round(100 * count($w) / (count($w) + count($lo))) : null,
       'pipeline' => array_sum(array_map(fn($l) => (int) $l['monthly_volume'], $open)),
+      'expected_revenue' => round(array_sum(array_map(fn($l) => (float) (leadExpected($l) ?? 0), $open)), 2),
       'overdue' => count(array_filter($open, fn($l) => $l['next_action_at'] && $l['next_action_at'] < today())),
       'no_next' => count(array_filter($open, fn($l) => !$l['next_action_at'])),
       'touched_30' => (int) val("SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a JOIN leads l ON l.id = a.lead_id WHERE l.owner_id = ? AND a.kind IN ('call','meeting','email','whatsapp','visit') AND a.at >= ?", [$p['id'], date('Y-m-d', strtotime('-30 days'))])];
@@ -112,7 +121,7 @@ function a_leadImport(): array {
   $delim = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
   $head = array_map(fn($h) => strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', $h))), str_getcsv($lines[0], $delim));
   $alias = ['company' => ['company', 'company name', 'client', 'الشركة'], 'contact_name' => ['contact', 'contact name', 'contact_name', 'name', 'المسؤول'], 'phone' => ['phone', 'mobile', 'الموبايل'],
-    'email' => ['email', 'الإيميل'], 'city' => ['city', 'المدينة'], 'business_type' => ['business', 'business type', 'business_type', 'النشاط'], 'monthly_volume' => ['volume', 'monthly volume', 'monthly_volume', 'shipments', 'الحجم'],
+    'email' => ['email', 'الإيميل'], 'city' => ['city', 'المدينة'], 'business_type' => ['business', 'business type', 'business_type', 'النشاط'], 'monthly_volume' => ['volume', 'monthly volume', 'monthly_volume', 'shipments', 'الحجم'], 'revenue_per_shipment' => ['revenue per shipment', 'revenue_per_shipment', 'price per shipment', 'الإيراد على الشحنة'],
     'source' => ['source', 'المصدر'], 'owner' => ['owner', 'owner code', 'salesperson', 'المسؤول عن العميل']];
   $col = [];
   foreach ($alias as $k => $names) foreach ($head as $i => $h) if (in_array($h, $names, true)) { $col[$k] = $i; break; }
@@ -129,6 +138,7 @@ function a_leadImport(): array {
     $num = nextLeadNumber();
     $id = insert('leads', ['number' => $num, 'company' => $company, 'contact_name' => mb_substr($g('contact_name'), 0, 150), 'phone' => mb_substr($g('phone'), 0, 40), 'email' => $email,
       'city' => mb_substr($g('city'), 0, 100), 'business_type' => mb_substr($g('business_type'), 0, 100), 'monthly_volume' => $g('monthly_volume') === '' ? null : max(0, (int) $g('monthly_volume')),
+      'revenue_per_shipment' => $g('revenue_per_shipment') === '' ? null : min(100000, max(0, round((float) $g('revenue_per_shipment'), 2))),
       'stage' => 'new', 'source' => $src, 'owner_id' => $owner, 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now(), 'next_action' => 'First call', 'next_action_at' => today()]);
     leadLog($id, 'stage', 'new');
     $made++;

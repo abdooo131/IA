@@ -43,6 +43,9 @@ function migrate(): void {
       city VARCHAR(100), business_type VARCHAR(100), monthly_volume INT, source VARCHAR(30) DEFAULT 'manual', stage VARCHAR(20) DEFAULT 'new', owner_id INT,
       next_action VARCHAR(300), next_action_at VARCHAR(10), reminded_on VARCHAR(10), lost_reason VARCHAR(300), message $txt, deal_id INT, ip VARCHAR(60),
       created_by INT, created_at VARCHAR(20), updated_at VARCHAR(20))",
+    "employee_papers (id $pk, employee_id INT NOT NULL, pkey VARCHAR(40) NOT NULL, file VARCHAR(300), mime VARCHAR(60), fields $txt, scan_status VARCHAR(20) DEFAULT 'missing',
+      uploaded_at VARCHAR(20), uploaded_by INT, checked_at VARCHAR(20), checked_by INT, reject_reason VARCHAR(300), received_at VARCHAR(20), received_by INT,
+      paper_no VARCHAR(40), reminded_on VARCHAR(10))",
     "lead_activities (id $pk, lead_id INT NOT NULL, kind VARCHAR(20) DEFAULT 'note', body $txt, actor_id INT, at VARCHAR(20))",
     "kpi_values (id $pk, month VARCHAR(7) NOT NULL, employee_id INT NOT NULL, metric VARCHAR(60) NOT NULL, value DOUBLE, target DOUBLE, uploaded_by INT, at VARCHAR(20))",
     "payroll_runs (id $pk, month VARCHAR(7) NOT NULL UNIQUE, status VARCHAR(20) DEFAULT 'draft', request_id INT, totals $txt, created_by INT, created_at VARCHAR(20),
@@ -77,7 +80,8 @@ function migrate(): void {
   addColumn('employees', 'schedule', 'VARCHAR(20)');  // ground, office or flex (settings > schedules)
   addColumn('employees', 'on_call', 'INT DEFAULT 0'); // reachable on a day off for emergencies (unpaid)
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
-  addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)'); // frozen when the run is sent for approval
+  addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
+  addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);

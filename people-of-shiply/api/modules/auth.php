@@ -118,7 +118,7 @@ function tick(): void {
   $last = (int) setting('last_tick', 0);
   if (time() - $last < 300) return;
   setSetting('last_tick', time());
-  try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); paperReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
 }
 function a_cron(): array {
   $key = cfg('cron_key');
