@@ -12,6 +12,7 @@ function paperTypes(): array {
     ['key' => 'education', 'label' => 'Graduation certificate', 'label_ar' => 'شهادة المؤهل الدراسي', 'fields' => ['issue_date'], 'who' => 'everyone'],
     ['key' => 'military', 'label' => 'Military status certificate', 'label_ar' => 'شهادة الموقف من التجنيد', 'fields' => ['number'], 'who' => 'men'],
     ['key' => 'criminal_record', 'label' => 'Criminal record certificate (fish wa tashbih)', 'label_ar' => 'الفيش والتشبيه', 'fields' => ['issue_date'], 'who' => 'everyone'],
+    ['key' => 'medical', 'label' => 'Medical fitness certificate', 'label_ar' => 'شهادة اللياقة الطبية (الكشف الطبي)', 'fields' => ['issue_date'], 'who' => 'everyone'],
     ['key' => 'photos', 'label' => 'Personal photos (4)', 'label_ar' => 'صور شخصية (4)', 'fields' => [], 'who' => 'everyone'],
     ['key' => 'insurance_print', 'label' => 'Social insurance print', 'label_ar' => 'برنت التأمينات', 'fields' => ['number'], 'who' => 'everyone'],
     ['key' => 'driving_license', 'label' => 'Driving licence', 'label_ar' => 'رخصة القيادة', 'fields' => ['number', 'expiry_date'], 'who' => 'field'],

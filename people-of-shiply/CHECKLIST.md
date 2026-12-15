@@ -105,7 +105,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * ⬜ Template editor in the app (needed for the lawyer's wording).
 * ⬜ End of service settlement calculator.
 * 🟦 Personal papers file (My papers): every employee uploads a scan of each paper (national ID, birth certificate, graduation, military status for men, criminal record, photos, insurance print, driving licence for field staff) and types its number, issue and expiry dates by hand (no OCR; the national ID must be 14 digits and Arabic digits are accepted). HR checks each scan (or sends it back with a reason), confirms each hard copy handed in at the office and the system numbers it CODE/01, CODE/02 in the order received (numbers never reused). The checked national ID goes into the person's file. A printable A4 cover per employee with the logo, file number, the numbered checklist, received dates, signature lines and a place for the company seal. HR board shows who is missing what. Expiry reminders 30 days ahead to the person, HR and the CEO. Nobody checks or receives their own papers except the CEO. Tested by API and on phone and desktop in both languages.
-* ⏳ Papers list: the 8 papers and which details each needs are a first draft. Waiting on the CEO to confirm the list (and whether a medical certificate, bank letter or work permit is needed).
+* 🟦 Papers list confirmed by the CEO on 2026-12-16, with a medical fitness certificate added (issue date typed by hand). 9 papers in all, military status for men only and the driving licence for field staff only.
 
 ## 8. Policies
 
@@ -161,7 +161,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Import leads from a CSV file (Excel or Google Sheets), duplicates skipped, owner by employee code.
 * 🟦 Client page for each signed merchant: contacts, shipments each month, health (healthy, slowing, needs attention), activity and complaints, next step with reminder.
 * 🟦 Every lead carries expected shipments a month and Shiply's revenue per shipment; expected revenue a month (shipments × revenue per shipment) shows on each card, each board column, the lead page, the CRM summary and the team report. Leads missing a number count as unknown, not zero. CSV import takes the new column.
-* ⏳ "Revenue share" read as Shiply's revenue per shipment in EGP. Waiting on the CEO to confirm, or to say it is a percentage of something (then the formula changes).
+* 🟦 Confirmed by the CEO on 2026-12-16: "revenue share" means Shiply's revenue per shipment in EGP.
 * ⬜ Several contacts per client, client documents, and a contract renewal date.
 * 🟨 Join page has no spam check, no duplicate check by phone, no consent checkbox.
 * 🟨 The standard price card file is public; should be behind sign in.
@@ -191,6 +191,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: CEO confirmed revenue per shipment for leads and the papers list; medical fitness certificate added to the papers (section 7). Papers test passed.
 * 2026-12-16: Personal papers file built and tested (section 7): uploads with hand typed details, HR check, hard copy receipt with numbers, printable cover with seal and checklist, expiry reminders. Expected revenue on every lead (section 11). Papers, CRM and security tests passed.
 * 2026-12-15: Three reviewers (security red team, HR and pay logic, everyday use by role) tested the system as every role. Fixed the proved attacks (section 1), the lost pay carry forward, the empty settlement date, automatic warnings giving 0 days to appeal (now 5 working days), a second advance while one is still being repaid, WFH far in the past, and anonymous Speak up writing to the audit log. New items marked needs edits in sections 1, 4 and 10. Security, roles, CRM, cases, pay, Speak up and screen tests passed.
 * 2026-12-15: CRM board now moves like Trello (section 11). CRM, roles, Speak up and screen tests passed.
