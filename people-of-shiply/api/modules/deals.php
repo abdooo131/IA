@@ -199,6 +199,7 @@ function a_dealUpload(): array {
 function a_dealVerify(): array {
   $u = requireUser(); need(canManageDeals($u));
   $d = dealRow((int) arg('id')); need($d['status'] === 'contract_uploaded', 'wrong_status', 409);
+  if ((int) $d['owner_id'] === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403); // commission is earned on it, so someone else confirms
   update('deals', (int) $d['id'], ['status' => 'won', 'verified_at' => now(), 'verified_by' => $u['id'], 'updated_at' => now()]);
   audit('deal_won', $d['number'], ['contract' => $d['contract_no']]);
   leadSyncDeal((int) $d['id']);

@@ -90,6 +90,8 @@ function attSummary(int $empId, string $month): array {
     if ($r && $r['check_in'] && $r['check_out']) $sum['hours'] += max(0, (strtotime($r['check_out']) - strtotime($r['check_in'])) / 3600);
     if ($wd && !$lv && $d <= today()) $sum['due_days']++;
     $state = !$wd ? 'off' : ($lv ? 'leave' : ($r && ($r['check_in'] || $r['source'] === 'wfh') ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($d === today() ? 'pending' : 'absent')));
+    // people who are not expected to check in are never marked absent (no deduction, no case)
+    if ($state === 'absent' && isset($e['track_attendance']) && !(int) $e['track_attendance']) $state = 'untracked';
     if ($wd) $sum['workdays']++;
     if ($state === 'present' || $state === 'late') $sum['present']++;
     if ($state === 'late') { $sum['late']++; $sum['late_minutes'] += (int) $r['late_minutes']; }

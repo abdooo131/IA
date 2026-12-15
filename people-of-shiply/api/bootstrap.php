@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 define('POS_ROOT', dirname(__DIR__));
 $cfgFile = POS_ROOT . '/config.php';
+// a real server must have its own config.php; the sample (with demo people) is only used on a developer's laptop
+if (!file_exists($cfgFile) && PHP_SAPI !== 'cli-server' && PHP_SAPI !== 'cli') { http_response_code(503); header('Content-Type: application/json'); echo '{"ok":false,"error":"missing_config"}'; exit; }
 $CFG = file_exists($cfgFile) ? require $cfgFile : require POS_ROOT . '/config.sample.php';
 
 date_default_timezone_set($CFG['timezone'] ?? 'Africa/Cairo');
@@ -74,7 +76,16 @@ function me(): ?array {
   static $cache = [null, null];
   $id = $_SESSION['uid'] ?? null;
   if ($cache[0] === $id && $id !== null) return $cache[1];
-  $cache = [$id, $id ? one('SELECT * FROM employees WHERE id = ? AND status != ?', [$id, 'left']) : null];
+  $row = $id ? one('SELECT * FROM employees WHERE id = ? AND status != ?', [$id, 'left']) : null;
+  // a person whose last day has passed loses access even before HR closes the file
+  if ($row && !empty($row['left_at']) && $row['left_at'] < today()) $row = null;
+  // a password or activation reset ends every session that was opened with the old password
+  if ($row) {
+    $fp = substr(hash('sha256', (string) ($row['pin_hash'] ?? '')), 0, 16);
+    if (!isset($_SESSION['fp'])) $_SESSION['fp'] = $fp;
+    elseif (!hash_equals($_SESSION['fp'], $fp)) { $_SESSION = []; session_regenerate_id(true); $_SESSION['csrf'] = bin2hex(random_bytes(16)); $row = null; }
+  }
+  $cache = [$id, $row];
   return $cache[1];
 }
 function requireUser(): array { $u = me(); if (!$u) fail('login_required', 401); return $u; }
@@ -86,9 +97,9 @@ function can(array $u, string $perm): bool {
   $r = $u['role'];
   $map = [
     'people.view'      => ['hr', 'ceo', 'admin', 'finance'],
-    'people.edit'      => ['hr', 'admin'],
+    'people.edit'      => ['hr', 'admin', 'ceo'],
     'pay.view'         => ['hr', 'finance', 'ceo'],
-    'docs.issue'       => ['hr', 'ceo', 'admin'],
+    'docs.issue'       => ['hr', 'ceo'],
     'docs.verify'      => ['hr', 'ceo'],
     'policies.manage'  => ['hr', 'ceo', 'admin'],
     'sites.manage'     => ['hr', 'admin'],
@@ -197,6 +208,10 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   unset($out['pay_plan']); $out['custom_plan'] = !empty($e['pay_plan']);
   if (isset($out['plan']) && !$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['plan']);
   if (!$viewer || ($viewer['id'] != $e['id'] && !can($viewer, 'people.view'))) unset($out['national_id'], $out['birth_date'], $out['address']);
+  // private details stay with the person, HR and payroll (a manager does not need them)
+  if (!$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['bank_account']);
+  if (!$own && (!$viewer || !in_array($viewer['role'], ['hr', 'ceo'], true))) unset($out['disability']);
+  if (!$own && (!$viewer || !can($viewer, 'people.view'))) unset($out['emergency_contact']);
   $out['has_pin'] = !empty($e['pin_hash']);
   return $out;
 }

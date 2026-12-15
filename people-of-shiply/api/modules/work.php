@@ -123,12 +123,7 @@ function a_warningIssue(): array {
   $steps = setting('discipline')['steps'] ?? WARNING_STEPS;
   $step = arg('gross') ? 'termination' : nextWarningStep((int) $e['id']);
   if (!in_array($step, $steps, true)) fail('bad_step');
-  $months = setting('discipline')['record_months'] ?? null;
-  $id = insert('warnings', ['employee_id' => $e['id'], 'step' => $step, 'reason' => $reason, 'issued_by' => $u['id'], 'issued_at' => now(), 'status' => 'active',
-    'expires_on' => $months ? date('Y-m-d', strtotime('+' . (int) $months . ' months')) : null]);
-  audit('warning_issued', $e['code'], ['step' => $step, 'gross' => (bool) arg('gross')]);
-  notify((int) $e['id'], 'إنذار: ' . warningLabelAr($step), 'افتح شهري واقرأ السبب ووقع بالاستلام', '#/mymonth');
-  if ($step === 'termination') notifyRole('hr', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'ابدأ إجراءات إنهاء الخدمة من ملف الموظف', '#/people/' . $e['id']);
+  $id = issueWarning($e, $step, $reason, (int) $u['id']); audit('warning_manual', $e['code'], ['gross' => (bool) arg('gross')]);
   return ['id' => $id, 'step' => $step];
 }
 function a_warningAck(): array {
@@ -163,10 +158,20 @@ function rulesText(): array {
   $en[] = '• Account managers are on call on ' . $daysEn[(int) $oc['day']] . ': ' . $oc['note']; $ar[] = '• مديرين الحسابات متاحين يوم ' . $daysAr[(int) $oc['day']] . ': ' . $oc['note_ar'];
   $en[] = ''; $ar[] = '';
   $en[] = '2. Lateness'; $ar[] = '2. التأخير';
-  $en[] = '• Grace period: ' . $a['grace_minutes'] . ' minutes after your start time. Each late arrival after that is deducted at ' . $pct($p['late_penalty_day']) . ' of your daily pay' . ($a['late_allowed_per_month'] ? ' (the first ' . $a['late_allowed_per_month'] . ' in a month are free).' : '.') . ' This applies to the whole company.';
-  $ar[] = '• فترة السماح ' . $a['grace_minutes'] . ' دقيقة بعد ميعاد بدايتك. أي تأخير بعدها بيتخصم ' . $pct($p['late_penalty_day']) . ' من أجر اليوم' . ($a['late_allowed_per_month'] ? ' (أول ' . $a['late_allowed_per_month'] . ' في الشهر من غير خصم).' : '.') . ' القاعدة دي على الشركة كلها.';
+  $pen = penalties(); $tiersEn = []; $tiersAr = []; $lo = (int) $a['grace_minutes'];
+  foreach ($pen['late_tiers'] as [$up, $r]) { $tiersEn[] = ($up === null ? 'more than ' . $lo . ' minutes' : $lo . ' to ' . $up . ' minutes') . ' late: ' . ((float) $r === 0.5 ? 'half a day' : $pct($r) . ' of the day\'s pay');
+    $tiersAr[] = ($up === null ? 'أكتر من ' . $lo . ' دقيقة' : 'من ' . $lo . ' لـ ' . $up . ' دقيقة') . ' تأخير: ' . ((float) $r === 0.5 ? 'نص يوم' : $pct($r) . ' من أجر اليوم'); if ($up !== null) $lo = (int) $up; }
+  $en[] = '• Grace period: ' . $a['grace_minutes'] . ' minutes after your start time, without deduction. After that each late arrival is deducted by how late it is:' . ($a['late_allowed_per_month'] ? ' (the first ' . $a['late_allowed_per_month'] . ' in a month are free)' : '');
+  $ar[] = '• فترة السماح ' . $a['grace_minutes'] . ' دقيقة بعد ميعاد بدايتك من غير خصم. بعدها كل تأخير بيتخصم حسب مدته:' . ($a['late_allowed_per_month'] ? ' (أول ' . $a['late_allowed_per_month'] . ' في الشهر من غير خصم)' : '');
+  foreach ($tiersEn as $x) $en[] = '   ◦ ' . $x; foreach ($tiersAr as $x) $ar[] = '   ◦ ' . $x;
+  $en[] = '• At ' . $pen['late_verbal_at'] . ' late days in a month you get a verbal warning, and at ' . $pen['late_written_at'] . ' a written warning, sent automatically as a notification. This applies to the whole company.';
+  $ar[] = '• التأخير رقم ' . $pen['late_verbal_at'] . ' في الشهر عليه لفت نظر شفهي، ورقم ' . $pen['late_written_at'] . ' عليه إنذار كتابي، وبيوصلك إشعار أوتوماتيك. القاعدة دي على الشركة كلها.';
   $en[] = '• Flexible hours have no lateness; the weekly hours count instead.'; $ar[] = '• المواعيد المرنة مفيهاش تأخير، المهم عدد الساعات في الأسبوع.';
-  if (!empty($p['deduct_absence'])) { $en[] = '• A working day with no check in and no approved leave is an absence and is deducted as a full day.'; $ar[] = '• يوم عمل من غير حضور ومن غير إجازة معتمدة بيتحسب غياب وبيتخصم يوم كامل.'; }
+  $en[] = '• No show: a working day with no check in and no approved leave costs ' . $pen['no_show_days'] . ' days\' pay and brings an automatic written warning.';
+  $ar[] = '• الغياب من غير إذن: يوم عمل من غير حضور ومن غير إجازة معتمدة بيتخصم ' . $pen['no_show_days'] . ' يوم وعليه إنذار كتابي أوتوماتيك.';
+  $en[] = '• Job abandonment: ' . $pen['abandon_consecutive'] . ' no shows in a row or ' . $pen['abandon_year'] . ' in a year lead to termination, after a written notice. HR is notified to start the process.';
+  $ar[] = '• الانقطاع عن العمل: ' . $pen['abandon_consecutive'] . ' أيام غياب ورا بعض أو ' . $pen['abandon_year'] . ' يوم في السنة بيوصلوا لإنهاء الخدمة بعد إنذار مكتوب، والموارد البشرية بيوصلها إشعار تبدأ الإجراءات.';
+  if (!empty($pen['cap_enabled'])) { $en[] = '• Penalty deductions are capped at ' . $pen['cap_days'] . ' days\' pay a month.'; $ar[] = '• خصومات الجزاءات مش بتزيد عن ' . $pen['cap_days'] . ' أيام في الشهر.'; }
   $en[] = ''; $ar[] = '';
   $en[] = '3. Leave'; $ar[] = '3. الإجازات';
   $en[] = '• Annual leave: ' . $l['annual_days'] . ' working days a year' . (!empty($l['after_probation']) ? ', available once probation is over' : '') . '. Ask at least ' . $l['notice_days'] . ' days before.';
@@ -188,28 +193,42 @@ function rulesText(): array {
   $en[] = '• Bonus = your bonus share × basic salary × KPI score. Below ' . $pct($b['gate']) . ' there is no bonus. Each KPI counts up to ' . $pct($b['kpi_cap']) . '.';
   $ar[] = '• المكافأة = نسبة مكافأتك × المرتب الأساسي × نتيجة المؤشرات. تحت ' . $pct($b['gate']) . ' مفيش مكافأة. كل مؤشر بيتحسب لحد ' . $pct($b['kpi_cap']) . '.';
   $en[] = ''; $ar[] = '';
-  $en[] = '6. Discipline'; $ar[] = '6. الجزاءات';
+  $en[] = '6. Penalties and discipline'; $ar[] = '6. لائحة الجزاءات';
   $labEn = ['verbal' => 'verbal warning', 'written_1' => 'first written warning', 'written_2' => 'second written warning', 'final' => 'final warning', 'termination' => 'termination'];
-  $en[] = '• Steps: ' . implode(', then ', array_map(fn($s) => $labEn[$s] ?? $s, $d['steps'])) . '. Every warning is recorded and you see it in the system with its reason.';
-  $ar[] = '• الخطوات: ' . implode('، بعدين ', array_map('warningLabelAr', $d['steps'])) . '. كل إنذار بيتسجل وبتشوفه في النظام بسببه.';
-  if ($d['record_months']) { $en[] = '• A warning stays on record for ' . $d['record_months'] . ' months.'; $ar[] = '• الإنذار بيفضل في السجل ' . $d['record_months'] . ' شهر.'; }
-  $en[] = '• Gross misconduct can lead straight to termination by the line manager with HR' . ($d['gross_misconduct'] ? ': ' . implode('; ', $d['gross_misconduct']) . '.' : '.');
-  $ar[] = '• المخالفة الجسيمة ممكن توصل لإنهاء الخدمة مباشرة بقرار المدير المباشر مع الموارد البشرية' . ($d['gross_misconduct'] ? ': ' . implode('؛ ', $d['gross_misconduct']) . '.' : '.');
+  $en[] = '• Steps: ' . implode(', then ', array_map(fn($s) => $labEn[$s] ?? $s, $d['steps'])) . '. Warnings carry no deduction.';
+  $ar[] = '• الخطوات: ' . implode('، بعدين ', array_map('warningLabelAr', $d['steps'])) . '. الإنذارات من غير خصم.';
+  $ex = $pen['expiry_months'];
+  $en[] = '• A verbal warning stops counting after ' . $ex['verbal'] . ' months and a written or final warning after ' . $ex['final'] . ' months. Expired warnings stay on your record, marked expired.';
+  $ar[] = '• لفت النظر الشفهي بيقف تأثيره بعد ' . $ex['verbal'] . ' شهور، والإنذار الكتابي أو النهائي بعد ' . $ex['final'] . ' شهر. الإنذار المنتهي بيفضل في سجلك ومكتوب عليه منتهي.';
+  $en[] = '• Every matter is a case with its own number (CASE-YYYY-NNN), a written report, your response and a decision, all visible to you in the system.';
+  $ar[] = '• كل مخالفة بتبقى قضية ليها رقم (CASE-السنة-الرقم) وتقرير مكتوب وردك وقرار، وكله قدامك في النظام.';
+  $en[] = '• Before any decision you have ' . $pen['response_days'] . ' working days to give your side in the system. The decision is taken by your line manager or HR. A repeat within 12 months is escalated to HR.';
+  $ar[] = '• قبل أي قرار ليك ' . $pen['response_days'] . ' أيام عمل تكتب ردك في النظام. القرار بياخده مديرك المباشر أو الموارد البشرية. التكرار خلال 12 شهر بيتصعد للموارد البشرية.';
+  $en[] = '• You can appeal any decision within ' . $pen['appeal_days'] . ' working days. HR or the CEO decides the appeal, and if the CEO decides, the CEO\'s decision overrides HR\'s.';
+  $ar[] = '• تقدر تتظلم من أي قرار خلال ' . $pen['appeal_days'] . ' أيام عمل. الموارد البشرية أو الرئيس التنفيذي بيقرر في التظلم، ولو الرئيس التنفيذي قرر قراره بيلغي قرار الموارد البشرية.';
+  $en[] = '• Cash shortage: the first time you pay it back in full. A second shortage within ' . $pen['shortage_terminate_within_months'] . ' months is paid back in full and ends employment.' . ($pen['shortage_max_days_per_month'] ? ' Repayment is taken in monthly instalments of up to ' . $pen['shortage_max_days_per_month'] . ' days\' pay.' : '');
+  $ar[] = '• العجز في العهدة: أول مرة بتدفعه كامل. العجز التاني خلال ' . $pen['shortage_terminate_within_months'] . ' شهر بتدفعه كامل وبيتنهي التعاقد.' . ($pen['shortage_max_days_per_month'] ? ' الخصم بيبقى أقساط شهرية بحد أقصى ' . $pen['shortage_max_days_per_month'] . ' أيام في الشهر.' : '');
+  $en[] = '• Gross misconduct means direct termination, after the case and your response:'; $ar[] = '• المخالفات الجسيمة بتوصل لإنهاء الخدمة مباشرة، بعد القضية وردك:';
+  foreach ($pen['gross'] as $g) { $en[] = '   ◦ ' . $g['label']; $ar[] = '   ◦ ' . $g['label_ar']; }
   return [implode("\n", $en), implode("\n", $ar)];
 }
 /** Keep the "Work rules" policy in step with the settings: a new version (and a new read and agree) only when the text changes. */
 function syncRulesPolicy(): void {
+  syncRulesPolicyText();
+  if (function_exists('keepPolicyVersion')) foreach (all('SELECT id FROM policies') as $p) keepPolicyVersion((int) $p['id']);
+}
+function syncRulesPolicyText(): void {
   [$en, $ar] = rulesText(); $pub = !empty(setting('rules_policy')['published']);
   $row = one("SELECT * FROM policies WHERE category = 'work_rules' ORDER BY id LIMIT 1");
   $by = me()['id'] ?? null;
   if (!$row) { insert('policies', ['title' => 'Work rules', 'title_ar' => 'قواعد العمل', 'category' => 'work_rules', 'body' => $en, 'body_ar' => $ar, 'version' => 1, 'published_at' => now(), 'published_by' => $by, 'active' => $pub ? 1 : 0]);
-    if ($pub) foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتنشرت', 'اقرأها ووافق عليها', '#/policies'); return; }
+    if ($pub) foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتنشرت', 'دي القواعد اللي بنشتغل بيها كلنا. اقراها على مهلك ووافق عليها', '#/policies'); return; }
   $changed = $row['body'] !== $en || $row['body_ar'] !== $ar;
   $set = ['active' => $pub ? 1 : 0];
   if ($changed) $set += ['body' => $en, 'body_ar' => $ar, 'version' => (int) $row['version'] + 1, 'published_at' => now(), 'published_by' => $by];
   update('policies', (int) $row['id'], $set);
   if ($pub && ($changed || !$row['active'])) { audit('rules_policy_updated', 'v' . ($set['version'] ?? $row['version']));
-    foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتحدثت', 'اقرأ النسخة الجديدة ووافق عليها', '#/policies'); }
+    foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتحدثت', 'في حاجات اتغيرت. اقرا النسخة الجديدة على مهلك ووافق عليها', '#/policies'); }
 }
 
 /* ================= My month: everything that decides an employee's pay, in one place ================= */
@@ -232,11 +251,12 @@ function a_myMonth(): array {
     'employee' => ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title'], 'status' => $e['status'], 'hire_date' => $e['hire_date'], 'probation_end' => $e['probation_end']],
     'job' => ['title' => $t, 'grade' => $g, 'next' => $next, 'track' => $t ? (array_values(array_filter(setting('tracks') ?? [], fn($x) => $x['key'] === $t['track']))[0] ?? null) : null],
     'schedule' => scheduleOf($e), 'on_call' => (bool) ($e['on_call'] ?? 0) ? setting('on_call') : null, 'shift' => [$e['shift_start'], $e['shift_end']],
-    'rules' => ['grace' => (int) setting('attendance')['grace_minutes'], 'late_penalty' => (float) setting('payroll')['late_penalty_day'], 'late_allowed' => (int) setting('attendance')['late_allowed_per_month'], 'bonus' => setting('bonus')],
+    'rules' => ['grace' => (int) setting('attendance')['grace_minutes'], 'late_tiers' => penalties()['late_tiers'], 'no_show_days' => penalties()['no_show_days'], 'late_penalty' => (float) setting('payroll')['late_penalty_day'], 'late_allowed' => (int) setting('attendance')['late_allowed_per_month'], 'bonus' => setting('bonus')],
     'attendance' => $att['summary'], 'days' => $att['days'],
     'kpis' => $kr, 'leave' => leaveBalance($e), 'warnings' => all("SELECT w.*, COALESCE(x.name_ar, x.name) AS issuer FROM warnings w LEFT JOIN employees x ON x.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' ORDER BY w.id DESC", [$e['id']]),
     'requests' => all("SELECT id, type, status, data, created_at FROM requests WHERE employee_id = ? AND status = 'pending' ORDER BY id DESC", [$e['id']]),
     'pending_policies' => $self ? pendingPolicies($u) : [],
+    'cases' => all("SELECT id, number, kind, title, status, decision, appeal_decision, response, response_due, appeal_due, created_at FROM cases WHERE employee_id = ? ORDER BY id DESC LIMIT 20", [$e['id']]),
   ];
   foreach ($out['requests'] as &$r) $r['data'] = json_decode((string) $r['data'], true);
   if ($seePay) {
@@ -260,5 +280,6 @@ function a_payPlanSave(): array {
   update('employees', (int) $e['id'], ['pay_plan' => $p === null ? null : json_encode(normalizePlan($p), JSON_UNESCAPED_UNICODE)]);
   audit('pay_plan_saved', $e['code'], $p === null ? ['reset' => true] : normalizePlan($p));
   notify((int) $e['id'], 'خطة المرتب والمكافأة بتاعتك اتحدثت', 'شوف التفاصيل في شهري', '#/mymonth');
+  if (!hasRole($u, 'ceo')) notifyRole('ceo', 'خطة مرتب اتغيرت: ' . ($e['name_ar'] ?: $e['name']), 'غيرها ' . ($u['name_ar'] ?: $u['name']) . '. راجعها في ملفه.', '#/people/' . $e['id']);
   return ['plan' => employeePlan(employeeRow((int) $e['id']))];
 }

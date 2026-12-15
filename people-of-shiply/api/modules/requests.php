@@ -93,7 +93,13 @@ function validateRequest(string $type, array $in, array $emp): array {
       $lt = (string) ($in['leave_type'] ?? ''); if (!in_array($lt, LEAVE_TYPES, true)) fail('bad_leave_type');
       $d += ['leave_type' => $lt, 'from' => $date('from'), 'to' => $date('to')];
       if ($d['to'] < $d['from']) fail('bad_range');
+      // sick and emergency leave may be filed after the fact (up to a month); nothing more than a year ahead
+      if (daysBetween($d['from'], today()) > (in_array($lt, ['sick', 'emergency', 'bereavement'], true) ? 30 : 3)) fail('too_old');
+      if (daysBetween(today(), $d['to']) > 366) fail('too_far');
       $d['days'] = workDays($d['from'], $d['to'], $emp); if ($d['days'] < 1) fail('no_work_days');
+      if (leaveOverlaps((int) $emp['id'], $d['from'], $d['to'])) fail('leave_overlap');
+      $caps = ['marriage' => 3, 'bereavement' => 3, 'hajj' => 30, 'childbirth' => 90, 'exams' => 10];
+      if (isset($caps[$lt]) && daysBetween($d['from'], $d['to']) + 1 > (int) $caps[$lt]) fail('max_days:' . (int) $caps[$lt]);
       $lr = setting('leave');
       // annual leave is asked for in advance (company rule); sick, emergency and the rest are not
       if ($lt === 'annual' && (int) ($lr['notice_days'] ?? 0) > 0 && daysBetween(today(), $d['from']) < (int) $lr['notice_days']) fail('notice_days:' . (int) $lr['notice_days']);
@@ -108,11 +114,18 @@ function validateRequest(string $type, array $in, array $emp): array {
     case 'overtime':
       $d += ['day' => $date('day'), 'hours' => (float) ($in['hours'] ?? 0), 'night' => !empty($in['night'])];
       if ($d['hours'] < 0.5 || $d['hours'] > 4) fail('bad_hours');
+      // overtime is agreed before it is worked; a few days' grace for forgetting to file it
+      if (daysBetween($d['day'], today()) > 3) fail('too_old');
+      if (daysBetween(today(), $d['day']) > 31) fail('too_far');
       break;
     case 'advance':
       $d += ['amount' => (float) ($in['amount'] ?? 0), 'instalments' => (int) ($in['instalments'] ?? 1)];
-      if ($d['amount'] <= 0 || $d['amount'] > 1000000) fail('bad_amount');
+      if ($d['amount'] <= 0) fail('bad_amount');
       if ($d['instalments'] < 1 || $d['instalments'] > 6) fail('bad_instalments');
+      // up to one month's pay, and one open advance at a time
+      $cap = (float) ($emp['basic'] ?? 0) + (float) ($emp['allowances'] ?? 0);
+      if ($cap > 0 && $d['amount'] > $cap) fail('advance_cap:' . (int) $cap);
+      if (val("SELECT COUNT(*) FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'pending'", [$emp['id']])) fail('advance_open');
       break;
     case 'letter':
       $lt = (string) ($in['letter_type'] ?? ''); if (!in_array($lt, LETTER_TYPES, true)) fail('bad_letter_type');
@@ -125,7 +138,9 @@ function validateRequest(string $type, array $in, array $emp): array {
       break;
     case 'expense':
       $d += ['day' => $date('day'), 'amount' => (float) ($in['amount'] ?? 0), 'category' => mb_substr((string) ($in['category'] ?? ''), 0, 60)];
-      if ($d['amount'] <= 0) fail('bad_amount');
+      if ($d['amount'] <= 0 || $d['amount'] > 100000) fail('bad_amount');
+      if ($d['day'] > today()) fail('future_day');
+      if (daysBetween($d['day'], today()) > 60) fail('too_old');
       break;
     case 'wfh': $d += ['day' => $date('day')]; break;
     case 'early_leave':
@@ -134,8 +149,22 @@ function validateRequest(string $type, array $in, array $emp): array {
       break;
     default: fail('bad_type');
   }
+  // the same thing asked twice for the same day
+  if (isset($d['day']) && in_array($type, ['overtime', 'correction', 'wfh', 'early_leave'], true)) {
+    foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = ? AND status IN ('pending', 'approved')", [$emp['id'], $type]) as $x)
+      if ((json_decode((string) $x['data'], true)['day'] ?? '') === $d['day']) fail('duplicate_request');
+  }
   if ($d['reason'] === '' && in_array($type, ['leave', 'overtime', 'advance', 'correction', 'expense', 'early_leave'], true) && !in_array($d['leave_type'] ?? '', ['annual'], true)) fail('missing_reason');
   return $d;
+}
+
+/** Another leave (waiting or approved) already covers part of these days. */
+function leaveOverlaps(int $empId, string $from, string $to): bool {
+  foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = 'leave' AND status IN ('pending', 'approved')", [$empId]) as $x) {
+    $o = json_decode((string) $x['data'], true) ?: [];
+    if (($o['from'] ?? '9') <= $to && ($o['to'] ?? '0') >= $from) return true;
+  }
+  return false;
 }
 
 function createRequest(string $type, int $empId, array $data, ?int $by = null): int {
@@ -263,9 +292,17 @@ function applyRequest(string $type, array $d, array $emp, int $reqId): void {
 function a_requestCancel(): array {
   $u = requireUser();
   $r = one('SELECT * FROM requests WHERE id = ? AND employee_id = ?', [(int) arg('id'), $u['id']]); if (!$r) fail('not_found', 404);
-  need($r['status'] === 'pending', 'wrong_status', 409);
+  // approved leave that has not started yet can be called off too (plans change); the approvers are told
+  $d = json_decode((string) $r['data'], true) ?: [];
+  $futureLeave = $r['status'] === 'approved' && $r['type'] === 'leave' && ($d['from'] ?? '') > today();
+  need($r['status'] === 'pending' || $futureLeave, 'wrong_status', 409);
   update('requests', (int) $r['id'], ['status' => 'cancelled', 'updated_at' => now()]);
   insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => 'cancelled', 'note' => '', 'at' => now()]);
+  if ($futureLeave) {
+    $who = $u['name_ar'] ?: $u['name'];
+    if (!empty($u['manager_id'])) notify((int) $u['manager_id'], $who . ' لغى إجازته', ($d['from'] ?? '') . ' → ' . ($d['to'] ?? '') . '. الرصيد رجعله.', '#/requests/' . $r['id']);
+    notifyRole('hr', $who . ' لغى إجازة معتمدة', ($d['from'] ?? '') . ' → ' . ($d['to'] ?? ''), '#/requests/' . $r['id']);
+  }
   if ($r['type'] === 'deal') dealDecided($r, 'cancelled');
   if ($r['type'] === 'payroll') payrollDecided($r, 'cancelled');
   return [];

@@ -15,7 +15,7 @@ function seedDemo(): void {
     $e['probation_end'] = addMonths($e['hire_date'], (int) $e['probation_months']);
     return insert('employees', $e);
   };
-  $ceo = $mk(['code' => 'S-001', 'name' => 'Ahmed Mansour', 'name_ar' => 'أحمد منصور', 'title' => 'Chief Executive Officer', 'department_id' => $d['Management'], 'role' => 'ceo', 'job_key' => 'ceo', 'level' => 'G10', 'schedule' => 'office', 'hire_date' => $ago('-14 months'), 'basic' => 60000, 'allowances' => 10000, 'insured_wage' => 14500, 'birth_date' => '1988-04-12']);
+  $ceo = $mk(['code' => 'S-001', 'name' => 'Ahmed Mansour', 'name_ar' => 'أحمد منصور', 'title' => 'Chief Executive Officer', 'department_id' => $d['Management'], 'role' => 'ceo', 'track_attendance' => 0, 'job_key' => 'ceo', 'level' => 'G10', 'schedule' => 'office', 'hire_date' => $ago('-14 months'), 'basic' => 60000, 'allowances' => 10000, 'insured_wage' => 14500, 'birth_date' => '1988-04-12']);
   $hr = $mk(['code' => 'S-002', 'name' => 'Mona Adel', 'name_ar' => 'منى عادل', 'title' => 'HR Lead', 'department_id' => $d['Human Resources'], 'manager_id' => $ceo, 'role' => 'hr', 'job_key' => 'head_of_hr', 'level' => 'G7', 'schedule' => 'office', 'hire_date' => $ago('-13 months'), 'basic' => 28000, 'allowances' => 4000, 'insured_wage' => 14500, 'birth_date' => '1991-09-02']);
   $mk(['code' => 'S-003', 'name' => 'Karim Samy', 'name_ar' => 'كريم سامي', 'title' => 'Finance Manager', 'department_id' => $d['Finance'], 'manager_id' => $ceo, 'role' => 'finance', 'job_key' => 'head_of_finance', 'level' => 'G7', 'schedule' => 'office', 'hire_date' => $ago('-12 months'), 'basic' => 30000, 'allowances' => 4000, 'insured_wage' => 14500, 'birth_date' => '1990-01-20']);
   $sm = $mk(['code' => 'S-004', 'name' => 'Hala Fouad', 'name_ar' => 'هالة فؤاد', 'title' => 'Sales Manager', 'department_id' => $d['Sales & Merchant Accounts'], 'manager_id' => $ceo, 'role' => 'sales_manager', 'job_key' => 'head_of_sales', 'level' => 'G7', 'schedule' => 'flex', 'hire_date' => $ago('-11 months'), 'basic' => 32000, 'allowances' => 6000, 'insured_wage' => 14500, 'birth_date' => '1989-06-15', 'field_work' => 1]);
@@ -38,6 +38,15 @@ function seedDemo(): void {
     'body' => "1. 21 working days a year once probation is over, requested at least 5 days ahead.\n2. 30 days after 10 years or age 50, 45 days for people with disabilities (legal minimum).\n3. Casual leave is 7 days a year, at most 2 at a time, deducted from annual leave.\n4. Every leave is approved by the line manager and HR, or by the CEO alone."]);
   insert('policies', ['title' => 'Confidentiality and data', 'title_ar' => 'سياسة السرية وحماية البيانات', 'category' => 'conduct', 'version' => 1, 'published_at' => now(), 'published_by' => $hr, 'active' => 1,
     'body_ar' => "1. بيانات التجار والعملاء والأسعار سرية ولا تشارك خارج الشركة.\n2. ممنوع تصوير أو نقل بيانات من أنظمة الشركة لأجهزة شخصية.\n3. أي تسريب يعتبر مخالفة جسيمة.", 'body' => "1. Merchant, customer and pricing data is confidential and never shared outside the company.\n2. Do not copy company data to personal devices.\n3. Any leak is a serious violation."]);
+  // two policies that are only for some people (each person only sees what applies to them)
+  insert('policies', ['title' => 'Sales commission and merchant care', 'title_ar' => 'عمولة المبيعات ورعاية التجار', 'category' => 'sales', 'version' => 1, 'published_at' => now(), 'published_by' => $hr, 'active' => 1,
+    'audience' => json_encode(['roles' => ['sales', 'sales_manager', 'account_manager']]),
+    'body_ar' => "1. العمولة بتتحسب على إيراد التاجر الفعلي من رفع الأرقام الشهري.\n2. أي عرض خارج الأسعار القياسية محتاج موافقة مدير المبيعات.\n3. بيانات التجار سرية ومتخرجش برا الشركة.",
+    'body' => "1. Commission is worked out on the merchant's real revenue from the monthly upload.\n2. Any offer outside the standard prices needs the sales manager.\n3. Merchant data stays inside the company."]);
+  insert('policies', ['title' => 'Hub and field safety', 'title_ar' => 'السلامة في الهاب والشغل الميداني', 'category' => 'safety', 'version' => 1, 'published_at' => now(), 'published_by' => $hr, 'active' => 1,
+    'audience' => json_encode(['schedules' => ['ground']]),
+    'body_ar' => "1. الحذاء والسترة العاكسة إلزاميين في الهاب.\n2. مفيش رفع أحمال تقيلة لوحدك.\n3. أي حادثة تتبلغ لمدير الهاب في نفس اليوم.",
+    'body' => "1. Safety shoes and a high visibility vest are a must in the hub.\n2. No lifting heavy loads alone.\n3. Report any accident to the hub manager the same day."]);
   insert('announcements', ['title' => 'أهلا بيكم في People of Shiply', 'body' => 'النظام الجديد لكل شغل الموظفين: الحضور، الإجازات، الطلبات، المستندات والسياسات. اقرأ السياسات ووافق عليها من صفحة السياسات.', 'pinned' => 1, 'created_by' => $hr, 'created_at' => now()]);
   foreach ([['2027-01-07', 'Coptic Christmas', 'عيد الميلاد المجيد'], ['2027-01-25', 'Revolution Day', 'عيد ثورة 25 يناير'], ['2027-04-25', 'Sinai Liberation Day', 'عيد تحرير سيناء'], ['2027-05-01', 'Labour Day', 'عيد العمال']] as [$day, $n, $a])
     insert('holidays', ['day' => $day, 'name' => $n, 'name_ar' => $a]);
@@ -77,6 +86,12 @@ function seedDemo(): void {
   // last month's targets, set by hand as agreed
   foreach ([[$nora, 'new_clients', 2], [$nora, 'revenue_new_clients', 15000], [$nora, 'leads_contacted', 10], [$dina, 'am_volume', 700], [$dina, 'am_asp', 70], [$dina, 'am_churn', 10]] as [$emp, $k, $t])
     insert('kpi_values', ['month' => $m(1), 'employee_id' => $emp, 'metric' => $k, 'target' => $t, 'uploaded_by' => $hr, 'at' => now()]);
-  insert('warnings', ['employee_id' => (int) val('SELECT id FROM employees WHERE code = ?', ['S-007']), 'step' => 'verbal', 'reason' => 'Late opening of the hub twice in one week (demo).', 'issued_by' => $ceo, 'issued_at' => now(), 'status' => 'active']);
+  // two invented cases for the hub manager: one decided with a verbal warning, one cash shortage waiting for the response
+  $hub = employeeRow((int) val('SELECT id FROM employees WHERE code = ?', ['S-007']));
+  $c1 = openCase($hub, 'conduct', ['title' => 'مخالفة / Conduct: the hub opened late twice in one week (demo)', 'report' => 'The hub opened 40 and 55 minutes late on two days in one week; drivers waited for their shipments (demo).'], $ceo);
+  update('cases', (int) $c1['id'], ['response' => 'Traffic on the ring road both days. I will leave earlier (demo).', 'responded_at' => now(), 'decision' => 'warning', 'decision_note' => 'Response noted; a verbal warning as the first step (demo).',
+    'decided_by' => $ceo, 'decided_at' => now(), 'status' => 'decided', 'appeal_due' => addWorkDays($hub, today(), 5),
+    'warning_id' => insert('warnings', ['employee_id' => $hub['id'], 'step' => 'verbal', 'reason' => $c1['number'] . ': late opening of the hub twice in one week (demo).', 'issued_by' => $ceo, 'issued_at' => now(), 'status' => 'active', 'expires_on' => date('Y-m-d', strtotime('+6 months'))])]);
+  openCaseFor($hub, 'shortage', ['amount' => 350, 'day' => date('Y-m-d', strtotime('-2 days')), 'report' => 'The evening COD handover was 350 EGP short against the reconciliation sheet (demo).', 'evidence' => 'Reconciliation sheet (demo)'], $hr);
   unset($_SESSION['uid']);
 }

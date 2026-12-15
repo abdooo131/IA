@@ -16,7 +16,7 @@ function migrate(): void {
       probation_end VARCHAR(10), status VARCHAR(20) DEFAULT 'probation', site_id INT, field_work INT DEFAULT 0, shift_start VARCHAR(5) DEFAULT '09:00',
       shift_end VARCHAR(5) DEFAULT '17:00', basic DOUBLE DEFAULT 0, allowances DOUBLE DEFAULT 0, insured_wage DOUBLE DEFAULT 0, bank_account VARCHAR(60),
       disability INT DEFAULT 0, carried_leave DOUBLE DEFAULT 0, contract_signed INT DEFAULT 0, pin_hash VARCHAR(255), activation_code VARCHAR(20),
-      lang VARCHAR(2) DEFAULT 'ar', created_at VARCHAR(20), left_at VARCHAR(10))",
+      lang VARCHAR(2) DEFAULT 'en', created_at VARCHAR(20), left_at VARCHAR(10))",
     "policies (id $pk, title VARCHAR(200) NOT NULL, title_ar VARCHAR(200), body $txt, body_ar $txt, category VARCHAR(60), version INT DEFAULT 1,
       published_at VARCHAR(20), published_by INT, active INT DEFAULT 1)",
     "policy_acks (id $pk, policy_id INT NOT NULL, version INT NOT NULL, employee_id INT NOT NULL, acked_at VARCHAR(20))",
@@ -50,6 +50,13 @@ function migrate(): void {
     "payroll_lines (id $pk, run_id INT NOT NULL, employee_id INT NOT NULL, data $txt, adjustments $txt)",
     "merchant_months (id $pk, month VARCHAR(7) NOT NULL, deal_id INT NOT NULL, shipments INT DEFAULT 0, revenue DOUBLE DEFAULT 0, uploaded_by INT, at VARCHAR(20))",
     "warnings (id $pk, employee_id INT NOT NULL, step VARCHAR(20) NOT NULL, reason $txt, issued_by INT, issued_at VARCHAR(20), acked_at VARCHAR(20), expires_on VARCHAR(10), status VARCHAR(20) DEFAULT 'active')",
+    // a case for every disciplinary matter: report, the employee's response, the decision and the appeal, all with one number
+    "policy_versions (id $pk, policy_id INT NOT NULL, version INT NOT NULL, title VARCHAR(200), title_ar VARCHAR(200), body $txt, body_ar $txt, published_at VARCHAR(20), published_by INT)",
+    "cases (id $pk, number VARCHAR(20) NOT NULL UNIQUE, ref VARCHAR(80), employee_id INT NOT NULL, kind VARCHAR(20) NOT NULL, item VARCHAR(40), title VARCHAR(300),
+      report $txt, evidence $txt, amount DOUBLE DEFAULT 0, deduct_from VARCHAR(7), status VARCHAR(20) DEFAULT 'awaiting_response', auto INT DEFAULT 0, escalated INT DEFAULT 0,
+      response $txt, responded_at VARCHAR(20), response_due VARCHAR(10), decision VARCHAR(30), decision_note $txt, decided_by INT, decided_at VARCHAR(20), warning_id INT,
+      appeal $txt, appealed_at VARCHAR(20), appeal_due VARCHAR(10), appeal_decision VARCHAR(20), appeal_note $txt, appeal_by INT, appeal_role VARCHAR(10), appeal_decided_at VARCHAR(20),
+      opened_by INT, created_at VARCHAR(20), updated_at VARCHAR(20))",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   // columns added after the first release
@@ -57,7 +64,9 @@ function migrate(): void {
   addColumn('employees', 'level', 'VARCHAR(10)');
   addColumn('deals', 'lead_id', 'INT');
   addColumn('deals', 'am_id', 'INT');                 // account manager who looks after the merchant
-  addColumn('employees', 'job_key', 'VARCHAR(40)');   // job title from the catalogue (sets the grade)
+  addColumn('employees', 'job_key', 'VARCHAR(40)');
+  addColumn('employees', 'track_attendance', 'INT DEFAULT 1'); // 0: not expected to check in (CEO, people the system cannot follow)
+  addColumn('policies', 'audience', 'TEXT');                  // who a policy is for; empty means everyone   // job title from the catalogue (sets the grade)
   addColumn('employees', 'schedule', 'VARCHAR(20)');  // ground, office or flex (settings > schedules)
   addColumn('employees', 'on_call', 'INT DEFAULT 0'); // reachable on a day off for emergencies (unpaid)
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
@@ -169,6 +178,23 @@ function defaultSettings(): array {
     // KPI bonus: bonus_pct of the basic salary (per person) × the weighted KPI score. Nothing is paid below the gate. Each KPI counts up to the cap.
     'bonus' => ['gate' => 0.8, 'kpi_cap' => 1.2],
     'discipline' => ['steps' => ['verbal', 'written_1', 'written_2', 'final', 'termination'], 'record_months' => null, 'gross_misconduct' => [], 'issued_by' => ['manager', 'hr', 'ceo']],
+    // Penalties regulation as agreed with the CEO (Dec 2026). Every value goes into the published work rules.
+    // late_tiers: [up to minutes after the start time, share of a day's pay]; null = anything longer.
+    'penalties' => ['late_tiers' => [[30, 0.02], [120, 0.10], [null, 0.5]], 'no_show_days' => 2,
+      'cap_enabled' => false, 'cap_days' => 5, // the monthly cap on penalty deductions: switched off by the CEO; the lawyer to confirm
+      'late_verbal_at' => 3, 'late_written_at' => 5, 'no_show_warning' => 'written_1', 'abandon_consecutive' => 10, 'abandon_year' => 20,
+      'shortage_terminate_within_months' => 12, 'shortage_max_days_per_month' => null, // null = recovered in full in one month
+      'expiry_months' => ['verbal' => 6, 'written_1' => 12, 'written_2' => 12, 'final' => 12], 'response_days' => 3, 'appeal_days' => 5,
+      'warning_deductions' => false, // parked: warnings carry no deduction for now
+      'gross' => [
+        ['key' => 'theft', 'label' => 'Theft, including COD money or a shipment', 'label_ar' => 'السرقة، ومنها فلوس التحصيل أو شحنة'],
+        ['key' => 'data_leak', 'label' => 'Leaking client, merchant or customer data', 'label_ar' => 'تسريب بيانات العملاء أو التجار'],
+        ['key' => 'fake_attendance', 'label' => 'Fake attendance', 'label_ar' => 'تزوير الحضور'],
+        ['key' => 'violence', 'label' => 'Violence, threats or harassment', 'label_ar' => 'العنف أو التهديد أو التحرش'],
+        ['key' => 'intoxication', 'label' => 'Being drunk or on drugs at work', 'label_ar' => 'الحضور للشغل تحت تأثير الخمور أو المخدرات'],
+        ['key' => 'forgery', 'label' => 'Forging documents, receipts or delivery proof', 'label_ar' => 'تزوير مستندات أو إيصالات أو إثبات تسليم'],
+        ['key' => 'competitor', 'label' => 'Working for a competitor or taking clients to one', 'label_ar' => 'الشغل مع منافس أو نقل عملاء له'],
+      ]],
     'rules_policy' => ['published' => false],
     // Payroll rates: finance confirms each value (tax brackets: Law 7 of 2024 as commonly published)
     // late_penalty_day: share of a day's pay deducted for each late arrival after the grace minutes (2% by company rule)
@@ -195,6 +221,22 @@ function upgradeTo5(): void {
     $v = setting($k, []); foreach ($keys as $x) $v[$x] = $d[$k][$x]; setSetting($k, array_replace($d[$k], $v));
   }
   $ch = setting('chains', []); foreach (['leave', 'leave_unpaid', 'overtime'] as $x) $ch[$x] = $d['chains'][$x]; setSetting('chains', $ch);
+}
+
+/** Version 6: the penalties regulation. Lateness moves from one flat rate to the agreed tiers. */
+/** v7: English by default, the CEO is not tracked by check in, policies get an audience. */
+function upgradeTo7(): void {
+  // keep the text of every version people already agreed to
+  foreach (all('SELECT * FROM policies') as $p) if (!val('SELECT COUNT(*) FROM policy_versions WHERE policy_id = ? AND version = ?', [$p['id'], $p['version']]))
+    insert('policy_versions', ['policy_id' => $p['id'], 'version' => $p['version'], 'title' => $p['title'], 'title_ar' => $p['title_ar'], 'body' => $p['body'], 'body_ar' => $p['body_ar'], 'published_at' => $p['published_at'], 'published_by' => $p['published_by']]);
+  q("UPDATE employees SET lang = 'en'");
+  q("UPDATE employees SET track_attendance = 0 WHERE role = 'ceo'");
+  q("UPDATE employees SET track_attendance = 1 WHERE track_attendance IS NULL");
+}
+
+function upgradeTo6(): void {
+  $d = defaultSettings();
+  $dis = setting('discipline', []); $dis['issued_by'] = ['manager', 'hr', 'ceo']; setSetting('discipline', array_replace($d['discipline'], $dis));
 }
 
 function ensureSettings(): void {

@@ -8,7 +8,8 @@ const achBar = a => a === null || a === undefined ? '' : `<div class="bar"><i st
 const PAY_K = { basic: ['الأساسي', 'Basic'], allowances: ['البدلات', 'Allowances'], overtime: ['وقت إضافي', 'Overtime'], commission: ['عمولة', 'Commission'], expenses: ['مصروفات مستردة', 'Expenses refunded'],
   adjust: ['تسوية', 'Adjustment'], partial_month: ['أيام قبل التعيين أو بعد الترك', 'Days outside employment'], unpaid_leave: ['إجازة بدون مرتب', 'Unpaid leave'], absence: ['غياب', 'Absence'],
   lateness: ['أيام تأخير بعد فترة السماح', 'Late days after the grace period'], advance: ['قسط سلفة', 'Advance instalment'], insurance: ['تأمينات (حصة الموظف)', 'Social insurance (employee share)'], income_tax: ['ضريبة كسب العمل', 'Income tax'],
-  kpi_bonus: ['مكافأة مؤشرات الأداء', 'KPI bonus'], short_hours: ['ساعات ناقصة (مواعيد مرنة)', 'Missing hours (flexible)'] };
+  kpi_bonus: ['مكافأة مؤشرات الأداء', 'KPI bonus'], short_hours: ['ساعات ناقصة (مواعيد مرنة)', 'Missing hours (flexible)'],
+  no_show_penalty: ['جزاء الغياب من غير إذن', 'No show penalty'], cash_shortage: ['عجز في العهدة', 'Cash shortage'] };
 const payK = k => L(...(PAY_K[k] || [k, k]));
 const runChip = s => `<span class="chip ${{ draft: '', submitted: 'warn', approved: 'info', paid: 'good' }[s] || ''}">${esc(t('pr_' + s))}</span>`;
 
@@ -60,7 +61,7 @@ async function payrollRun(el, id) {
       ${draft ? `<button class="btn ghost" id="recalc">↻ ${L('احسب تاني', 'Recalculate')}</button><button class="btn pri" id="submit">${L('ابعت للرئيس التنفيذي للاعتماد', 'Send to the CEO for approval')}</button>` : ''}
       ${r.status === 'submitted' ? `<span class="muted">${L('مستنية الاعتماد في صفحة الموافقات.', 'Waiting for approval in Approvals.')}</span>` : ''}
       ${r.status === 'approved' && j.can_run ? `<button class="btn good" id="paid">${L('اتحولت، ابعت القسائم', 'Paid: send payslips')}</button>` : ''}
-      ${r.status !== 'draft' ? `<a class="btn ghost" href="api/?a=payrollExport&id=${r.id}">⬇ ${L('ملف التحويل للبنك', 'Bank transfer file')}</a>` : ''}
+      ${['approved', 'paid'].includes(r.status) ? `<button class="btn ghost" id="bankFile" data-id="${r.id}">⬇ ${L('ملف التحويل للبنك', 'Bank transfer file')}</button>` : ''}
       <span class="muted small">${L('اضغط على أي موظف لتفاصيل المرتب', 'Click anyone for the breakdown')}</span></div>
     <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الموظف', 'Employee')}</th><th>${L('الإجمالي', 'Gross')}</th><th>${L('الاستقطاعات', 'Deductions')}</th><th>${L('الصافي', 'Net')}</th><th></th></tr></thead><tbody>
     ${j.lines.map(l => `<tr class="click" data-line="${l.id}"><td><b>${esc(nm(l))}</b><div class="muted small"><span class="num">${esc(l.code)}</span> · ${esc(l.title || '')}${l.emp_status === 'probation' ? ' · ' + t('st_probation') : ''}</div></td>
@@ -93,8 +94,9 @@ function slipBody(d, { details = true } = {}) {
 /** The working behind the numbers on a payslip: late days, KPIs and bonus, commission by merchant. */
 function slipDetails(x) {
   const parts = [];
-  if (x.late && x.late.length) parts.push(`<div><b>${L('أيام التأخير', 'Late days')}</b>: ${x.late.map(l => `${fmtDate(l.day)} (<span class="num">${l.minutes}</span> ${t('minutes')}${l.free ? ' · ' + L('مسموح', 'free') : ''})`).join('، ')}</div>`);
+  if (x.late && x.late.length) parts.push(`<div><b>${L('أيام التأخير', 'Late days')}</b>: ${x.late.map(l => `${fmtDate(l.day)} (<span class="num">${l.minutes}</span> ${t('minutes')}${l.free ? ' · ' + L('مسموح', 'free') : l.rate !== undefined ? ' · <span class="num">' + Math.round(l.rate * 1000) / 10 + '%</span>' : ''})`).join('، ')}</div>`);
   if (x.absent && x.absent.length) parts.push(`<div><b>${L('أيام الغياب', 'Absent days')}</b>: ${x.absent.map(fmtDate).join('، ')}</div>`);
+  if (x.penalty_cap) parts.push(`<div><b>${L('سقف الخصم', 'Deduction cap')}</b>: <span class="num">${money(x.penalty_cap.before)}</span> → <span class="num">${money(x.penalty_cap.cap)}</span></div>`);
   if (x.hours) parts.push(`<div><b>${L('الساعات', 'Hours')}</b>: <span class="num">${x.hours.worked}</span> ${L('من', 'of')} <span class="num">${x.hours.required}</span></div>`);
   if (x.kpi) { const s = x.kpi.score; parts.push(`<div><b>${L('مؤشرات الأداء', 'KPIs')}</b>: ${x.kpi.rows.filter(r => r.weight > 0).map(r => `${esc(L(r.label_ar, r.label))} ${r.weight}% → ${r.achievement === null ? '—' : Math.round(r.achievement * 100) + '%'}`).join(' · ')}
     · ${L('النتيجة', 'Score')} <b>${s.score === null ? '—' : Math.round(s.score * 1000) / 10 + '%'}</b> ${s.score === null ? `<span class="txt-warn">${L('ناقص أرقام أو مستهدف', 'numbers or targets missing')}</span>` : s.passed ? '' : `<span class="txt-bad">${L('تحت', 'under')} ${Math.round(s.gate * 100)}%</span>`}</div>`); }
@@ -120,3 +122,11 @@ App.pages.payslips = async el => {
   $$('[data-i]', el).forEach(a => a.onclick = ev => { ev.preventDefault(); $$('[data-i]', el).forEach(x => x.classList.toggle('on', x === a)); show(+a.dataset.i); });
   show(0);
 };
+
+/* bank file: download only when the run is approved and every account is filled in; otherwise say why */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('#bankFile'); if (!b) return;
+  const res = await fetch('api/?a=payrollExport&id=' + b.dataset.id, { credentials: 'same-origin' });
+  if ((res.headers.get('content-type') || '').includes('json')) { const j = await res.json().catch(() => ({})); return toast(errMsg(j.error), true); }
+  const url = URL.createObjectURL(await res.blob()); const a = document.createElement('a'); a.href = url; a.download = 'payroll.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+});

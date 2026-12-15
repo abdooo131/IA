@@ -295,3 +295,5 @@ table.ladder td:first-child{background:#FAFBFE;position:sticky;inset-inline-star
 .slip-details{margin-top:12px;padding:10px 12px;background:#FAFBFE;border-radius:var(--r);display:flex;flex-direction:column;gap:6px;line-height:1.6}
 .plan-ed .kprow select{min-width:0}
 .card.hero input.i,.card.hero select.i{color:var(--ink)}
+a.case-li{color:inherit;text-decoration:none}a.case-li:hover{background:var(--soft)}
+.aud-grp{display:flex;flex-wrap:wrap;gap:4px 14px;margin:6px 0 4px}

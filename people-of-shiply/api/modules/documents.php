@@ -65,6 +65,7 @@ function issueDocument(string $tkey, int $empId, array $extra = [], ?int $reques
 
 function a_docIssue(): array {
   $u = requireUser(); need(can($u, 'docs.issue'));
+  if ((int) arg('employee_id') === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403); // HR does not issue documents to themselves
   $extra = (array) arg('vars', []);
   $id = issueDocument(str('tkey', 60), (int) arg('employee_id'), array_map(fn($x) => mb_substr((string) $x, 0, 300), $extra));
   return ['id' => $id];
@@ -140,6 +141,9 @@ function a_docVerify(): array {
   $u = requireUser(); need(can($u, 'docs.verify'));
   $d = docRow((int) arg('id'));
   need($d['status'] === 'uploaded', 'wrong_status', 409);
+  // four eyes: nobody approves their own paper, and pay or exit changes need the CEO
+  if ((int) $d['employee_id'] === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403);
+  if (in_array($d['tkey'], ['contract_change', 'final_settlement'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   update('documents', (int) $d['id'], ['status' => 'verified', 'verified_by' => $u['id'], 'verified_at' => now()]);
   audit('document_verified', $d['number']);
   applyDocumentEffects($d);

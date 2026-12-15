@@ -27,7 +27,7 @@ function a_siteSave(): array {
 }
 
 const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack', 'levels', 'kpis', 'commission', 'payroll',
-  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy'];
+  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy', 'penalties'];
 function a_settings(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
@@ -38,10 +38,14 @@ function a_settingsSave(): array {
   $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
   need(can($u, 'settings.manage') || (in_array($k, ['commission', 'payroll', 'bonus'], true) && hasRole($u, 'finance')));
   if ($k === 'rules_policy' && !hasRole($u, 'ceo', 'admin')) fail('not_allowed', 403); // publishing the rules to everyone is a CEO decision
-  if ($k === 'chains' && $u['role'] !== 'ceo' && $u['role'] !== 'admin') fail('not_allowed', 403);
+  if (in_array($k, ['chains', 'penalties'], true) && $u['role'] !== 'ceo' && $u['role'] !== 'admin') fail('not_allowed', 403); // the penalties regulation is the CEO's
   $v = arg('value'); if (!is_array($v)) fail('bad_value');
   if (in_array($k, ['commission', 'payroll', 'bonus'], true) && !hasRole($u, 'ceo', 'finance', 'admin')) fail('not_allowed', 403);
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
+  if ($k === 'rules_policy') { // rules never apply to days before they were published
+    $was = setting('rules_policy', []);
+    $merged['published_on'] = !empty($merged['published']) ? (!empty($was['published']) && !empty($was['published_on']) ? $was['published_on'] : today()) : null;
+  }
   setSetting($k, $merged);
   audit('settings_saved', $k, $v);
   syncRulesPolicy(); // the public work rules always say what the settings say

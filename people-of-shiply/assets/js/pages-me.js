@@ -164,7 +164,7 @@ function reqCard(r, mine) {
   const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || '')}: ${esc(a.note)}</div>`).join('');
   return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div>
     <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}
-    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && r.status === 'pending' ? `<button class="btn bad sm" data-cancel="${r.id}">${L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
+    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > new Date().toISOString().slice(0, 10))) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
 }
 
 /* ---------- my file ---------- */
@@ -187,9 +187,16 @@ App.pages.documents = async (el, arg) => {
   $$('tr[data-id]', el).forEach(r => r.onclick = () => location.hash = '#/documents/' + r.dataset.id);
   $('#issue') && ($('#issue').onclick = () => issueDocDialog());
 };
+/* document bodies come from editable templates: keep the formatting, drop anything that can run code */
+function cleanHTML(html) {
+  const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
+  doc.querySelectorAll('script,iframe,object,embed,link,meta,style,form,input,button,textarea,select,base').forEach(n => n.remove());
+  doc.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => { const v = a.value.replace(/\s+/g, '').toLowerCase(); if (/^on/i.test(a.name) || ((a.name === 'href' || a.name === 'src' || a.name === 'xlink:href') && /^(javascript|data|vbscript):/.test(v)) || a.name === 'srcdoc') n.removeAttribute(a.name); }));
+  return doc.body.firstChild.innerHTML;
+}
 function docPage(d) {
   return `<div class="page"><div class="ph">${logoHTML(true)}<div class="no"><div class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</div><div>People of Shiply</div></div></div>
-    <div class="pb">${d.body}</div><div class="pf"><span>${esc(d.number)}</span><span>${L('مستند صادر من نظام People of Shiply · لا يعتد به إلا بعد التوقيع', 'Issued by People of Shiply · valid only once signed')}</span></div></div>`;
+    <div class="pb">${cleanHTML(d.body)}</div><div class="pf"><span>${esc(d.number)}</span><span>${L('مستند صادر من نظام People of Shiply · لا يعتد به إلا بعد التوقيع', 'Issued by People of Shiply · valid only once signed')}</span></div></div>`;
 }
 async function documentView(el, id) {
   const j = await get('document', { id }); const d = j.document;
@@ -233,24 +240,43 @@ App.pages.policies = async (el, arg) => {
     const p = j.policies.find(x => x.id == arg); if (!p) return location.hash = '#/policies';
     setTitle(L(p.title_ar, p.title));
     el.innerHTML = `<a class="btn ghost sm" href="#/policies">← ${t('back')}</a><div class="card" style="margin-top:12px"><div class="row sb"><h2>${esc(L(p.title_ar, p.title))}</h2><span class="chip">${L('نسخة', 'Version')} ${p.version}</span></div>
-      <div class="muted small" style="margin:6px 0 14px">${L('اتنشرت', 'Published')} ${fmtDate(p.published_at)}</div><div class="policy-body">${esc(L(p.body_ar, p.body))}</div>
-      <div class="row" style="margin-top:16px">${p.my_ack ? `<span class="chip good">✓ ${L('وافقت', 'You agreed')} ${fmtDT(p.my_ack)}</span>` : `<button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}
+      <div class="muted small" style="margin:6px 0 14px">${L('اتنشرت', 'Published')} ${fmtDate(p.published_at)}${manage ? ' · ' + audienceText(p) : ''}</div><div class="policy-body">${esc(L(p.body_ar, p.body))}</div>
+      <div class="row" style="margin-top:16px">${!p.applies ? `<span class="chip">${L('السياسة دي مش ليك، انت شايفها عشان بتديرها', 'This one is not for you; you see it because you manage policies')}</span>` : p.my_ack ? `<span class="chip good">✓ ${L('وافقت', 'You agreed')} ${fmtDT(p.my_ack)}</span>` : `<button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}
       ${manage ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="rep">${L('مين وافق', 'Who agreed')}</button>` : ''}</div></div>`;
     $('#ack') && ($('#ack').onclick = async () => { await api('policyAck', { id: p.id }).catch(fail); toast(L('شكرا، اتسجلت موافقتك', 'Thanks, your agreement is recorded')); App.refreshBadges(); App.go(); });
     $('#edit') && ($('#edit').onclick = () => policyDialog(p));
     $('#rep') && ($('#rep').onclick = async () => { const r = await get('policyReport', { id: p.id }); modal({ title: L('الموافقات على ', 'Agreements: ') + esc(L(p.title_ar, p.title)), body: `<div class="tablewrap"><table class="tbl"><tbody>${r.people.map(x => `<tr><td class="num">${esc(x.code)}</td><td>${esc(nm(x))}</td><td>${x.acked_at ? `<span class="chip good">${fmtDT(x.acked_at)}</span>` : `<span class="chip bad">${L('لسه', 'Not yet')}</span>`}</td></tr>`).join('')}</tbody></table></div>` }); });
     return;
   }
-  el.innerHTML = `${manage ? `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('أي تعديل في نص السياسة بيعمل نسخة جديدة ويطلب موافقة الكل من تاني.', 'Any change to a policy text creates a new version and asks everyone to agree again.')}</div><button class="btn pri" id="newPol">${L('سياسة جديدة', 'New policy')}</button></div>` : ''}
-    <div class="grid g3">${j.policies.map(p => `<a class="card" href="#/policies/${p.id}"><div class="row sb"><b>${esc(L(p.title_ar, p.title))}</b>${p.my_ack ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('محتاج موافقتك', 'Needs you')}</span>`}</div>
+  el.innerHTML = `${manage ? `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('كل واحد بيشوف السياسات اللي تخصه بس. أي تعديل في النص بيعمل نسخة جديدة ويطلب موافقة اللي تخصهم من تاني.', 'Each person only sees the policies that apply to them. Changing a text makes a new version and asks those people to agree again.')}</div><button class="btn pri" id="newPol">${L('سياسة جديدة', 'New policy')}</button></div>` : ''}
+    <div class="grid g3">${j.policies.map(p => `<a class="card" href="#/policies/${p.id}"><div class="row sb"><b>${esc(L(p.title_ar, p.title))}</b>${!p.applies ? '' : p.my_ack ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('محتاج موافقتك', 'Needs you')}</span>`}</div>
       <div class="muted small" style="margin-top:6px">${L('نسخة', 'Version')} ${p.version} · ${fmtDate(p.published_at)}</div>
+      ${manage ? `<div class="small" style="margin-top:6px"><span class="chip ${p.everyone ? '' : 'info'}">${audienceText(p)}</span>${p.applies ? '' : ` <span class="chip">${L('مش ليك', 'Not for you')}</span>`}</div>` : ''}
       ${manage && p.total ? `<div style="margin-top:10px" class="small">${L('وافق', 'Agreed')} <span class="num">${p.acked_count}/${p.total}</span><div class="bar"><i style="width:${Math.round(100 * p.acked_count / p.total)}%"></i></div></div>` : ''}</a>`).join('')}</div>`;
   $('#newPol') && ($('#newPol').onclick = () => policyDialog());
 };
-function policyDialog(p = {}) {
+const AUD_ROLES = ['employee', 'sales', 'sales_manager', 'account_manager', 'hr', 'finance', 'admin', 'ceo'];
+function audienceText(p) {
+  const a = p.audience || {}; const parts = [];
+  if ((a.roles || []).length) parts.push(a.roles.map(r => t('role_' + r)).join('، '));
+  if ((a.schedules || []).length) parts.push(a.schedules.map(k => App.schedules[k] ? L(App.schedules[k].label_ar, App.schedules[k].label) : k).join('، '));
+  if ((a.tracks || []).length) parts.push(a.tracks.map(k => { const x = trackOf(k) || {}; return L(x.label_ar || k, x.label || k); }).join('، '));
+  if ((a.departments || []).length) parts.push(L(`${a.departments.length} إدارة`, `${a.departments.length} department(s)`));
+  return parts.length ? L('لـ: ', 'For: ') + parts.join(' · ') : L('لكل الفريق', 'For everyone');
+}
+async function policyDialog(p = {}) {
+  const deps = (await get('departments').catch(() => ({ departments: [] }))).departments || [];
+  const a = p.audience || {};
+  const box = (kind, items) => `<div class="aud-grp" data-aud="${kind}">${items.map(([v, label]) => `<label class="check"><input type="checkbox" value="${esc(String(v))}" ${(a[kind] || []).map(String).includes(String(v)) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div>`;
+  const audHTML = `<div class="full card" style="background:var(--soft);box-shadow:none"><h3>${L('السياسة دي لمين؟', 'Who is this policy for?')}</h3>
+    <p class="muted small" style="margin:0 0 10px">${L('سيب كل حاجة فاضية لو هي لكل الفريق. لو اخترت أكتر من نوع، لازم الشخص يطابقهم كلهم.', 'Leave everything empty for the whole team. If you pick from more than one group, a person must match all of them.')}</p>
+    <div class="grid g2"><div><b class="small">${L('الدور', 'Role')}</b>${box('roles', AUD_ROLES.map(r => [r, t('role_' + r)]))}</div>
+    <div><b class="small">${L('نظام العمل', 'Work pattern')}</b>${box('schedules', Object.entries(App.schedules || {}).map(([k, v]) => [k, L(v.label_ar, v.label)]))}
+    <b class="small" style="display:block;margin-top:10px">${L('المسار الوظيفي', 'Job track')}</b>${box('tracks', (App.tracks || []).map(x => [x.key, L(x.label_ar, x.label)]))}</div>
+    <div class="full"><b class="small">${L('الإدارة', 'Department')}</b>${box('departments', deps.map(d => [d.id, L(d.name_ar || d.name, d.name)]))}</div></div></div>`;
   const { el, close } = modal({ title: p.id ? t('edit') : L('سياسة جديدة', 'New policy'), wide: true, body: `<div class="form two"><label class="f">${L('العنوان بالعربي', 'Title (Arabic)')}<input class="i" name="title_ar" value="${esc(p.title_ar || '')}"></label><label class="f">${L('العنوان بالإنجليزي', 'Title (English)')}<input class="i" name="title" value="${esc(p.title || '')}"></label>
     <label class="f">${L('النص بالعربي', 'Text (Arabic)')}<textarea class="i" name="body_ar" style="min-height:220px">${esc(p.body_ar || '')}</textarea></label><label class="f">${L('النص بالإنجليزي', 'Text (English)')}<textarea class="i" name="body" style="min-height:220px">${esc(p.body || '')}</textarea></label>
-    <label class="f">${L('التصنيف', 'Category')}<input class="i" name="category" value="${esc(p.category || '')}"></label><label class="check"><input type="checkbox" name="active" ${p.active === 0 ? '' : 'checked'}> ${L('منشورة', 'Published')}</label></div>`,
+    <label class="f">${L('التصنيف', 'Category')}<input class="i" name="category" value="${esc(p.category || '')}"></label><label class="check"><input type="checkbox" name="active" ${p.active === 0 ? '' : 'checked'}> ${L('منشورة', 'Published')}</label>${audHTML}</div>`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
-  $('[data-go]', el).onclick = async () => { try { const r = await api('policySave', { id: p.id || 0, ...formData(el) }); close(); toast(L('اتحفظت', 'Saved')); location.hash = '#/policies/' + r.id; App.go(); } catch (e) { fail(e); } };
+  $('[data-go]', el).onclick = async () => { try { const audience = {}; $$('[data-aud]', el).forEach(g => audience[g.dataset.aud] = $$('input:checked', g).map(i => i.value)); const r = await api('policySave', { id: p.id || 0, ...formData(el), audience }); close(); toast(L('اتحفظت', 'Saved')); location.hash = '#/policies/' + r.id; App.go(); } catch (e) { fail(e); } };
 }

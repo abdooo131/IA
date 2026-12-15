@@ -82,6 +82,24 @@ The `data` folder holds the database (when using SQLite), the uploaded signed co
 * A lawyer reviews every template (Settings is where company details go; templates are stored in the database).
 * HR fills in company details, sites with their exact location and radius, holidays, and the approval chains.
 * HR adds each employee, prints and signs their contract, uploads it, and hands over their activation code.
+* The server must have its own `config.php`. Without it the app refuses to start (the sample file with demo people only runs on a laptop).
+* `data/` must not be reachable from the web. On Apache the `.htaccess` files block it; on any other server move `data/` outside the public folder and check that `/data/pos.sqlite` returns 403 or 404.
+* The first sign in is the ADMIN account from `data/FIRST_LOGIN.txt`. ADMIN creates the one CEO account; after that only the CEO gives anyone HR, finance or admin powers.
+* Set the CEO and anyone else who does not check in to "not tracked by check in" so they are never marked absent.
+* Fill in a bank account for everyone; the bank file is blocked while any account is empty.
+* Daily backup of `data/` (database and uploads) to a place outside the server, and one test restore before launch.
+* Legal points still open for the lawyer: the 5 day monthly penalty cap is switched off by the CEO's choice; social insurance and tax start after probation by the CEO's choice (the law expects insurance from day one); recovering cash shortages from wages; the income tax brackets above 600,000 a year.
+
+## Safety rules built in
+
+* Nobody approves their own paperwork: documents, deals, KPI numbers, targets and pay plans about yourself go to someone else.
+* Pay and exit documents (contract change, final settlement) are approved by the CEO.
+* Only the CEO changes a CEO account, resets HR, finance or admin access, or gives those powers.
+* People can only change their own contact details. Bank account, leave balance, grade, job and manager changes are always told to the person, and bank changes also to finance and the CEO.
+* A password or activation reset signs that person out everywhere. Access ends on the last working day.
+* Managers do not see a team member's bank account, disability status or emergency contact.
+* Pay never goes below zero; anything left over is carried to next month.
+* Each person sees only the policies that apply to them (by role, work pattern, job track or department). Every version's exact text is kept, so an agreement always points at what was read.
 
 ## How it is built
 

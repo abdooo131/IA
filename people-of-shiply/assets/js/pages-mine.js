@@ -12,6 +12,8 @@ const monthAdd = (m, n) => { const [y, mo] = m.split('-').map(Number); const d =
 const lastMonth = () => monthAdd(new Date().toISOString().slice(0, 7), -1);
 const thisMonth = () => new Date().toISOString().slice(0, 7);
 const metricName = k => L(k.label_ar, k.label);
+/** "15 to 30 minutes: 2%, ..." from the lateness tiers. */
+const tiersTxt = r => { let lo = r.grace; return (r.late_tiers || []).map(([up, rate]) => { const span = up === null ? L(`أكتر من ${lo} دقيقة`, `over ${lo} minutes`) : L(`${lo} لـ ${up} دقيقة`, `${lo} to ${up} minutes`); if (up !== null) lo = up; return `${span} <b>${rate === 0.5 ? L('نص يوم', 'half a day') : Math.round(rate * 1000) / 10 + '%'}</b>`; }).join('، '); };
 
 /* ---------- shared blocks ---------- */
 /** The KPI table with the working: weight, target, actual, achievement, what counts and the points. */
@@ -91,6 +93,9 @@ App.pages.mymonth = async (el, arg) => {
       ${j.warnings.map(w => `<div class="note ${w.step === 'termination' || w.step === 'final' ? 'bad' : 'warn'}"><div class="row sb">${wsChip(w.step)}<span class="small muted">${fmtDate(w.issued_at)} · ${esc(w.issuer || '')}</span></div>
         <div style="margin-top:6px">${esc(w.reason)}</div>${j.self && !w.acked_at ? `<button class="btn sm" data-ack="${w.id}" style="margin-top:8px">${L('استلمت وقريت', 'I have read this')}</button>` : w.acked_at ? `<div class="small muted">${L('اتقرا', 'Read')} ${fmtDate(w.acked_at)}</div>` : ''}</div>`).join('')}</div>` : ''}
 
+    ${(j.cases || []).length ? `<div class="card" style="margin-bottom:14px"><div class="row sb"><h3>${L('القضايا', 'Cases')}</h3><a class="btn ghost sm" href="#/cases">${L('الكل', 'All')}</a></div>
+      ${j.cases.slice(0, 5).map(c => `<div class="li"><a href="#/cases/${c.id}" class="num"><b>${esc(c.number)}</b></a><span class="grow small">${caseTitle(c)}</span>${caseChip(c.status)}
+        ${j.self && c.status === 'awaiting_response' && !c.response ? `<a class="btn sm pri" href="#/cases/${c.id}">${L('اكتب ردك لحد', 'Respond by')} ${fmtDate(c.response_due)}</a>` : ''}</div>`).join('')}</div>` : ''}
     <div class="card" style="margin-bottom:14px"><h3>${L('مؤشرات الأداء', 'KPIs')} <span class="muted small">${m}</span></h3>${kpiTable(j.kpis, sc2)}
       ${j.see_pay ? `<h4 style="margin-top:16px">${L('المكافأة اتحسبت إزاي', 'How the bonus is worked out')}</h4>${bonusBox(sc2)}` : ''}</div>
 
@@ -99,7 +104,7 @@ App.pages.mymonth = async (el, arg) => {
     <div class="grid g2" style="margin-bottom:14px">
       <div class="card"><h3>${L('الحضور والتأخير', 'Attendance and lateness')}</h3>
         <p class="small">${sc.flex ? L(`مواعيدك مرنة: المطلوب ${sc.weekly_hours} ساعة في الأسبوع. مفيش تأخير بيتحسب عليك.`, `Your hours are flexible: ${sc.weekly_hours} hours a week. Lateness does not apply.`)
-          : L(`ميعادك ${j.shift[0]}، ومعاك ${j.rules.grace} دقيقة سماح. بعدها كل يوم تأخير بيتخصم ${Math.round(j.rules.late_penalty * 1000) / 10}% من أجر اليوم${j.rules.late_allowed ? ` (أول ${j.rules.late_allowed} في الشهر من غير خصم)` : ''}.`, `You start at ${j.shift[0]} with ${j.rules.grace} minutes grace. After that each late day costs ${Math.round(j.rules.late_penalty * 1000) / 10}% of a day's pay${j.rules.late_allowed ? ` (the first ${j.rules.late_allowed} each month are free)` : ''}.`)}
+          : L(`ميعادك ${j.shift[0]}، ومعاك ${j.rules.grace} دقيقة سماح. بعدها التأخير بيتخصم حسب مدته: ${tiersTxt(j.rules)}. الغياب من غير إذن بيتخصم ${j.rules.no_show_days} يوم.`, `You start at ${j.shift[0]} with ${j.rules.grace} minutes grace. After that lateness is deducted by how late you are: ${tiersTxt(j.rules)}. A no show costs ${j.rules.no_show_days} days' pay.`)}
           ${L('إجازتك الأسبوعية', 'Your days off')}: <b>${wdays(sc.weekend)}</b>.</p>
         <div class="kv"><div><span>${t('present')}</span><b class="num">${s.present}</b></div><div><span>${t('late')}</span><b class="num">${s.late}</b></div><div><span>${t('absent')}</span><b class="num">${s.absent}</b></div><div><span>${L('الالتزام', 'Rate')}</span><b class="num">${s.rate}%</b></div>
           ${s.flex ? `<div><span>${L('ساعات اشتغلتها', 'Hours worked')}</span><b class="num">${s.hours}</b></div><div><span>${L('المطلوب لحد النهارده', 'Required so far')}</span><b class="num">${s.hours_required}</b></div>` : ''}</div>
@@ -236,7 +241,7 @@ async function warningsBlock(box, e) {
   const j = await get('warnings', { employee_id: e.id });
   box.innerHTML = `<div class="card"><div class="row sb"><h3>${L('سجل الإنذارات', 'Warnings record')}</h3>${j.can_issue ? `<button class="btn bad sm" id="wIssue">${L('إنذار جديد', 'New warning')}</button>` : ''}</div>
     <div class="tl" style="margin:10px 0">${j.steps.map(s => `<div class="st ${j.warnings.some(w => w.step === s && w.status === 'active') ? 'done' : s === j.next ? 'now' : ''}">${t('ws_' + s)}</div>`).join('')}</div>
-    ${j.warnings.map(w => `<div class="li"><div class="grow">${wsChip(w.step)} ${w.status !== 'active' ? `<span class="chip sm">${L('اتلغى', 'Cancelled')}</span>` : ''}<div style="margin-top:4px">${esc(w.reason)}</div><div class="muted small">${fmtDate(w.issued_at)} · ${esc(w.issuer || '')} · ${w.acked_at ? L('الموظف قرأه', 'Read by employee') + ' ' + fmtDate(w.acked_at) : L('لسه مقرأهوش', 'Not read yet')}</div></div>
+    ${j.warnings.map(w => `<div class="li"><div class="grow">${wsChip(w.step)} ${w.status !== 'active' ? `<span class="chip sm">${L('اتلغى', 'Cancelled')}</span>` : w.expires_on && w.expires_on < todayISO() ? `<span class="chip sm">${L('منتهي، في السجل بس', 'Expired, on record only')}</span>` : w.expires_on ? `<span class="muted small">${L('بيقف تأثيره', 'Counts until')} ${fmtDate(w.expires_on)}</span>` : ''}<div style="margin-top:4px">${esc(w.reason)}</div><div class="muted small">${fmtDate(w.issued_at)} · ${esc(w.issuer || '')} · ${w.acked_at ? L('الموظف قرأه', 'Read by employee') + ' ' + fmtDate(w.acked_at) : L('لسه مقرأهوش', 'Not read yet')}</div></div>
       ${w.status === 'active' && ['hr', 'ceo'].includes(App.me.role) ? `<button class="btn ghost sm" data-wc="${w.id}">${L('إلغاء', 'Cancel')}</button>` : ''}</div>`).join('') || `<div class="muted">${L('مفيش إنذارات. ده ملف نضيف.', 'No warnings. A clean record.')}</div>`}</div>`;
   $('#wIssue', box) && ($('#wIssue', box).onclick = () => {
     const { el, close } = modal({ title: L('إنذار لـ ', 'Warning for ') + esc(nm(e)), body: `<p>${L('الخطوة الجاية حسب السجل', 'The next step on the record')}: ${wsChip(j.next)}</p>
@@ -278,9 +283,9 @@ async function rulesSettings(box, s) {
         <div class="row" style="gap:10px"><label class="f">${L('ساعات في الأسبوع', 'Hours a week')}<input class="i sm num" type="number" data-wh value="${v.weekly_hours}" style="width:90px"></label><label class="check"><input type="checkbox" data-flex ${v.flex ? 'checked' : ''}> ${L('مواعيد مرنة', 'Flexible hours')}</label></div></div>`).join('')}
       <p class="muted small">${L('العلامة = إجازة أسبوعية.', 'Ticked = weekly day off.')}</p><button class="btn pri" id="saveSched">${t('save')}</button></div>
     <div class="card"><h3>${L('التأخير والوقت الإضافي', 'Lateness and overtime')}</h3><div class="form two">${n('attendance', 'grace_minutes', L('دقايق السماح', 'Grace minutes'))}${n('attendance', 'late_allowed_per_month', L('تأخيرات من غير خصم في الشهر', 'Late days without deduction / month'))}
-      ${n('payroll', 'late_penalty_day', L('خصم كل يوم تأخير % من اليوم', 'Each late day costs % of a day'), { pct: 1 })}${n('payroll', 'flex_short_hour_rate', L('خصم الساعة الناقصة للمرن (0 = مقفول)', 'Flexible: deduction per missing hour (0 = off)'))}
+      ${n('payroll', 'flex_short_hour_rate', L('خصم الساعة الناقصة للمرن (0 = مقفول)', 'Flexible: deduction per missing hour (0 = off)'))}
       ${n('payroll', 'ot_day', L('معامل الوقت الإضافي نهارا', 'Overtime rate, day'))}${n('payroll', 'ot_night', L('معامل الوقت الإضافي ليلا', 'Overtime rate, night'))}</div>
-      <p class="muted small">${L('الوقت الإضافي لازم موافقة المدير المباشر قبلها (مسار الموافقة).', 'Overtime needs the line manager\'s approval beforehand (approval chain).')}</p>
+      <p class="muted small">${L('خصم التأخير بالشرايح في لائحة الجزاءات تحت. الوقت الإضافي لازم موافقة المدير المباشر قبلها (مسار الموافقة).', 'Lateness deductions use the tiers in the penalties regulation below. Overtime needs the line manager\'s approval beforehand (approval chain).')}</p>
       <div class="row"><button class="btn pri" data-save2="attendance,payroll">${t('save')}</button></div></div>
     <div class="card"><h3>${L('الإجازات', 'Leave')}</h3><div class="form two">${n('leave', 'annual_days', L('السنوية (أيام عمل)', 'Annual (working days)'))}${n('leave', 'notice_days', L('تتطلب قبلها بكام يوم', 'Request how many days ahead'))}
       ${n('leave', 'casual_days', L('العارضة في السنة', 'Casual a year'))}${n('leave', 'casual_max_at_once', L('العارضة في المرة', 'Casual at once'))}
@@ -290,9 +295,9 @@ async function rulesSettings(box, s) {
       ${ck('leave', 'after_probation', L('السنوية بعد فترة الاختبار بس', 'Annual leave only after probation'))}${ck('leave', 'sick_certificate', L('المرضي محتاج شهادة طبية', 'Sick leave needs a medical certificate'))}${ck('leave', 'ceo_final', L('موافقة الرئيس التنفيذي لوحدها كفاية', 'The CEO\'s approval alone is enough'))}</div>
       <button class="btn pri" data-save2="leave" style="margin-top:10px">${t('save')}</button></div>
     <div class="card"><h3>${L('المكافأة والجزاءات', 'Bonus and discipline')}</h3><div class="form two">${n('bonus', 'gate', L('أقل نتيجة للمكافأة %', 'Minimum score for a bonus %'), { pct: 1 })}${n('bonus', 'kpi_cap', L('أقصى ما يتحسب للمؤشر %', 'Each KPI counts up to %'), { pct: 1 })}
-      ${n('discipline', 'record_months', L('الإنذار بيفضل في السجل (شهور، فاضي = دايما)', 'A warning stays on record (months, empty = always)'))}</div>
-      <label class="f">${L('مخالفات جسيمة بتوصل لإنهاء الخدمة (سطر لكل واحدة)', 'Gross misconduct leading to termination (one per line)')}<textarea class="i" id="gross" rows="4">${esc((s.discipline.gross_misconduct || []).join('\n'))}</textarea></label>
-      <div class="row" style="margin-top:10px"><button class="btn pri" data-save2="bonus,discipline">${t('save')}</button></div></div>
+      </div>
+      <p class="muted small">${L('سلم الإنذارات ومدتها والمخالفات الجسيمة في لائحة الجزاءات تحت.', 'The warning ladder, how long warnings count and gross misconduct are in the penalties regulation below.')}</p>
+      <div class="row" style="margin-top:10px"><button class="btn pri" data-save2="bonus">${t('save')}</button></div></div>
     <div class="card"><h3>${L('يوم الطوارئ لمديرين الحسابات', 'On call day for account managers')}</h3><div class="form two"><label class="f">${L('اليوم', 'Day')}<select class="i" data-sec="on_call" data-k="day">${days.map(d => `<option value="${d}" ${+s.on_call.day === d ? 'selected' : ''}>${t('wd_' + d)}</option>`).join('')}</select></label>
       ${tx('on_call', 'note_ar', L('الشرح بالعربي', 'Note in Arabic'))}${tx('on_call', 'note', L('الشرح بالإنجليزي', 'Note in English'))}</div><button class="btn pri" data-save2="on_call" style="margin-top:10px">${t('save')}</button></div>
     <div class="card" style="grid-column:1/-1"><h3>${L('خطط العمولة الجاهزة', 'Commission plan templates')}</h3><p class="muted small">${L('كل وظيفة ليها خطة جاهزة بتتنسخ للموظف لما يتعين. ممكن تتغير لكل موظف لوحده من ملفه.', 'Each job has a template that is copied to a person when they are hired. It can be changed per person in their file.')}</p>
@@ -300,7 +305,7 @@ async function rulesSettings(box, s) {
       <button class="btn pri" id="savePlans" style="margin-top:10px">${t('save')}</button></div>`;
   $$('[data-plan]', box).forEach(bindPlanEditor);
   const read = sec => { const v = JSON.parse(JSON.stringify(s[sec])); $$(`[data-sec="${sec}"]`, box).forEach(i => { v[i.dataset.k] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? (i.value === '' ? null : i.dataset.pct ? +i.value / 100 : +i.value) : i.tagName === 'SELECT' ? +i.value : i.value; }); return v; };
-  const saveKeys = async keys => { try { for (const k of keys) { const v = read(k); if (k === 'discipline') v.gross_misconduct = $('#gross', box).value.split('\n').map(x => x.trim()).filter(Boolean); await api('settingsSave', { key: k, value: v }); s[k] = v; } toast(L('اتحفظ وقواعد العمل اتحدثت', 'Saved and the work rules are updated')); } catch (e) { fail(e); } };
+  const saveKeys = async keys => { try { for (const k of keys) { const v = read(k); await api('settingsSave', { key: k, value: v }); s[k] = v; } toast(L('اتحفظ وقواعد العمل اتحدثت', 'Saved and the work rules are updated')); } catch (e) { fail(e); } };
   $$('[data-save2]', box).forEach(b => b.onclick = () => saveKeys(b.dataset.save2.split(',')));
   $('#saveSched', box).onclick = async () => { const v = JSON.parse(JSON.stringify(s.schedules));
     $$('[data-sched]', box).forEach(d => { const k = d.dataset.sched; v[k].weekend = $$('[data-wd]', d).filter(c => c.checked).map(c => +c.dataset.wd); v[k].weekly_hours = +$('[data-wh]', d).value; v[k].flex = $('[data-flex]', d).checked; });

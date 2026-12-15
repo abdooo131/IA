@@ -48,6 +48,29 @@ const DICT = {
   days: ['يوم', 'days'], minutes: ['دقيقة', 'min'], egp: ['جنيه', 'EGP'],
 };
 const ERR = {
+  not_self: ['ده لازم حد تاني يعمله، مش صاحب الطلب نفسه. ده لحمايتك انت كمان', 'Someone else needs to do this one, not the person it is about. It protects you too'],
+  ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'],
+  too_old: ['التاريخ ده عدى عليه وقت طويل. كلم الموارد البشرية وهيساعدوك', 'That date is too far back. Talk to HR and they will help'],
+  too_far: ['التاريخ ده بعيد أوي. اختار تاريخ أقرب', 'That date is too far ahead. Pick a closer one'],
+  leave_overlap: ['عندك إجازة تانية في نفس الأيام دي', 'You already have leave on some of these days'],
+  advance_open: ['عندك طلب سلفة لسه مستني رد. أول ما يخلص تقدر تطلب تاني', 'You already have an advance waiting for a reply'],
+  duplicate_request: ['انت طلبت ده قبل كده لنفس اليوم', 'You already asked for this on the same day'],
+  bad_hours: ['الساعات الإضافية من نص ساعة لـ 4 ساعات', 'Overtime is between half an hour and 4 hours'],
+  bad_instalments: ['الأقساط من 1 لـ 6', 'Instalments are between 1 and 6'],
+  bad_date: ['التاريخ مش مظبوط', 'Please check the date'], bad_time: ['الوقت مش مظبوط', 'Please check the time'],
+  bad_email: ['الإيميل مش مظبوط', 'Please check the email'], bad_phone: ['رقم الموبايل مش مظبوط', 'Please check the mobile number'],
+  bad_code: ['الكود لازم حروف إنجليزي وأرقام بس', 'The code can only have English letters and numbers'],
+  bad_manager: ['الشخص مينفعش يكون مدير نفسه', 'Someone cannot be their own manager'],
+  bad_role: ['الدور ده مش موجود', 'That role does not exist'], bad_location: ['مقدرناش نعرف مكانك. شغل الموقع وجرب تاني', 'We could not read your location. Turn location on and try again'],
+  bad_selfie: ['الصورة مطلعتش. جرب تاني', 'The photo did not come through. Try again'],
+  future_day: ['اليوم ده لسه مجاش', 'That day has not come yet'], locked: ['الشهر ده اتقفل خلاص', 'This month is already closed'],
+  month_exists: ['الشهر ده متعمل قبل كده', 'This month already exists'], not_found: ['مش لاقيين ده. يمكن اتمسح', 'We could not find that. It may have been removed'],
+  wrong_status: ['الحالة اتغيرت. حدث الصفحة', 'This changed in the meantime. Refresh the page'], not_approved: ['لسه متوافقش عليه', 'Not approved yet'],
+  too_big: ['الملف كبير. الحد 10 ميجا', 'The file is too big (10 MB max)'], too_many: ['كتير شوية. جرب على دفعات', 'That is a lot at once. Try in smaller batches'],
+  save_failed: ['محصلش حفظ. جرب تاني', 'That did not save. Please try again'], template_not_found: ['القالب مش موجود', 'Template not found'],
+  missing_title: ['اكتب العنوان', 'Please add a title'], missing_name: ['اكتب الاسم', 'Please add a name'], missing_text: ['اكتب الرسالة', 'Please write something'],
+  missing_client: ['اكتب اسم العميل', 'Please add the client'], missing_company: ['اكتب اسم الشركة', 'Please add the company'],
+  no_slack_token: ['سلاك لسه مش متوصل', 'Slack is not connected yet'], unknown_action: ['حصلت مشكلة. حدث الصفحة', 'Something went wrong. Refresh the page'],
   wrong_login: ['الكود أو الرقم السري غلط', 'Wrong code or password'], wrong_activation: ['كود التفعيل غلط', 'Wrong activation code'], weak_pin: ['الرقم السري لازم 6 حروف أو أرقام على الأقل', 'Password must be at least 6 characters'],
   too_many_attempts: ['محاولات كتير غلط. استنى 15 دقيقة', 'Too many attempts. Wait 15 minutes'], login_required: ['سجل دخول الأول', 'Please sign in'], not_allowed: ['مش مسموح لك', 'Not allowed'],
   not_enough_balance: ['رصيد الإجازات مش كفاية', 'Not enough leave balance'], casual_limit: ['العارضة بحد أقصى يومين في المرة و7 في السنة', 'Casual leave: max 2 at a time, 7 a year'],
@@ -67,7 +90,12 @@ function errMsg(code) {
   if (code && code.startsWith('notice_days:')) { const n = code.split(':')[1]; return L(`الإجازة السنوية لازم تتطلب قبلها بـ ${n} أيام على الأقل`, `Annual leave must be requested at least ${n} days ahead`); }
   if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
   if (code && code.startsWith('outside_site:')) { const [, m, s] = code.split(':'); return L(`انت برا نطاق الموقع. أقرب موقع ${s} على بعد ${m} متر`, `You are outside the site. Nearest site ${s} is ${m} m away`); }
-  const v = ERR[code]; return v ? v[App.lang === 'en' ? 1 : 0] : (code || t('server_error'));
+  if (code && code.startsWith('missing_bank:')) { const c = code.slice(13); return L(`في ناس من غير حساب بنك: ${c}. كملها في ملفاتهم الأول`, `Some people have no bank account yet: ${c}. Add them to their files first`); }
+  if (code && code.startsWith('advance_cap:')) { const n = Number(code.split(':')[1]).toLocaleString(); return L(`السلفة لحد مرتب شهر: ${n}`, `An advance can be up to one month's pay: ${n}`); }
+  const v = ERR[code]; if (v) return v[App.lang === 'en' ? 1 : 0];
+  if (code && code.startsWith('missing_')) return L('في خانة مهمة فاضية', 'A required field is empty');
+  if (code && code.startsWith('bad_')) return L('في خانة محتاجة تتراجع', 'Please check the highlighted details');
+  return L('حصلت مشكلة صغيرة. جرب تاني بعد شوية', 'Something went wrong on our side. Please try again in a moment');
 }
 function bi(s) { if (!s) return ''; const p = String(s).split('||'); return p.length > 1 ? (App.lang === 'en' ? p[0] : p[1]) : s; }
 function nm(o) { return o ? (App.lang === 'en' ? (o.name || o.name_ar) : (o.name_ar || o.name)) : ''; }

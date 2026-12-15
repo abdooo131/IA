@@ -45,24 +45,29 @@ $ROUTES = [
   'merchantUpload' => ['a_merchantUpload', true, true], 'merchants' => ['a_merchants', true, false], 'dealAm' => ['a_dealAm', true, true],
   'warnings' => ['a_warnings', true, false], 'warningIssue' => ['a_warningIssue', true, true], 'warningAck' => ['a_warningAck', true, true],
   'warningCancel' => ['a_warningCancel', true, true], 'myMonth' => ['a_myMonth', true, false], 'payPlanSave' => ['a_payPlanSave', true, true],
+  'cases' => ['a_cases', true, false], 'case' => ['a_case', true, false], 'caseOpen' => ['a_caseOpen', true, true], 'caseRespond' => ['a_caseRespond', true, true],
+  'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
+  'shortageUpload' => ['a_shortageUpload', true, true], 'disciplineCheck' => ['a_disciplineCheck', true, true],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 5;
+  $schemaV = 7;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();
     if ($have !== null && (int) $have < 5) upgradeTo5();
+    if ($have !== null && (int) $have < 6) upgradeTo6();
+    if ($have !== null && (int) $have < 7) upgradeTo7();
     setSetting('schema_v', $schemaV);
     if (val('SELECT COUNT(*) FROM employees')) syncRulesPolicy();
   }
   if (!val('SELECT COUNT(*) FROM employees')) {
-    if (function_exists('seedDemo') && cfg('seed_demo', true)) { seedDemo(); syncRulesPolicy(); }
+    if (function_exists('seedDemo') && cfg('seed_demo', false)) { seedDemo(); syncRulesPolicy(); }
     else { // first run on a real server: one admin account, its activation code saved in a file only the server owner can open
       $act = newActivationCode();
       insert('employees', ['code' => 'ADMIN', 'name' => 'System Admin', 'name_ar' => 'مسؤول النظام', 'title' => 'System Administrator', 'role' => 'admin',
-        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'lang' => 'ar', 'created_at' => now()]);
+        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'lang' => 'en', 'created_at' => now()]);
       @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nEmployee code: ADMIN\nActivation code: $act\nDelete this file after you sign in.\n");
     }
   }

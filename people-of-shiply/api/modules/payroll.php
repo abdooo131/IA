@@ -106,6 +106,7 @@ function a_kpiTargets(): array {
   $u = requireUser(); $month = monthArg();
   $e = employeeRow((int) arg('employee_id'));
   need(can($u, 'kpi.manage') || hasRole($u, 'ceo') || ($e['id'] != $u['id'] && canSeeEmployee($u, $e)));
+  if ((int) $e['id'] === (int) $u['id'] && !hasRole($u, 'ceo')) fail('not_self', 403); // your own targets and numbers are set by someone else
   $cat = metricCatalogue(); $n = 0;
   foreach ((array) arg('rows', []) as $r) {
     $key = (string) ($r['key'] ?? ''); if (!isset($cat[$key])) continue;
@@ -144,6 +145,7 @@ function a_kpiUpload(): array {
     $code = strtoupper(trim((string) ($r['code'] ?? ''))); $metric = trim((string) ($r['metric'] ?? ''));
     $e = one('SELECT id FROM employees WHERE UPPER(code) = ?', [$code]);
     if (!$e) { $errors[] = ['row' => $n + 1, 'error' => 'unknown_code', 'code' => $code]; continue; }
+    if ((int) $e['id'] === (int) $u['id']) { $errors[] = ['row' => $n + 1, 'error' => 'not_self', 'code' => $code]; continue; }
     if (!isset($cat[$metric])) { $errors[] = ['row' => $n + 1, 'error' => 'unknown_metric', 'metric' => $metric]; continue; }
     $val = trim((string) ($r['value'] ?? '')); $tgt = trim((string) ($r['target'] ?? ''));
     if ($val !== '' && !is_numeric($val) || $tgt !== '' && !is_numeric($tgt)) { $errors[] = ['row' => $n + 1, 'error' => 'not_a_number']; continue; }
@@ -222,12 +224,22 @@ function payLine(array $e, string $month, array $adjust = []): array {
     if ($unpaid) $ded[] = ['k' => 'unpaid_leave', 'amount' => round($unpaid * $daily, 2), 'note' => $unpaid];
     $absent = count(array_filter($inRange, fn($d) => $d['state'] === 'absent'));
     if ($p['deduct_absence'] && $absent) $ded[] = ['k' => 'absence', 'amount' => round($absent * $daily, 2), 'note' => $absent];
-    // each late arrival after the grace minutes costs late_penalty_day of a day's pay (first late_allowed in the month are free)
+    $pen = penalties(); $penalty = [];
+    // a no show without excuse costs no_show_days in all: the unpaid day above plus the rest as a penalty
+    if ($absent && (float) $pen['no_show_days'] > 1) $penalty[] = ['k' => 'no_show_penalty', 'amount' => round($absent * ((float) $pen['no_show_days'] - 1) * $daily, 2), 'note' => $absent . ' × ' . ((float) $pen['no_show_days'] - 1)];
+    // lateness in tiers (minutes after the start time): see settings > penalties. The first late_allowed in the month are free.
     $lateDays = array_values(array_filter($inRange, fn($d) => $d['state'] === 'late'));
-    $allowed = (int) $att['summary']['late_allowed'];
-    foreach ($lateDays as $i => $d) $details['late'][] = ['day' => $d['day'], 'minutes' => $d['late_minutes'], 'free' => $i < $allowed, 'amount' => $i < $allowed ? 0 : round((float) $p['late_penalty_day'] * $daily, 2)];
-    $overLate = max(0, count($lateDays) - $allowed);
-    if ($overLate && (float) $p['late_penalty_day'] > 0) $ded[] = ['k' => 'lateness', 'amount' => round($overLate * (float) $p['late_penalty_day'] * $daily, 2), 'note' => $overLate];
+    $allowed = (int) $att['summary']['late_allowed']; $lateSum = 0.0;
+    foreach ($lateDays as $i => $d) { $rate = lateRate((int) $d['late_minutes']); $amt = $i < $allowed ? 0 : round($rate * $daily, 2); $lateSum += $amt;
+      $details['late'][] = ['day' => $d['day'], 'minutes' => $d['late_minutes'], 'free' => $i < $allowed, 'rate' => $rate, 'amount' => $amt]; }
+    if ($lateSum > 0) $penalty[] = ['k' => 'lateness', 'amount' => round($lateSum, 2), 'note' => max(0, count($lateDays) - $allowed)];
+    // the monthly cap on penalty deductions, only when switched on (off by the CEO's decision; the lawyer to confirm)
+    $penTotal = array_sum(array_column($penalty, 'amount'));
+    if (!empty($pen['cap_enabled']) && $penTotal > (float) $pen['cap_days'] * $daily) {
+      $details['penalty_cap'] = ['before' => round($penTotal, 2), 'cap' => round((float) $pen['cap_days'] * $daily, 2)];
+      $f = ((float) $pen['cap_days'] * $daily) / $penTotal; foreach ($penalty as &$x) $x['amount'] = round($x['amount'] * $f, 2); unset($x);
+    }
+    foreach ($penalty as $x) $ded[] = $x;
     $details['absent'] = array_values(array_map(fn($d) => $d['day'], array_filter($inRange, fn($d) => $d['state'] === 'absent')));
     // flexible hours: missing hours against the weekly total (only when finance turns the rate on)
     $s = $att['summary'];
@@ -250,6 +262,7 @@ function payLine(array $e, string $month, array $adjust = []): array {
     $i = ((int) substr($month, 0, 4) * 12 + (int) substr($month, 5, 2)) - ((int) substr($first, 0, 4) * 12 + (int) substr($first, 5, 2));
     if ($i >= 0 && $i < $n) $ded[] = ['k' => 'advance', 'amount' => round((float) $d['amount'] / $n, 2), 'note' => ($i + 1) . '/' . $n];
   }
+  foreach (shortageDeductions($e, $month, $daily) as $x) $ded[] = $x; // cash shortages decided in a case
   $comm = commissionFor($e, $month);
   if (!empty($comm['amount'])) $earn[] = ['k' => 'commission', 'amount' => $comm['amount'], 'note' => count(array_filter($comm['lines'], fn($l) => $l['amount'] > 0))];
   if ($comm['eligible']) $details['commission'] = ['lines' => array_values(array_filter($comm['lines'], fn($l) => $l['amount'] > 0 || $l['revenue'] > 0)), 'plan' => $comm['plan']];
@@ -268,7 +281,10 @@ function payLine(array $e, string $month, array $adjust = []): array {
   if ($reimb) $earn[] = ['k' => 'expenses', 'amount' => round($reimb, 2), 'note' => 'not taxed'];
   $gross = round(array_sum(array_column($earn, 'amount')), 2);
   $deductions = round(array_sum(array_column($ded, 'amount')), 2);
-  return ['earnings' => $earn, 'deductions' => $ded, 'gross' => $gross, 'total_deductions' => $deductions, 'net' => round($gross - $deductions, 2),
+  // pay never goes below zero: anything left over is carried to next month and shown to finance
+  $carry = max(0.0, round($deductions - $gross, 2));
+  if ($carry > 0) { $ded[] = ['k' => 'carried_forward', 'amount' => -$carry, 'note' => 'next month']; $deductions = round($deductions - $carry, 2); }
+  return ['earnings' => $earn, 'deductions' => $ded, 'gross' => $gross, 'total_deductions' => $deductions, 'net' => round($gross - $deductions, 2), 'carry_forward' => $carry,
     'employer_insurance' => $taxed ? round(min((float) $e['insured_wage'], (float) $p['ins_max_wage']) * (float) $p['ins_employer_rate'], 2) : 0.0,
     'taxed' => $taxed, 'daily_rate' => round($daily, 2), 'details' => $details];
 }
@@ -378,7 +394,10 @@ function a_payrollPaid(): array {
 /** Bank transfer sheet: code, name, account, net. */
 function a_payrollExport(): void {
   $u = requireUser(); need(can($u, 'pay.view'));
-  $r = runRow((int) ($_GET['id'] ?? 0)); need($r['status'] !== 'draft', 'not_approved', 409);
+  $r = runRow((int) ($_GET['id'] ?? 0)); need(in_array($r['status'], ['approved', 'paid'], true), 'not_approved', 409);
+  // a bank file with an empty account sends money nowhere: list who is missing instead
+  $missing = array_column(all("SELECT e.code FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? AND (e.bank_account IS NULL OR TRIM(e.bank_account) = '')", [$r['id']]), 'code');
+  if ($missing && empty($_GET['force'])) fail('missing_bank:' . implode(', ', array_slice($missing, 0, 20)), 409);
   header('Content-Type: text/csv; charset=utf-8');
   header('Content-Disposition: attachment; filename="payroll-' . $r['month'] . '.csv"');
   echo "\xEF\xBB\xBF" . "code,name,bank_account,gross,deductions,net\n";

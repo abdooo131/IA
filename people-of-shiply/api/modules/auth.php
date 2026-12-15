@@ -80,7 +80,7 @@ function a_changePin(): array {
   return [];
 }
 
-function a_setLang(): array { $u = requireUser(); $l = arg('lang') === 'en' ? 'en' : 'ar'; update('employees', (int) $u['id'], ['lang' => $l]); return ['lang' => $l]; }
+function a_setLang(): array { $u = requireUser(); $l = arg('lang') === 'ar' ? 'ar' : 'en'; update('employees', (int) $u['id'], ['lang' => $l]); return ['lang' => $l]; }
 
 /* Home screen: everything one person needs today */
 function a_home(): array {
@@ -120,7 +120,7 @@ function tick(): void {
   $last = (int) setting('last_tick', 0);
   if (time() - $last < 300) return;
   setSetting('last_tick', time());
-  try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
 }
 function a_cron(): array {
   $key = cfg('cron_key');

@@ -213,9 +213,10 @@ App.pages.org = async (el) => {
   setTitle(t('m_org'));
   const j = await get('org');
   const kids = id => j.people.filter(p => (p.manager_id || null) == id);
-  const node = p => `<li><span class="node" onclick="location.hash='#/people/${p.id}'"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
+  const node = p => `<li><span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
   const roots = j.people.filter(p => !p.manager_id || !j.people.some(x => x.id == p.manager_id));
   el.innerHTML = `<div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
+  $$('[data-go]', el).forEach(n => n.onclick = () => location.hash = n.dataset.go);
 };
 
 /* ---------- sites ---------- */
@@ -244,7 +245,7 @@ App.pages.settings = async (el) => {
   const [j, hj] = await Promise.all([get('settings'), get('holidays')]); const s = j.settings;
   const num = (sec, k, l) => `<label class="f">${l}<input class="i num" type="number" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k])}"></label>`;
   const txt = (sec, k, l, ty = 'text') => `<label class="f">${l}<input class="i" type="${ty}" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k] ?? '')}"></label>`;
-  el.innerHTML = `<div class="grid g2" id="rulesBox"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
+  el.innerHTML = `<div class="grid g2" id="rulesBox"></div><div class="grid g2" id="penBox" style="margin-top:16px"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
     <div class="card"><h3>${L('بيانات الشركة', 'Company')}</h3><div class="form two">${txt('company', 'legal_name_ar', L('الاسم القانوني بالعربي', 'Legal name (Arabic)'))}${txt('company', 'legal_name', L('الاسم القانوني بالإنجليزي', 'Legal name (English)'))}${txt('company', 'commercial_register', L('السجل التجاري', 'Commercial register'))}${txt('company', 'city_ar', L('المدينة', 'City'))}<label class="f full">${L('العنوان', 'Address')}<input class="i" data-sec="company" data-k="address_ar" value="${esc(s.company.address_ar || '')}"></label></div><button class="btn pri" data-save="company" style="margin-top:12px">${t('save')}</button></div>
     <div class="card"><h3>${L('الحضور', 'Attendance')}</h3><div class="form two">${num('attendance', 'remind_before_min', L('تذكير قبل الشيفت (دقيقة)', 'Remind before shift (min)'))}${num('attendance', 'remind_after_min', L('تذكير بعد البداية (دقيقة)', 'Remind after start (min)'))}${num('attendance', 'final_remind_min', L('تذكير أخير وإبلاغ المدير (دقيقة)', 'Final reminder + manager (min)'))}${num('attendance', 'checkout_remind_min', L('تذكير الانصراف (دقيقة)', 'Checkout reminder (min)'))}
       <label class="check full"><input type="checkbox" data-sec="attendance" data-k="selfie_required" ${s.attendance.selfie_required ? 'checked' : ''}> ${L('صورة شخصية إجبارية عند الحضور', 'Selfie required at check in')}</label>
@@ -271,7 +272,7 @@ App.pages.settings = async (el) => {
     try { await api('settingsSave', { key: sec, value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); }
   });
   $('#saveChains').onclick = async () => { const v = {}; $$('[data-chain]', el).forEach(i => v[i.dataset.chain] = i.value.split(',').map(x => x.trim()).filter(Boolean)); try { await api('settingsSave', { key: 'chains', value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
-  rulesSettings($('#rulesBox'), s); structureSettings($('#structBox'), s);
+  rulesSettings($('#rulesBox'), s); penaltiesSettings($('#penBox'), s); structureSettings($('#structBox'), s);
   $('#slackTest') && ($('#slackTest').onclick = async () => { try { await api('slackTest', {}); toast(L('اتبعتت. شوف Slack', 'Sent. Check Slack')); } catch (e) { fail(e); } });
   $('#hadd').onclick = async () => { try { await api('holidaySave', { day: $('#hd').value, name_ar: $('#hn').value, name: $('#hn').value }); App.go(); } catch (e) { fail(e); } };
   $$('[data-hdel]', el).forEach(b => b.onclick = async () => { await api('holidayDelete', { id: b.dataset.hdel }).catch(fail); App.go(); });
