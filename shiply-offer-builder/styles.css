@@ -163,3 +163,15 @@ table.pgrid td:first-child input{width:130px;text-align:left}
   #printDeck .slide:last-child{page-break-after:auto;break-after:auto}
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 }
+
+/* dialogs */
+.dlg{position:fixed;inset:0;background:rgba(5,8,25,.6);display:grid;place-items:center;z-index:80}
+.dlg-box{background:var(--ui-panel);border:1px solid var(--ui-line);border-radius:14px;padding:20px;width:min(420px,90vw);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.dlg-box p{margin:0 0 14px;font-size:14px;line-height:1.5}
+.dlg-box input{margin-bottom:14px}
+.dlg-btns{display:flex;justify-content:flex-end;gap:8px}
+
+/* PDF capture tweaks for html2canvas */
+.capture .slide *{letter-spacing:0!important}
+.capture .card{box-shadow:none!important;border:1px solid #DCE3F7}
+.capture .on-dark .card{border-color:transparent}

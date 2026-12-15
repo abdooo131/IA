@@ -499,6 +499,36 @@ function shrinkImage(src, max) {
   });
 }
 
+
+/* ---------------- in-page dialogs (popups are blocked when hosted) ---------------- */
+function dialog(msg, { input = null, ok = 'OK', cancel = 'Cancel' } = {}) {
+  return new Promise(res => {
+    const d = document.createElement('div');
+    d.className = 'dlg';
+    d.innerHTML = `<div class="dlg-box"><p></p>${input !== null ? '<input type="text">' : ''}<div class="dlg-btns">${cancel ? `<button class="btn ghost" data-r="0">${cancel}</button>` : ''}<button class="btn primary" data-r="1">${ok}</button></div></div>`;
+    d.querySelector('p').textContent = msg;
+    const inp = d.querySelector('input'); if (inp) inp.value = input;
+    const done = r => { d.remove(); res(r ? (inp ? inp.value.trim() : true) : (inp ? null : false)); };
+    d.onclick = e => { if (e.target.dataset.r) done(e.target.dataset.r === '1'); };
+    d.onkeydown = e => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); };
+    document.body.appendChild(d); (inp || d.querySelector('[data-r="1"]')).focus(); inp?.select();
+  });
+}
+const say = m => dialog(m, { cancel: '' });
+const hosted = !!(window.claude && window.claude.use);
+async function saveFile(filename, data, mime) {
+  if (hosted) {
+    const dl = await window.claude.use('downloads');
+    if (!dl) return say('Downloads are not available in this view. Open the page on claude.ai in a browser.');
+    try { await dl.save({ filename, data }); } catch (e) { if (e?.code !== 'declined') say('Could not save the file (' + (e?.code || 'error') + ').'); }
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type: mime }));
+  a.download = filename; a.click();
+}
+function loadScript(src) { return new Promise((r, j) => { const s = document.createElement('script'); s.src = src; s.onload = r; s.onerror = j; document.head.appendChild(s); }); }
+
 /* ---------------- saved offers ---------------- */
 const savedSel = document.getElementById('savedList');
 function savedAll() { return load(STORE_SAVED) || {}; }
@@ -507,8 +537,8 @@ function refreshSaved(sel) {
   savedSel.innerHTML = `<option value="">Saved offers (${Object.keys(all).length})…</option>` +
     Object.keys(all).sort().map(k => `<option ${k === sel ? 'selected' : ''}>${esc(k)}</option>`).join('');
 }
-document.getElementById('btnSave').onclick = () => {
-  const name = prompt('Save offer as', `${S.client.name} · ${S.offer.year}`);
+document.getElementById('btnSave').onclick = async () => {
+  const name = await dialog('Save offer as', { input: `${S.client.name} · ${S.offer.year}`, ok: 'Save' });
   if (!name) return;
   const all = savedAll(); all[name] = JSON.parse(JSON.stringify(S));
   localStorage.setItem(STORE_SAVED, JSON.stringify(all)); refreshSaved(name);
@@ -517,28 +547,25 @@ savedSel.onchange = () => {
   const k = savedSel.value; if (!k) return;
   S = merge(defaults(), savedAll()[k]); renderForm(); scheduleRender();
 };
-document.getElementById('btnNew').onclick = () => {
-  if (!confirm('Start a new offer from the default template? Unsaved changes will be lost.')) return;
+document.getElementById('btnNew').onclick = async () => {
+  if (!await dialog('Start a new offer from the default template? Unsaved changes will be lost.', { ok: 'Start new' })) return;
   S = defaults(); refreshSaved(); renderForm(); scheduleRender();
 };
-document.getElementById('btnDelete').onclick = () => {
-  const k = savedSel.value; if (!k) return alert('Pick a saved offer first.');
-  if (!confirm(`Delete "${k}"?`)) return;
+document.getElementById('btnDelete').onclick = async () => {
+  const k = savedSel.value; if (!k) return say('Pick a saved offer first.');
+  if (!await dialog(`Delete "${k}"?`, { ok: 'Delete' })) return;
   const all = savedAll(); delete all[k]; localStorage.setItem(STORE_SAVED, JSON.stringify(all)); refreshSaved();
 };
-document.getElementById('btnExport').onclick = () => {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
-  a.download = `shiply-offer-${S.client.name.replace(/\W+/g, '-').toLowerCase()}.json`; a.click();
-};
+document.getElementById('btnExport').onclick = () => saveFile(`shiply-offer-${S.client.name.replace(/\W+/g, '-').toLowerCase()}.json`, JSON.stringify(S, null, 2), 'application/json');
 document.getElementById('fileImport').onchange = e => {
   const f = e.target.files[0]; if (!f) return;
-  f.text().then(t => { S = merge(defaults(), JSON.parse(t)); renderForm(); scheduleRender(); }).catch(() => alert('Could not read that file.'));
+  f.text().then(t => { S = merge(defaults(), JSON.parse(t)); renderForm(); scheduleRender(); }).catch(() => say('Could not read that file.'));
   e.target.value = '';
 };
 
 /* ---------------- PDF ---------------- */
 document.getElementById('btnPdf').onclick = async () => {
+  if (hosted) return makePdf();
   const pd = document.getElementById('printDeck');
   pd.innerHTML = buildSlides().map(s => s.html).join('');
   const old = document.title;
@@ -548,6 +575,38 @@ document.getElementById('btnPdf').onclick = async () => {
   window.print();
   document.title = old;
 };
+
+
+/* hosted view: build the PDF in the page (print is blocked there) */
+async function makePdf() {
+  const btn = document.getElementById('btnPdf'), label = btn.textContent;
+  btn.disabled = true; btn.textContent = 'Preparing…';
+  try {
+    if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+    if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-30000px;top:0;width:1920px';
+    box.className = 'capture';
+    box.innerHTML = buildSlides().map(s => s.html).join('');
+    document.body.appendChild(box);
+    await document.fonts.ready;
+    const imgs = [...box.querySelectorAll('img')];
+    await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [1920, 1080], hotfixes: ['px_scaling'], compress: true });
+    const slides = [...box.children];
+    for (let i = 0; i < slides.length; i++) {
+      btn.textContent = `Slide ${i + 1} / ${slides.length}`;
+      const c = await html2canvas(slides[i], { scale: 1, useCORS: true, backgroundColor: '#ffffff', width: 1920, height: 1080, logging: false });
+      if (i) doc.addPage([1920, 1080], 'landscape');
+      doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 1920, 1080);
+    }
+    box.remove();
+    btn.textContent = 'Saving…';
+    await saveFile(`Shiply offer ${S.client.name}.pdf`, doc.output('blob'), 'application/pdf');
+  } catch (e) { console.error(e); say('Could not build the PDF. Please try again.'); }
+  btn.disabled = false; btn.textContent = label;
+}
 
 /* ---------------- presenter ---------------- */
 const pr = document.getElementById('presenter'), stage = document.getElementById('pStage');
