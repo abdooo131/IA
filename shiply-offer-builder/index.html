@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shiply Offer Builder</title>
+<link rel="icon" href="assets/s-mark.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <aside id="editor">
+    <header class="ed-head">
+      <div class="brand"><img src="assets/s-mark.png" alt=""><span>hiply</span><em>Offer Builder</em></div>
+      <div class="ed-actions">
+        <button class="btn ghost" id="btnPresent" title="Present full screen">▶ Present</button>
+        <button class="btn primary" id="btnPdf" title="Export PDF">Export PDF</button>
+      </div>
+    </header>
+    <div class="saved-bar">
+      <select id="savedList"><option value="">Saved offers…</option></select>
+      <button class="btn small" id="btnSave">Save</button>
+      <button class="btn small ghost" id="btnNew">New</button>
+      <button class="btn small ghost" id="btnDelete">Delete</button>
+      <button class="btn small ghost" id="btnExport" title="Download offer as JSON">⤓ JSON</button>
+      <label class="btn small ghost" title="Load offer from JSON">⤒ JSON<input type="file" id="fileImport" accept=".json" hidden></label>
+    </div>
+    <div id="form"></div>
+  </aside>
+  <main id="preview">
+    <div class="pv-bar">
+      <span id="slideCount"></span>
+      <label class="zoom">Zoom <input type="range" id="zoom" min="30" max="100" value="80"></label>
+    </div>
+    <div id="deck"></div>
+  </main>
+</div>
+
+<div id="presenter" hidden>
+  <div id="pStage"></div>
+  <div class="p-nav"><button id="pPrev">‹</button><span id="pIdx"></span><button id="pNext">›</button><button id="pClose">✕</button></div>
+</div>
+
+<div id="printDeck"></div>
+<script src="app.js"></script>
+</body>
+</html>
