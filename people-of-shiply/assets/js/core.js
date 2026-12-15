@@ -216,6 +216,7 @@ const ICONS = {
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
 };
 const icon = (k, cls = '') => ICONS[k] ? `<svg class="svg ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : `<span class="glyph">${k}</span>`;
@@ -251,6 +252,36 @@ function menu() {
   return html;
 }
 
+/* ---------- jump to: type to find a page or a colleague ---------- */
+let jumpPeople = null;
+function bindJump() {
+  const inp = $('#jumpIn'), res = $('#jumpRes'); if (!inp) return;
+  let sel = 0, items = [];
+  const pages = () => [...document.querySelectorAll('#nav a.item')].map(a => ({ label: a.textContent.trim(), href: a.getAttribute('href'), ic: a.querySelector('.ic').innerHTML }));
+  const draw = async () => {
+    const q = inp.value.trim().toLowerCase();
+    if (!q) { res.classList.add('hidden'); return; }
+    items = pages().filter(p => p.label.toLowerCase().includes(q)).slice(0, 6);
+    if ((App.me.perms || []).includes('people.view') || App.me.is_manager) {
+      if (!jumpPeople) jumpPeople = (await get('people').catch(() => ({}))).employees || (await get('team').catch(() => ({}))).people || [];
+      items = items.concat(jumpPeople.filter(p => [p.name, p.name_ar, p.code, p.title].join(' ').toLowerCase().includes(q)).slice(0, 6).map(p => ({ label: nm(p) + ' · ' + (p.code || ''), href: '#/people/' + p.id, ic: icon('user') })));
+    }
+    sel = 0;
+    res.innerHTML = items.length ? items.map((x, i) => `<a href="${x.href}" class="${i === sel ? 'on' : ''}">${x.ic}<span>${esc(x.label)}</span></a>`).join('') : `<div class="hint">${L('ملقيناش حاجة بالاسم ده', 'Nothing found')}</div>`;
+    res.classList.remove('hidden');
+  };
+  inp.oninput = draw;
+  inp.onkeydown = e => {
+    const links = [...res.querySelectorAll('a')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % Math.max(links.length, 1); links.forEach((a, i) => a.classList.toggle('on', i === sel)); }
+    if (e.key === 'Enter' && links[sel]) { location.hash = links[sel].getAttribute('href'); inp.value = ''; res.classList.add('hidden'); inp.blur(); }
+    if (e.key === 'Escape') { inp.value = ''; res.classList.add('hidden'); inp.blur(); }
+  };
+  res.onclick = () => { inp.value = ''; res.classList.add('hidden'); };
+  inp.onblur = () => setTimeout(() => res.classList.add('hidden'), 150);
+}
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && $('#jumpIn')) { e.preventDefault(); $('#jumpIn').focus(); } });
+
 /* ---------- render ---------- */
 App.render = function () {
   document.documentElement.lang = App.lang; document.body.dir = App.lang === 'en' ? 'ltr' : 'rtl'; document.documentElement.dir = document.body.dir;
@@ -262,18 +293,19 @@ App.render = function () {
       <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></a>
     </aside>
     <div class="main"><header class="topbar">
-      <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="sp"></div>
+      <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="jump" id="jump">${icon('search')}<input id="jumpIn" placeholder="${L('دور على صفحة أو زميل…', 'Jump to a page or a colleague…')}" autocomplete="off"><kbd>Ctrl K</kbd><div class="jump-res hidden" id="jumpRes"></div></div>
       <button class="iconbtn" id="langBtn">${icon('globe')}<span class="hide-sm">${App.lang === 'en' ? 'عربي' : 'English'}</span></button>
       <button class="iconbtn" id="bellBtn" title="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
       <button class="iconbtn" id="outBtn" title="${t('logout')}">${icon('logout')}</button>
     </header><section class="content" id="page"></section></div>
-    <nav class="bottombar" id="bottombar">${[['home', 'home', 'm_home'], ['attendance', 'clock', 'm_att'], ['requests', 'edit', 'm_req'], ['mymonth', 'star', 'm_mymonth']].map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${t(l)}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
+    <nav class="bottombar" id="bottombar">${[['home', 'home', L('الرئيسية', 'Home')], ['attendance', 'clock', L('الحضور', 'Attendance')], ['requests', 'edit', L('الطلبات', 'Requests')], ['mymonth', 'star', L('شهري', 'My month')]].map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
   $('#moreBtn').onclick = e => { e.preventDefault(); $('#menuBtn').click(); };
   $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
   $('#outBtn').onclick = async () => { await api('logout').catch(() => {}); App.me = null; location.hash = ''; App.render(); };
   $('#bellBtn').onclick = openNotifications;
+  bindJump();
   App.go();
 };
 App.refreshBadges = async function () {

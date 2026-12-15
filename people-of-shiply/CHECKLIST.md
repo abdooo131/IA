@@ -32,6 +32,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 * 🟦 Shiply brand: Shiply blue, navy and lime, the real one piece wordmark, icons, phone bottom bar.
 * 🟦 English is the default; Arabic is one tap away and remembered per person.
+* 🟦 Modern clean look (Slack spirit): Inter font, compact navy side menu, greeting and today card on home, request tiles, icon stats, phone bottom bar. Tested in English, Arabic, desktop and phone.
+* 🟦 Jump to search (Ctrl K or the search box): finds any page or colleague.
 * 🟨 Warm family tone for every word on screen, Arabic and English: not started (next job).
 * 🟨 Rename "My month" to "My work": not started (part of the tone pass).
 * 🟨 Notifications and Slack messages are written in Arabic only on the server; English users get Arabic.
@@ -160,3 +162,4 @@ Every change that moves an item is written here, newest first.
 
 * 2026-12-15: Fixed: the activation code window for a new employee closed before HR could read it. Full regression passed (cases, work, pay, deals, CRM API tests; e2e, e2e6, flows, pay, sales, CRM screen tests).
 * 2026-12-15: Shiply brand look and real wordmark; English default; penalties regulation built; 69 point gap review done and the serious ones fixed (four eyes rules, account takeover, pay safety, privacy, fair attendance, request checks); policies per person with kept versions; "checks in with the app" switch added to the employee form; this checklist created.
+* 2026-12-15: Modern redesign and jump to search added (section 2). Full regression passed.

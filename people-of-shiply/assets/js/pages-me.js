@@ -1,6 +1,8 @@
 /* People of Shiply · self service pages */
 'use strict';
 
+const REQ_META = { leave: ['calendar', 'إجازة سنوية أو مرضي أو غيرها', 'Annual, sick or other leave'], overtime: ['clock', 'ساعات زيادة بعد الشيفت', 'Extra hours after your shift'], advance: ['wallet', 'سلفة بتتخصم على أقساط', 'Paid back in instalments'], letter: ['file', 'شهادة مرتب أو خبرة أو غيرها', 'Salary, experience and more'], correction: ['edit', 'نسيت تسجل حضور أو انصراف', 'Forgot to check in or out'], wfh: ['home', 'يوم شغل من البيت', 'A day working from home'], early_leave: ['logout', 'محتاج تمشي بدري', 'Need to leave early'], expense: ['money', 'مصاريف دفعتها للشغل', 'Money you spent for work'] };
+const reqTiles = keys => `<div class="rtiles">${keys.map(k => { const m = REQ_META[k] || ['edit', '', '']; return `<button class="rtile" data-new="${k}"><span class="si">${icon(m[0])}</span><b>${t('rt_' + k)}</b><span>${L(m[1], m[2])}</span></button>`; }).join('')}</div>`;
 /* ---------- home ---------- */
 App.pages.home = async (el) => {
   setTitle(t('m_home'));
@@ -10,19 +12,20 @@ App.pages.home = async (el) => {
   let attLine, attBtn;
   if (td.leave) { attLine = L('انت في إجازة النهارده', 'You are on leave today'); attBtn = ''; }
   else if (!td.workday) { attLine = L('النهارده إجازة رسمية أو عطلة أسبوعية', 'Today is a day off'); attBtn = ''; }
-  else if (!rec || !rec.check_in) { attLine = L(`الشيفت ${td.shift[0]} إلى ${td.shift[1]}. لسه مسجلتش حضور.`, `Shift ${td.shift[0]} to ${td.shift[1]}. Not checked in yet.`); attBtn = `<a class="btn yel lg" href="#/attendance">${L('سجل حضورك', 'Check in')}</a>`; }
+  else if (!rec || !rec.check_in) { attLine = L(`الشيفت ${td.shift[0]} إلى ${td.shift[1]}. لسه مسجلتش حضور.`, `Shift ${td.shift[0]} to ${td.shift[1]}. Not checked in yet.`); attBtn = `<a class="btn pri" href="#/attendance">${L('سجل حضورك', 'Check in')}</a>`; }
   else if (!rec.check_out) { attLine = L(`حضرت ${fmtTime(rec.check_in)}`, `Checked in at ${fmtTime(rec.check_in)}`) + (rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''); attBtn = `<a class="btn yel" href="#/attendance">${L('سجل انصرافك', 'Check out')}</a>`; }
   else { attLine = L(`حضور ${fmtTime(rec.check_in)} · انصراف ${fmtTime(rec.check_out)}`, `In ${fmtTime(rec.check_in)} · Out ${fmtTime(rec.check_out)}`); attBtn = ''; }
   const lv = j.leave;
   el.innerHTML = `
-    <div class="card hero"><div class="row sb"><div class="stack" style="gap:6px"><h2 style="font-size:24px">${hello}، ${esc((nm(me) || '').split(' ')[0])}</h2>
-      <div class="muted">${new Date().toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</div><div>${attLine}</div></div>${attBtn}</div></div>
-    ${j.probation ? `<div class="card" style="margin-top:16px;border-color:#F3D9A6;background:var(--warn-bg)"><b>${L('انت في فترة الاختبار', 'You are on probation')}</b> · ${L('بتخلص', 'ends')} ${fmtDate(j.probation.end)} (${j.probation.days_left} ${t('days')})</div>` : ''}
-    <div class="grid g4" style="margin-top:16px">
-      <div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${lv.remaining}</span><span class="l">${L('من', 'of')} ${lv.entitlement + lv.carried} · ${L('عارضة', 'casual')} ${lv.casual_used}/${lv.casual_limit}</span></div>
-      <a class="card stat" href="#/approvals"><span class="l">${L('موافقات مستنياك', 'Waiting for your approval')}</span><span class="v num">${j.inbox.length}</span><span class="l">${t('m_appr')}</span></a>
-      <a class="card stat" href="#/documents"><span class="l">${L('مستندات مستنية توقيع', 'Documents to sign')}</span><span class="v num">${j.my_documents.length}</span><span class="l">${t('m_docs')}</span></a>
-      <a class="card stat" href="#/policies"><span class="l">${L('سياسات محتاجة موافقتك', 'Policies to agree')}</span><span class="v num">${j.policies.length}</span><span class="l">${t('m_pol')}</span></a>
+    <div class="hello"><div><div class="d">${new Date().toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+      <h1>${hello}${L('، ', ', ')}${esc((nm(me) || '').split(' ')[0])} 👋</h1></div>
+      <div class="today"><span class="ico ${rec && rec.check_in ? 'ok' : (!td.workday || td.leave ? 'off' : '')}">${icon('clock')}</span><div class="grow"><div class="t">${L('النهارده', 'Today')}</div><div class="s">${attLine}</div></div>${attBtn}</div></div>
+    ${j.probation ? `<div class="note warn" style="margin-bottom:14px">🌱 <b>${L('انت لسه في أول الطريق معانا', 'You are in your first months with us')}</b> · ${L('فترة الاختبار بتخلص', 'probation ends')} ${fmtDate(j.probation.end)} (${j.probation.days_left} ${t('days')})</div>` : ''}
+    <div class="grid g4">
+      <a class="card stat" href="#/requests"><span class="si g">${icon('calendar')}</span><span class="v num">${lv.remaining}</span><span class="l">${L('أيام إجازة متاحة', 'Leave days available')} · ${L('عارضة', 'casual')} ${lv.casual_used}/${lv.casual_limit}</span></a>
+      ${j.inbox.length || me.is_manager || ['hr', 'ceo', 'finance'].includes(me.role) ? `<a class="card stat" href="#/approvals"><span class="si w">${icon('check')}</span><span class="v num">${j.inbox.length}</span><span class="l">${L('مستنيين موافقتك', 'Waiting for your approval')}</span></a>` : `<a class="card stat" href="#/mymonth"><span class="si p">${icon('star')}</span><span class="v">${L('شوف', 'See')} →</span><span class="l">${L('مرتبك وأداءك الشهر ده', 'Your pay and progress this month')}</span></a>`}
+      <a class="card stat" href="#/documents"><span class="si">${icon('file')}</span><span class="v num">${j.my_documents.length}</span><span class="l">${L('مستندات محتاجة توقيعك', 'Documents to sign')}</span></a>
+      <a class="card stat" href="#/policies"><span class="si p">${icon('book')}</span><span class="v num">${j.policies.length}</span><span class="l">${L('سياسات تقراها وتوافق عليها', 'Policies to read and agree')}</span></a>
     </div>
     ${j.hr ? `<div class="sec"><h2>${L('نظرة الموارد البشرية', 'HR overview')}</h2></div><div class="grid g4">
       <a class="card stat" href="#/people"><span class="l">${L('عدد الموظفين', 'Headcount')}</span><span class="v num">${j.hr.headcount}</span><span class="l">${L('حاضر النهارده', 'present today')} ${j.hr.present_today}</span></a>
@@ -44,7 +47,7 @@ App.pages.home = async (el) => {
       <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
     </div>
     <div class="sec"><h2>${L('طلبات سريعة', 'Quick requests')}</h2></div>
-    <div class="row">${['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'].map(k => `<button class="btn ghost" data-new="${k}">${t('rt_' + k)}</button>`).join('')}</div>`;
+    ${reqTiles(['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'])}`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
 };
 
@@ -153,7 +156,7 @@ App.pages.requests = async (el) => {
   setTitle(t('m_req'));
   const j = await get('requests'); const b = j.balance;
   el.innerHTML = `<div class="grid g4"><div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${b.remaining}</span></div><div class="card stat"><span class="l">${L('المستخدم', 'Used')}</span><span class="v num">${b.used}</span></div><div class="card stat"><span class="l">${L('قيد الموافقة', 'Pending')}</span><span class="v num">${b.pending}</span></div><div class="card stat"><span class="l">${L('عارضة', 'Casual')}</span><span class="v num">${b.casual_used}/${b.casual_limit}</span></div></div>
-    <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div><div class="row">${Object.keys(REQ_FORMS).map(k => `<button class="btn ghost" data-new="${k}">${t('rt_' + k)}</button>`).join('')}</div>
+    <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div>${reqTiles(Object.keys(REQ_FORMS))}
     <div class="sec"><h2>${L('طلباتي', 'My requests')}</h2></div>
     <div class="stack">${j.requests.length ? j.requests.map(r => reqCard(r, true)).join('') : `<div class="card empty">${L('مفيش طلبات لسه', 'No requests yet')}</div>`}</div>`;
   $$('[data-new]', el).forEach(x => x.onclick = () => newRequest(x.dataset.new, () => App.go()));
