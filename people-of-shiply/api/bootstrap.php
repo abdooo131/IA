@@ -111,10 +111,10 @@ function permDefaults(): array {
     'announce'         => ['hr', 'ceo', 'admin'],
     'deals.use'        => ['sales', 'sales_manager', 'account_manager', 'ceo', 'admin'],   // create and work on own deals
     'deals.all'        => ['sales_manager', 'ceo', 'admin', 'finance'],  // see every deal
-    'deals.manage'     => ['sales_manager', 'ceo', 'admin'],             // standard, verify, issue without approval
+    'deals.manage'     => ['sales_manager', 'ceo'],             // standard, verify, issue without approval
     'crm.use'          => ['sales', 'sales_manager', 'account_manager', 'ceo', 'admin'],   // own leads
-    'crm.all'          => ['sales_manager', 'ceo', 'admin'],             // every lead, assign owners
-    'kpi.manage'       => ['hr', 'finance', 'ceo', 'admin'],             // upload monthly KPI numbers and targets
+    'crm.all'          => ['sales_manager', 'ceo'],             // every lead, assign owners
+    'kpi.manage'       => ['hr', 'finance', 'ceo'],             // upload monthly KPI numbers and targets
     'pay.run'          => ['finance'],                                   // prepare payroll; the CEO approves it
   ];
 }

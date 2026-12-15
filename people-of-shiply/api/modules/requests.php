@@ -54,6 +54,7 @@ function a_leaveBalance(): array {
 /** Turn a chain of roles into concrete steps, skipping steps the requester would approve themselves. */
 function resolveChain(string $type, array $data, array $emp): array {
   $chains = setting('chains');
+  $chains['payroll'] = ['ceo']; // payroll is always the CEO's signature, whatever the settings say
   $key = ($type === 'leave' && ($data['leave_type'] ?? '') === 'unpaid') ? 'leave_unpaid' : $type;
   $steps = [];
   foreach ($chains[$key] ?? ['hr'] as $role) {
@@ -126,6 +127,12 @@ function validateRequest(string $type, array $in, array $emp): array {
       $cap = (float) ($emp['basic'] ?? 0) + (float) ($emp['allowances'] ?? 0);
       if ($cap > 0 && $d['amount'] > $cap) fail('advance_cap:' . (int) $cap);
       if (val("SELECT COUNT(*) FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'pending'", [$emp['id']])) fail('advance_open');
+      // an approved advance still being repaid also counts as open
+      foreach (all("SELECT data, updated_at FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'approved'", [$emp['id']]) as $ar) {
+        $ad = json_decode((string) $ar['data'], true) ?: [];
+        $lastMonth = date('Y-m', strtotime(substr((string) $ar['updated_at'], 0, 7) . '-01 +' . max(1, (int) ($ad['instalments'] ?? 1)) . ' month'));
+        if ($lastMonth >= date('Y-m')) fail('advance_open');
+      }
       break;
     case 'letter':
       $lt = (string) ($in['letter_type'] ?? ''); if (!in_array($lt, LETTER_TYPES, true)) fail('bad_letter_type');
@@ -142,7 +149,13 @@ function validateRequest(string $type, array $in, array $emp): array {
       if ($d['day'] > today()) fail('future_day');
       if (daysBetween($d['day'], today()) > 60) fail('too_old');
       break;
-    case 'wfh': $d += ['day' => $date('day')]; break;
+    case 'wfh':
+      $d += ['day' => $date('day')];
+      // same window as a correction: not far back (it would wipe old absences), and only on a working day
+      if (daysBetween($d['day'], today()) > 7) fail('too_old');
+      if (daysBetween(today(), $d['day']) > 31) fail('too_far');
+      if (!isWorkDay($d["day"], $emp)) fail("not_work_day");
+      break;
     case 'early_leave':
       $d += ['day' => $date('day'), 'time' => (string) ($in['time'] ?? '')];
       if (!preg_match('/^\d{2}:\d{2}$/', $d['time'])) fail('bad_time');

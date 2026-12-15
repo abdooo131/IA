@@ -87,6 +87,7 @@ function a_dealAm(): array {
   $u = requireUser(); need(can($u, 'deals.manage'));
   $d = dealRow((int) arg('id'));
   $to = (int) arg('am_id');
+  if ($to && $to === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403); // nobody hands themselves a merchant (and its commission)
   if ($to) need((bool) one("SELECT id FROM employees WHERE id = ? AND status != 'left'", [$to]), 'bad_owner');
   update('deals', (int) $d['id'], ['am_id' => $to ?: null, 'updated_at' => now()]);
   audit('deal_am_assigned', $d['number'], ['from' => $d['am_id'] ?? null, 'to' => $to]);
@@ -116,7 +117,11 @@ function a_warnings(): array {
   $rows = all("SELECT w.*, COALESCE(e.name_ar, e.name) AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? ORDER BY w.id DESC", [$e['id']]);
   return ['warnings' => $rows, 'next' => nextWarningStep((int) $e['id']), 'steps' => setting('discipline')['steps'] ?? WARNING_STEPS, 'can_issue' => canWarn($u, $e)];
 }
-function canWarn(array $u, array $e): bool { return $u['id'] != $e['id'] && (hasRole($u, 'hr', 'ceo') || ((int) $e['manager_id'] === (int) $u['id'])); }
+function canWarn(array $u, array $e): bool {
+  if ($u['id'] == $e['id'] || $e['role'] === 'ceo') return false; // nobody warns themselves, and the CEO answers to the owners, not to this system
+  if (in_array($e['role'], ['hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') return false; // HR, finance and admin are warned by the CEO only
+  return hasRole($u, 'hr', 'ceo') || ((int) $e['manager_id'] === (int) $u['id']);
+}
 function a_warningIssue(): array {
   $u = requireUser(); $e = employeeRow((int) arg('employee_id')); need(canWarn($u, $e));
   $reason = str('reason', 2000); if ($reason === '') fail('missing_reason');
@@ -135,6 +140,9 @@ function a_warningAck(): array {
 function a_warningCancel(): array {
   $u = requireUser(); need(hasRole($u, 'hr', 'ceo'));
   $w = one('SELECT * FROM warnings WHERE id = ?', [(int) arg('id')]); if (!$w) fail('not_found', 404);
+  // nobody clears their own record, or undoes a warning they issued themselves (a second person decides), except the CEO
+  if ((int) $w['employee_id'] === (int) $u['id']) fail('not_self', 403);
+  if ((int) ($w['issued_by'] ?? 0) === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403);
   update('warnings', (int) $w['id'], ['status' => 'cancelled']); audit('warning_cancelled', (string) $w['id'], ['note' => str('note', 500)]);
   return [];
 }

@@ -38,9 +38,13 @@ function a_settingsSave(): array {
   $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
   need(can($u, 'settings.manage') || (in_array($k, ['commission', 'payroll', 'bonus'], true) && hasRole($u, 'finance')));
   if ($k === 'rules_policy' && !hasRole($u, 'ceo', 'admin')) fail('not_allowed', 403); // publishing the rules to everyone is a CEO decision
-  if (in_array($k, ['chains', 'penalties'], true) && $u['role'] !== 'ceo' && $u['role'] !== 'admin') fail('not_allowed', 403); // the penalties regulation is the CEO's
+  if (in_array($k, ['chains', 'penalties'], true) && $u['role'] !== 'ceo') fail('not_allowed', 403); // who approves what, and the penalties regulation, are the CEO's
   $v = arg('value'); if (!is_array($v)) fail('bad_value');
-  if (in_array($k, ['commission', 'payroll', 'bonus'], true) && !hasRole($u, 'ceo', 'finance', 'admin')) fail('not_allowed', 403);
+  if (in_array($k, ['commission', 'payroll', 'bonus'], true) && !hasRole($u, 'ceo', 'finance')) fail('not_allowed', 403); // money rules: finance and the CEO only
+  if ($k === 'chains') { // every step must be a real role (or the line manager), and payroll is always signed by the CEO
+    foreach ($v as $type => $steps) { if (!is_array($steps)) fail('bad_value'); foreach ($steps as $s) if ($s !== 'manager' && !in_array($s, ROLES, true)) fail('bad_value'); }
+    $v['payroll'] = ['ceo'];
+  }
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
   if ($k === 'rules_policy') { // rules never apply to days before they were published
     $was = setting('rules_policy', []);

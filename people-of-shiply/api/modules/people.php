@@ -63,9 +63,16 @@ function a_employeeSave(): array {
   foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
   foreach (['probation_months', 'field_work', 'disability', 'track_attendance'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
+  // after hiring, salary and pay plan changes are a CEO decision (a raise goes through the CEO, never quietly)
+  if ($id && $u['role'] !== 'ceo') {
+    $oldPay = employeeRow($id);
+    foreach (['basic', 'allowances', 'insured_wage'] as $k) if (array_key_exists($k, $row) && (float) $row[$k] !== (float) ($oldPay[$k] ?? 0)) fail('ceo_only', 403);
+  }
+  foreach (['hire_date', 'birth_date'] as $k) if (!empty($row[$k]) && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $row[$k])) fail('bad_date');
   if (isset($row['role']) && !in_array($row['role'], ROLES, true)) fail('bad_role');
   $old = $id ? employeeRow($id) : null;
-  $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo' AND status != 'left'") > 0;
+  // any CEO row ever (even one marked as left) blocks the bootstrap path, so nobody can remove the CEO and crown themselves
+  $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo'") > 0;
   // only the CEO touches a CEO account; before any CEO exists, admin or HR may create the first one
   if ($old && $old['role'] === 'ceo' && $u['role'] !== 'ceo') fail('not_allowed', 403);
   if (isset($row['role']) && $row['role'] === 'ceo' && $u['role'] !== 'ceo' && $hasCeo) fail('not_allowed', 403);
@@ -95,6 +102,9 @@ function a_employeeSave(): array {
       notifyRole('finance', 'تغيير حساب بنك: ' . ($old['name_ar'] ?: $old['name']), 'غيّره ' . $who . '. راجعه قبل المرتب.', '#/people/' . $id);
       notifyRole('ceo', 'تغيير حساب بنك: ' . ($old['name_ar'] ?: $old['name']), 'غيّره ' . $who, '#/people/' . $id);
     }
+    // pay, approvals and attendance rules changed by someone other than the CEO: the CEO always hears about it
+    $watch = array_values(array_intersect($changed, ['pay_plan', 'manager_id', 'schedule', 'track_attendance', 'carried_leave', 'shift_start', 'shift_end', 'job_key', 'level']));
+    if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', 'Profile change: ' . $old['name'], 'Changed by ' . $u['name'] . ': ' . implode(', ', $watch), '#/people/' . $id);
     foreach (['role' => 'دورك في النظام', 'basic' => 'مرتبك الأساسي', 'carried_leave' => 'رصيد إجازاتك', 'level' => 'درجتك', 'job_key' => 'وظيفتك', 'manager_id' => 'مديرك المباشر'] as $k => $label)
       if (in_array($k, $changed, true)) notify($id, 'تحديث في ملفك: ' . $label, 'اتعدل بواسطة ' . $who, '#/me');
     return ['id' => $id];
@@ -108,6 +118,7 @@ function a_employeeSave(): array {
   $newId = insert('employees', $row);
   createChecklist('onboarding', $newId, $row['hire_date']);
   audit('employee_created', $row['code']);
+  if ($u['role'] !== 'ceo') notifyRole('ceo', 'New person added: ' . $row['name'], 'Added by ' . $u['name'] . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), '#/people/' . $newId);
   if (!empty($row['manager_id'])) notify((int) $row['manager_id'], 'موظف جديد في فريقك: ' . ($row['name_ar'] ?: $row['name']), 'يبدأ ' . $row['hire_date'], '#/people/' . $newId);
   return ['id' => $newId, 'activation_code' => $row['activation_code']];
 }
@@ -119,11 +130,20 @@ function a_employeeActivation(): array {
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
   if (in_array($e['role'], ['ceo', 'hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $code = newActivationCode();
+  // a working account's new code never lands in the hands of the person who reset it (that would let them sign in as someone else):
+  // it goes to the person on Slack, or only the CEO sees it
+  $active = !empty($e['pin_hash']);
+  $sent = false;
+  if ($active && $u['role'] !== 'ceo') {
+    $r = slackDM((int) $e['id'], 'Your new People of Shiply activation code', 'Code: ' . $code . '. If you did not ask for this, tell the CEO.', '');
+    $sent = !empty($r['ok']);
+    if (!$sent) fail('ceo_only', 403);
+  }
   update('employees', (int) $e['id'], ['activation_code' => $code, 'pin_hash' => null]);
   audit('activation_reset', $e['code']);
   notify((int) $e['id'], 'تم عمل كود تفعيل جديد لحسابك', 'عمله ' . ($u['name_ar'] ?: $u['name']) . '. لو مش انت اللي طلبت كلم الإدارة.', '');
   if ($e['role'] !== 'ceo') notifyRole('ceo', 'كود تفعيل جديد: ' . ($e['name_ar'] ?: $e['name']), 'عمله ' . ($u['name_ar'] ?: $u['name']), '#/people/' . $e['id']);
-  return ['activation_code' => $code];
+  return $sent ? ['sent_to_slack' => true] : ['activation_code' => $code];
 }
 
 function checklistItems(string $kind): array {
@@ -157,7 +177,7 @@ function a_checklistToggle(): array {
   $c = one('SELECT * FROM checklists WHERE id = ?', [(int) arg('id')]); if (!$c) fail('not_found', 404);
   $e = employeeRow((int) $c['employee_id']);
   $ok = can($u, 'people.edit') || ($c['owner_role'] === 'manager' && $e['manager_id'] == $u['id']) || ($c['owner_role'] === 'employee' && $e['id'] == $u['id'])
-    || $u['role'] === $c['owner_role'];
+    || (!in_array($c['owner_role'], ['employee', 'manager'], true) && $u['role'] === $c['owner_role']);
   need($ok);
   $done = $c['done_at'] ? null : now();
   q('UPDATE checklists SET done_at = ?, done_by = ? WHERE id = ?', [$done, $done ? $u['id'] : null, $c['id']]);
@@ -168,6 +188,10 @@ function a_checklistToggle(): array {
 function a_offboard(): array {
   $u = requireUser(); need(can($u, 'people.edit'));
   $e = employeeRow((int) arg('id'));
+  // nobody ends their own service here, the CEO is never offboarded through the system, and HR, finance or admin only by the CEO
+  if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
+  if ($e['role'] === 'ceo') fail('ceo_only', 403);
+  if (in_array($e['role'], ['hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $last = str('last_day', 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $last)) fail('bad_date');
   if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$e['id']])) createChecklist('offboarding', (int) $e['id'], $last);
   update('employees', (int) $e['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));

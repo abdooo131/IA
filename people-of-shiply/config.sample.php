@@ -5,7 +5,7 @@ return [
   'db' => ['driver' => 'sqlite', 'path' => __DIR__ . '/data/pos.sqlite'],
   'timezone' => 'Africa/Cairo',
   'session_idle_minutes' => 120,
-  'seed_demo' => true,          // set false in production: an empty database then starts with no demo people
+  'seed_demo' => PHP_SAPI === 'cli-server', // demo people only on a developer's own laptop server; set false on a real server: an empty database then starts with no demo people
   'cron_key' => '',             // a long random string; call api/?a=cron&key=... every 5 minutes for on time reminders
   'app_url' => '',              // the address people open, e.g. https://shiply-eg.com/people (used in Slack links)
   'slack_token' => '',          // optional Slack bot token (xoxb-...), scopes chat:write and users:read.email; then turn Slack on in Settings

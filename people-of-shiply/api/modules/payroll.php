@@ -96,7 +96,12 @@ function a_kpis(): array {
   $mine = kpiFor($u, $month);
   $out = ['month' => $month, 'mine' => $mine, 'my_score' => kpiScore($u, $month, $mine), 'can_upload' => can($u, 'kpi.manage'), 'metrics' => array_values(metricCatalogue()),
     'merchants_uploaded' => merchantsUploaded($month), 'bonus' => setting('bonus')];
-  $out['team'] = array_map(function ($e) use ($month) { $k = kpiFor($e, $month); return ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'role' => $e['role'], 'title' => $e['title'], 'kpis' => $k, 'score' => kpiScore($e, $month, $k)]; }, kpiPeople($u));
+  $payView = can($u, 'pay.view');
+  $out['team'] = array_map(function ($e) use ($month, $payView) {
+    $k = kpiFor($e, $month); $s = kpiScore($e, $month, $k);
+    if (!$payView) unset($s['basic'], $s['max_bonus'], $s['amount']); // a manager or admin sees the score, not the salary behind it
+    return ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'role' => $e['role'], 'title' => $e['title'], 'kpis' => $k, 'score' => $s];
+  }, kpiPeople($u));
   $out['team'] = array_values(array_filter($out['team'], fn($p) => array_sum(array_column($p['kpis'], 'weight')) > 0 || count($p['kpis']) > 1));
   return $out;
 }
@@ -269,6 +274,11 @@ function payLine(array $e, string $month, array $adjust = []): array {
   $kr = kpiFor($e, $month); $ks = kpiScore($e, $month, $kr);
   if ($ks['has_plan']) $details['kpi'] = ['rows' => $kr, 'score' => $ks];
   if ($ks['amount'] > 0) $earn[] = ['k' => 'kpi_bonus', 'amount' => $ks['amount'], 'note' => round($ks['score'] * 100) . '%'];
+  // what did not fit in last month's pay is collected now (from the previous approved or paid run)
+  $prevMonth = date('Y-m', strtotime($month . '-01 -1 month'));
+  $prev = one("SELECT l.data FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE r.month = ? AND r.status IN ('approved', 'paid') AND l.employee_id = ?", [$prevMonth, $e['id']]);
+  $prevCarry = $prev ? (float) (json_decode((string) $prev['data'], true)['carry_forward'] ?? 0) : 0.0;
+  if ($prevCarry > 0) $ded[] = ['k' => 'carried_from_last_month', 'amount' => round($prevCarry, 2), 'note' => $prevMonth];
   foreach ($adjust as $a) { $amt = (float) $a['amount']; if ($amt >= 0) $earn[] = ['k' => 'adjust', 'amount' => $amt, 'note' => $a['label']]; else $ded[] = ['k' => 'adjust', 'amount' => -$amt, 'note' => $a['label']]; }
   $gross = round(array_sum(array_column($earn, 'amount')), 2);
   $before = round($gross - array_sum(array_column($ded, 'amount')), 2);
@@ -303,7 +313,7 @@ function computeRun(int $runId): void {
   $old = [];
   foreach (all('SELECT id, employee_id, adjustments FROM payroll_lines WHERE run_id = ?', [$runId]) as $l) $old[$l['employee_id']] = $l;
   $seen = [];
-  foreach (all("SELECT * FROM employees WHERE hire_date <= ? AND (left_at IS NULL OR left_at = '' OR left_at >= ?) AND (basic > 0 OR allowances > 0) ORDER BY code", [$to, $from]) as $e) {
+  foreach (all("SELECT * FROM employees WHERE hire_date <= ? AND ((left_at IS NULL OR left_at = '') AND status != 'left' OR left_at >= ?) AND (basic > 0 OR allowances > 0) ORDER BY code", [$to, $from]) as $e) {
     $l = $old[$e['id']] ?? null; $adj = $l ? (json_decode((string) $l['adjustments'], true) ?: []) : [];
     $row = ['data' => json_encode(payLine($e, $m, $adj), JSON_UNESCAPED_UNICODE), 'adjustments' => json_encode($adj, JSON_UNESCAPED_UNICODE)];
     if ($l) update('payroll_lines', (int) $l['id'], $row); else insert('payroll_lines', $row + ['run_id' => $runId, 'employee_id' => $e['id']]);
@@ -347,6 +357,7 @@ function a_payrollAdjust(): array {
   $u = requireUser(); need(can($u, 'pay.run'));
   $l = one('SELECT * FROM payroll_lines WHERE id = ?', [(int) arg('line_id')]); if (!$l) fail('not_found', 404);
   $r = runRow((int) $l['run_id']); need($r['status'] === 'draft', 'locked', 409);
+  if ((int) $l['employee_id'] === (int) $u['id']) fail('not_self', 403); // nobody adjusts their own pay line
   $adj = [];
   foreach ((array) arg('adjustments', []) as $a) {
     $label = mb_substr(trim((string) ($a['label'] ?? '')), 0, 120); $amt = (float) ($a['amount'] ?? 0);
@@ -363,8 +374,13 @@ function a_payrollSubmit(): array {
   $u = requireUser(); need(can($u, 'pay.run'));
   $r = runRow((int) arg('id')); need($r['status'] === 'draft', 'wrong_status', 409);
   computeRun((int) $r['id']);
+  q('UPDATE payroll_lines SET bank_account = (SELECT bank_account FROM employees WHERE employees.id = payroll_lines.employee_id) WHERE run_id = ?', [$r['id']]);
   $t = runTotals((int) $r['id']);
-  $rid = createRequest('payroll', (int) $u['id'], ['run_id' => (int) $r['id'], 'month' => $r['month'], 'people' => $t['people'], 'net' => $t['net'], 'reason' => str('note', 500)], (int) $u['id']);
+  // the CEO sees every manual adjustment, not only the totals
+  $adjList = [];
+  foreach (all("SELECT l.adjustments, e.code, e.name FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? AND l.adjustments IS NOT NULL AND l.adjustments NOT IN ('', '[]')", [$r['id']]) as $a)
+    foreach (json_decode((string) $a['adjustments'], true) ?: [] as $x) $adjList[] = $a['code'] . ' ' . $a['name'] . ': ' . $x['label'] . ' ' . $x['amount'];
+  $rid = createRequest('payroll', (int) $u['id'], ['run_id' => (int) $r['id'], 'month' => $r['month'], 'people' => $t['people'], 'net' => $t['net'], 'adjustments' => $adjList, 'reason' => str('note', 500)], (int) $u['id']);
   update('payroll_runs', (int) $r['id'], ['status' => 'submitted', 'request_id' => $rid, 'updated_at' => now()]);
   audit('payroll_submitted', $r['month'], $t);
   return ['request_id' => $rid];
@@ -396,12 +412,13 @@ function a_payrollExport(): void {
   $u = requireUser(); need(can($u, 'pay.view'));
   $r = runRow((int) ($_GET['id'] ?? 0)); need(in_array($r['status'], ['approved', 'paid'], true), 'not_approved', 409);
   // a bank file with an empty account sends money nowhere: list who is missing instead
-  $missing = array_column(all("SELECT e.code FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? AND (e.bank_account IS NULL OR TRIM(e.bank_account) = '')", [$r['id']]), 'code');
+  // the bank account is the one frozen when the run was sent for approval, so a later edit cannot redirect a salary
+  $missing = array_column(all("SELECT e.code FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? AND (COALESCE(l.bank_account, e.bank_account) IS NULL OR TRIM(COALESCE(l.bank_account, e.bank_account)) = '')", [$r['id']]), 'code');
   if ($missing && empty($_GET['force'])) fail('missing_bank:' . implode(', ', array_slice($missing, 0, 20)), 409);
   header('Content-Type: text/csv; charset=utf-8');
   header('Content-Disposition: attachment; filename="payroll-' . $r['month'] . '.csv"');
   echo "\xEF\xBB\xBF" . "code,name,bank_account,gross,deductions,net\n";
-  foreach (all('SELECT l.data, e.code, e.name, e.bank_account FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? ORDER BY e.code', [$r['id']]) as $l) {
+  foreach (all('SELECT l.data, e.code, e.name, COALESCE(l.bank_account, e.bank_account) AS bank_account FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? ORDER BY e.code', [$r['id']]) as $l) {
     $d = json_decode($l['data'], true);
     $cell = fn($v) => '"' . str_replace('"', '""', preg_replace('/^[=+\-@]/', "'$0", (string) $v)) . '"';
     echo implode(',', [$cell($l['code']), $cell($l['name']), $cell($l['bank_account']), $d['gross'], $d['total_deductions'], $d['net']]) . "\n";

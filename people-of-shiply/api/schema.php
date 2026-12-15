@@ -77,6 +77,7 @@ function migrate(): void {
   addColumn('employees', 'schedule', 'VARCHAR(20)');  // ground, office or flex (settings > schedules)
   addColumn('employees', 'on_call', 'INT DEFAULT 0'); // reachable on a day off for emergencies (unpaid)
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
+  addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)'); // frozen when the run is sent for approval
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);

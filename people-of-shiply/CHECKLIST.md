@@ -20,6 +20,15 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Roles and permissions (employee, HR, finance, sales, sales manager, account manager, admin, CEO).
 * 🟦 Four eyes rules: nobody approves their own documents, deals, KPI numbers, targets or pay plan.
 * 🟦 Only the CEO changes a CEO account, resets HR, finance or admin access, or gives those powers.
+* 🟦 Insider attacks closed (red team, 2026-12-15): nobody offboards the CEO or themselves, and HR, finance or admin are offboarded by the CEO only; a second CEO can never be created once one has existed; a working account's new activation code goes to the person on Slack or only the CEO sees it; salary changes after hiring are CEO only; approval chains are CEO only and payroll is always signed by the CEO; nobody adjusts their own pay line, gives themselves a client or merchant, verifies a paper they issued or uploaded, or cancels a warning they issued or received; HR cannot warn the CEO, finance or admin; IT admin no longer verifies deals, sees every lead or uploads KPI and merchant numbers; managers see KPI scores but not salaries. Proved by the security test (each attack now refused).
+* 🟦 The CEO is told when someone else adds a person, or changes a pay plan, line manager, schedule, attendance tracking, carried leave, shift, job or grade; the old owner and the CEO are told when a client is moved.
+* 🟦 Payroll approval lists every manual adjustment for the CEO, and the bank account is frozen when the run is sent, so a later edit cannot redirect a salary.
+* 🟦 A sales manager's own off standard deal goes to the CEO.
+* 🟦 Text from the database can no longer run as code in the browser (dates, client logos, document bodies cleaned more strictly).
+* 🟦 Server files: the sample config only seeds demo people on a developer's laptop; docs, data, tests, markdown, Word files and database files are never served (Apache). On nginx the data folder must sit outside the web root.
+* 🟨 Hidden discounts: the approval check compares prices and clauses only; notes, contract options and slides can still change without approval. Needs a full comparison against the standard.
+* 🟨 The duplicate lead "force" option lets a salesperson copy a colleague's lead; needs force for the sales manager only.
+* 🟨 HR can still create a new paid person alone (the CEO is now told); a CEO approval before the first payroll is waiting on a CEO decision.
 * 🟦 A reset signs the person out everywhere; access ends on the last working day.
 * 🟦 Refuses to start on a real server without its own config.php.
 * 🟦 Roles and access page: what each of the 8 roles can see and do, who holds each role, the fixed safety rules. The CEO switches powers on or off per role (CEO powers can be added, never removed; payroll stays finance then CEO). HR changes a person's role there; HR, finance, admin and CEO roles only by the CEO. Every change is in the audit log.
@@ -59,6 +68,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Check in with selfie and site location; field staff anywhere.
 * 🟦 Grace 15 minutes, lateness tiers 2%, 10%, half a day.
 * 🟦 Days before go live and before the rules were published never count.
+* 🟨 Go live is the first attendance row in the data, so one backdated punch can turn past days into absences for everyone. WFH is now limited to 7 days back on working days; go live must become a fixed setting.
+* 🟨 Leavers with a future last day, and people whose schedule changed, can get false absences and no show cases. Needs left_at respected and dated schedule history.
 * 🟨 Egypt public holidays: only 4 seeded; both Eids, Arafat, Hijri New Year, Prophet's Birthday, Sham El Nessim, 30 June, 23 July, 6 October missing.
 * 🟨 Office staff who leave the site cannot check out; needs check out anywhere, flagged.
 * 🟨 Selfie can be faked with any image; needs camera only and a liveness check.
@@ -115,6 +126,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Warnings expire (verbal 6 months, written and final 12) and stay on the record.
 * 🟨 The person who opens a case can also decide it; should be someone else.
 * 🟦 Speak up (whistleblowing): anyone raises a concern with their name or without it. Anonymous reports keep no name, code, IP or time of day; the reporter follows up and adds information with a reference and private key shown once. Reports go to the CEO; HR too only if the CEO switches it on and the reporter did not choose "CEO only". The CEO replies, tracks status, and closes with a written outcome. Waiting on the CEO: who else may receive reports, and the written speak up policy with protection from retaliation.
+* ⏳ Automatic warnings: each no show day climbs the whole ladder (4 absent days reach "final"), leave approved afterwards does not undo the warnings, and they are issued before the 3 day response window. Waiting on the CEO: one ladder or one per kind, one warning per absence episode, and wait for the response or not.
 * 🟨 Speak up: the CEO's notification of a new report carries the time it arrived; a very small office could guess who was online. Needs a delayed or daily digest notification if the CEO wants stronger anonymity.
 * ⏳ Deductions on warnings: parked by the CEO.
 
@@ -122,7 +134,10 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 * 🟦 Payroll run, finance prepares, CEO approves, payslips released when paid.
 * 🟦 Bank file only after approval and only when every person has a bank account.
-* 🟦 Pay never goes below zero; the rest is carried to next month.
+* 🟦 Pay never goes below zero; the rest is carried to next month and now really collected there (before this fix it was lost).
+* 🟦 A leaver whose settlement had an empty last day no longer stays on the payroll.
+* 🟨 Payroll can still be run for the current month before it ends; late absences and January merchant uploads are then missed. Needs a month end lock.
+* 🟨 Unpaid leave is charged for weekends inside the range; overtime can be paid on leave days. Needs fixing.
 * 🟦 My month: everything that decides a person's pay, visible to them.
 * 🟦 KPIs, bonus (80% gate, 120% cap), commission plans per person, monthly merchant upload.
 * ⏳ Social insurance and tax start after probation by CEO choice; the law expects insurance from day one. Waiting on lawyer and CEO.
@@ -172,6 +187,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-15: Three reviewers (security red team, HR and pay logic, everyday use by role) tested the system as every role. Fixed the proved attacks (section 1), the lost pay carry forward, the empty settlement date, automatic warnings giving 0 days to appeal (now 5 working days), a second advance while one is still being repaid, WFH far in the past, and anonymous Speak up writing to the audit log. New items marked needs edits in sections 1, 4 and 10. Security, roles, CRM, cases, pay, Speak up and screen tests passed.
 * 2026-12-15: CRM board now moves like Trello (section 11). CRM, roles, Speak up and screen tests passed.
 * 2026-12-15: Combined policies Word document added (section 8).
 * 2026-12-15: Speak up (whistleblowing) built and tested (section 9): anonymous or named reports, follow up by reference and key, CEO inbox, HR only if the CEO allows.

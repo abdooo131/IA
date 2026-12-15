@@ -194,7 +194,8 @@ App.pages.documents = async (el, arg) => {
 function cleanHTML(html) {
   const doc = new DOMParser().parseFromString('<div>' + (html || '') + '</div>', 'text/html');
   doc.querySelectorAll('script,iframe,object,embed,link,meta,style,form,input,button,textarea,select,base').forEach(n => n.remove());
-  doc.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => { const v = a.value.replace(/\s+/g, '').toLowerCase(); if (/^on/i.test(a.name) || ((a.name === 'href' || a.name === 'src' || a.name === 'xlink:href') && /^(javascript|data|vbscript):/.test(v)) || a.name === 'srcdoc') n.removeAttribute(a.name); }));
+  doc.querySelectorAll('*').forEach(n => [...n.attributes].forEach(a => { const v = a.value.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, '').toLowerCase(); const url = /href$|src$|action$|formaction$|xlink:href|background|poster/i.test(a.name);
+    if (/^on/i.test(a.name) || a.name === 'srcdoc' || (url && !/^(https?:|mailto:|tel:|#|\/|data:image\/(png|jpe?g|gif|webp);|[a-z0-9._-]+(\/|$))/.test(v)) || (a.name === 'style' && /url\(|expression|@import|position:fixed/.test(v))) n.removeAttribute(a.name); }));
   return doc.body.firstChild.innerHTML;
 }
 function docPage(d) {

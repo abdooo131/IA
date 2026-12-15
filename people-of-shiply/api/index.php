@@ -56,7 +56,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 9;
+  $schemaV = 10;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

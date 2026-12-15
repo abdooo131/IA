@@ -17,6 +17,7 @@ function speakupVisible(array $u, array $r): bool {
 }
 /** Audit line with no actor, so an anonymous action leaves no trace of who did it. */
 function speakupAudit(string $action, string $ref): void {
+  return; // anonymous actions write nothing to the shared audit trail: a row's position next to sign in rows could unmask the sender
   insert('audit', ['at' => date('Y-m-d') . ' 00:00:00', 'actor_id' => null, 'action' => $action, 'target' => $ref, 'detail' => null, 'ip' => '']);
 }
 function speakupOut(array $r, bool $handler): array {

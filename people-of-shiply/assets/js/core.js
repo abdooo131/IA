@@ -53,7 +53,8 @@ const ERR = {
   too_old: ['التاريخ ده عدى عليه وقت طويل. كلم الموارد البشرية وهيساعدوك', 'That date is too far back. Talk to HR and they will help'],
   too_far: ['التاريخ ده بعيد أوي. اختار تاريخ أقرب', 'That date is too far ahead. Pick a closer one'],
   leave_overlap: ['عندك إجازة تانية في نفس الأيام دي', 'You already have leave on some of these days'],
-  advance_open: ['عندك طلب سلفة لسه مستني رد. أول ما يخلص تقدر تطلب تاني', 'You already have an advance waiting for a reply'],
+  advance_open: ['عندك سلفة لسه مفتوحة (مستنية رد أو بتتسدد). أول ما تخلص تقدر تطلب تاني', 'You still have an advance open (waiting for a reply or being repaid). You can ask again once it is done'],
+  not_work_day: ['اليوم ده مش يوم شغل في جدولك', 'That day is not a working day on your schedule'],
   duplicate_request: ['انت طلبت ده قبل كده لنفس اليوم', 'You already asked for this on the same day'],
   bad_hours: ['الساعات الإضافية من نص ساعة لـ 4 ساعات', 'Overtime is between half an hour and 4 hours'],
   bad_instalments: ['الأقساط من 1 لـ 6', 'Instalments are between 1 and 6'],
@@ -105,7 +106,7 @@ function nm(o) { return o ? (App.lang === 'en' ? (o.name || o.name_ar) : (o.name
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function fmtDate(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); if (isNaN(x)) return d; return x.toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }); }
+function fmtDate(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); if (isNaN(x)) return esc(d); return x.toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }); }
 function fmtTime(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); return isNaN(x) ? '' : x.toLocaleTimeString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); }
 function fmtDT(d) { return d ? fmtDate(d) + ' · ' + fmtTime(d) : ''; }
 function money(n) { return Number(n || 0).toLocaleString(App.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 0 }); }

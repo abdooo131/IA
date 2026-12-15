@@ -374,10 +374,14 @@ function a_portfolio(): array {
 function a_dealAssign(): array {
   $u = requireUser(); need(can($u, 'deals.manage'));
   $d = dealRow((int) arg('id'));
-  $to = (int) arg('owner_id'); need((bool) one("SELECT id FROM employees WHERE id = ? AND role IN ('sales','sales_manager') AND status != 'left'", [$to]), 'bad_owner');
+  $to = (int) arg('owner_id');
+  if ($to === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403); // nobody hands themselves a client (and its commission)
+  need((bool) one("SELECT id FROM employees WHERE id = ? AND role IN ('sales','sales_manager') AND status != 'left'", [$to]), 'bad_owner');
   update('deals', (int) $d['id'], ['owner_id' => $to, 'updated_at' => now()]);
   if ($d['lead_id']) update('leads', (int) $d['lead_id'], ['owner_id' => $to]);
   audit('deal_assigned', $d['number'], ['from' => (int) $d['owner_id'], 'to' => $to]);
+  if ((int) $d['owner_id'] && (int) $d['owner_id'] !== $to) notify((int) $d['owner_id'], 'Client moved from your portfolio: ' . $d['client'], 'Moved by ' . $u['name'] . '. Talk to your manager if this is a surprise.', '#/portfolio');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Client reassigned: ' . $d['client'], 'Moved by ' . $u['name'], '#/deals/' . $d['id']);
   if ($to !== (int) $u['id']) notify($to, 'عميل اتحول لمحفظتك: ' . $d['client'], $d['contract_no'] ?: $d['number'], '#/deals/' . $d['id']);
   return [];
 }

@@ -225,7 +225,7 @@ function disciplineCheck(bool $force = false): array {
   $pen = penalties(); $made = [];
   $since = (string) (setting('rules_policy')['published_on'] ?? today()); // nothing before the rules were published counts
   $has = fn(string $ref) => (bool) val('SELECT COUNT(*) FROM cases WHERE ref = ?', [$ref]);
-  $auto = function (array $e, string $kind, string $ref, string $title, string $report, ?string $step) use (&$made) {
+  $auto = function (array $e, string $kind, string $ref, string $title, string $report, ?string $step) use (&$made, $pen) {
     $c = openCase($e, $kind, ['ref' => $ref, 'title' => $title, 'report' => $report, 'evidence' => 'سجل الحضور / attendance record'], null, true);
     $set = ['updated_at' => now()];
     if ($step) {

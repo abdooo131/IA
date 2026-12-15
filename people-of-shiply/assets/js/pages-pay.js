@@ -9,7 +9,7 @@ const PAY_K = { basic: ['الأساسي', 'Basic'], allowances: ['البدلات
   adjust: ['تسوية', 'Adjustment'], partial_month: ['أيام قبل التعيين أو بعد الترك', 'Days outside employment'], unpaid_leave: ['إجازة بدون مرتب', 'Unpaid leave'], absence: ['غياب', 'Absence'],
   lateness: ['أيام تأخير بعد فترة السماح', 'Late days after the grace period'], advance: ['قسط سلفة', 'Advance instalment'], insurance: ['تأمينات (حصة الموظف)', 'Social insurance (employee share)'], income_tax: ['ضريبة كسب العمل', 'Income tax'],
   kpi_bonus: ['مكافأة مؤشرات الأداء', 'KPI bonus'], short_hours: ['ساعات ناقصة (مواعيد مرنة)', 'Missing hours (flexible)'],
-  no_show_penalty: ['جزاء الغياب من غير إذن', 'No show penalty'], cash_shortage: ['عجز في العهدة', 'Cash shortage'] };
+  no_show_penalty: ['جزاء الغياب من غير إذن', 'No show penalty'], cash_shortage: ['عجز في العهدة', 'Cash shortage'], carried_from_last_month: ['باقي من الشهر اللي فات', 'Left over from last month'] };
 const payK = k => L(...(PAY_K[k] || [k, k]));
 const runChip = s => `<span class="chip ${{ draft: '', submitted: 'warn', approved: 'info', paid: 'good' }[s] || ''}">${esc(t('pr_' + s))}</span>`;
 

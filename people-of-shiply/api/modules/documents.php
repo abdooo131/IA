@@ -143,6 +143,8 @@ function a_docVerify(): array {
   need($d['status'] === 'uploaded', 'wrong_status', 409);
   // four eyes: nobody approves their own paper, and pay or exit changes need the CEO
   if ((int) $d['employee_id'] === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403);
+  // four eyes: whoever issued or uploaded the paper is not the one who approves it (the CEO excepted)
+  if (((int) ($d['issued_by'] ?? 0) === (int) $u['id'] || (int) ($d['uploaded_by'] ?? 0) === (int) $u['id']) && $u['role'] !== 'ceo') fail('not_self', 403);
   if (in_array($d['tkey'], ['contract_change', 'final_settlement'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   update('documents', (int) $d['id'], ['status' => 'verified', 'verified_by' => $u['id'], 'verified_at' => now()]);
   audit('document_verified', $d['number']);
@@ -173,7 +175,9 @@ function applyDocumentEffects(array $d): void {
       if ($row) { update('employees', $empId, $row); audit('contract_change_applied', (string) val('SELECT code FROM employees WHERE id = ?', [$empId]), array_keys($row)); }
       break;
     case 'final_settlement':
-      update('employees', $empId, ['status' => 'left', 'left_at' => $meta['last_day'] ?? today()]);
+      // an empty last day must never leave a leaver on the payroll: fall back to today
+      $ld = (string) ($meta['last_day'] ?? ''); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $ld)) $ld = today();
+      update('employees', $empId, ['status' => 'left', 'left_at' => $ld]);
       break;
   }
 }

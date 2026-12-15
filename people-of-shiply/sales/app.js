@@ -226,7 +226,7 @@ const SLIDES = {
         ${isBi() ? `<div class="ar" style="font:700 38px Cairo;color:var(--lime);margin-top:12px;direction:rtl;text-align:left">${esc(o.titleAr)} ${esc(o.year)}</div>` : ''}
         <div style="font:500 26px Inter;color:rgba(255,255,255,.85);margin-top:18px">${isAr() ? `<span class="ar">${esc(o.effectiveAr)}</span>` : esc(o.effective)}${isBi() ? ` &nbsp;·&nbsp; <span class="ar">${esc(o.effectiveAr)}</span>` : ''}</div>
       </div>
-      ${c.logo ? `<div class="abs cover-client" style="right:110px;bottom:90px"><img src="${c.logo}" alt=""></div>` : ''}`
+      ${c.logo ? `<div class="abs cover-client" style="right:110px;bottom:90px"><img src="${esc(c.logo)}" alt=""></div>` : ''}`
     };
   },
   about() {
@@ -485,7 +485,7 @@ function renderForm() {
       <div class="grid2">
         ${F('client.name', 'Client company name', { span: 2 })}
         <label class="fld" style="grid-column:span 2"><span>Client logo (optional, shows on cover)</span>
-          <div style="display:flex;gap:10px;align-items:center">${S.client.logo ? `<img class="logo-prev" src="${S.client.logo}">` : ''}
+          <div style="display:flex;gap:10px;align-items:center">${S.client.logo ? `<img class="logo-prev" src="${esc(S.client.logo)}">` : ''}
           <label class="btn small ghost">Upload<input type="file" id="logoUp" accept="image/*" hidden></label>
           ${S.client.logo ? '<button class="btn small ghost danger" id="logoRm">Remove</button>' : ''}</div></label>
         ${F('offer.title', 'Offer title')}${F('offer.titleAr', 'Offer title (AR)', { ar: true })}

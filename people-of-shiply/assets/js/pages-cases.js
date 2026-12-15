@@ -37,7 +37,7 @@ App.pages.cases = async (el, arg) => {
 };
 
 async function caseOpenDialog(j, emp) {
-  const people = emp ? [emp] : (await get('employees')).employees.filter(e => e.id !== App.me.id);
+  const people = emp ? [emp] : (await get('employees')).employees.filter(e => e.id !== App.me.id && e.role !== 'ceo' && (App.me.role === 'ceo' || !['hr', 'finance', 'admin'].includes(e.role))); // the CEO and the people who run HR, money and IT are only taken to a case by the CEO
   const { el, close } = modal({ title: L('قضية جديدة', 'New case'), body: `<div class="form">
     <label class="f">${L('الموظف', 'Employee')}<select class="i" name="employee_id">${people.map(e => `<option value="${e.id}">${esc(e.code)} · ${esc(nm(e))}</option>`).join('')}</select></label>
     <label class="f">${L('النوع', 'Kind')}<select class="i" name="kind"><option value="conduct">${kindTxt('conduct')}</option><option value="gross">${kindTxt('gross')}</option><option value="shortage">${kindTxt('shortage')}</option></select></label>

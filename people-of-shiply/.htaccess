@@ -1,5 +1,8 @@
 # Keep config and internal PHP files private; only api/index.php is public.
-<FilesMatch "^(config\.php|config\.sample\.php|README\.md)$">
+<FilesMatch "(^config\.php$|^config\.sample\.php$|\.md$|\.docx$|\.sqlite.*$|\.sh$)">
   Require all denied
 </FilesMatch>
 Options -Indexes
+
+# internal folders are never served
+RedirectMatch 404 ^/?(.*/)?(docs|data|tests)/

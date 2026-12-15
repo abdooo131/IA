@@ -138,7 +138,9 @@ function a_dealIssue(): array {
   need(in_array($d['status'], ['draft', 'offer_sent'], true) && !(int) $d['locked'], 'wrong_status', 409);
   $data = json_decode((string) $d['data'], true) ?: [];
   $changes = dealChanges($data, salesStandard());
-  if ($changes && !canManageDeals($u)) {
+  // a sales manager's own off standard deal still needs a second person: it goes to the CEO
+  $ownByManager = canManageDeals($u) && (int) $d['owner_id'] === (int) $u['id'] && $u['role'] !== 'ceo';
+  if ($changes && (!canManageDeals($u) || $ownByManager)) {
     $reason = str('reason', 1000); if ($reason === '') fail('missing_reason');
     $rid = createRequest('deal', (int) $u['id'], ['deal_id' => (int) $d['id'], 'number' => $d['number'], 'client' => $d['client'], 'changes' => $changes, 'reason' => $reason], (int) $u['id']);
     update('deals', (int) $d['id'], ['status' => 'pending_approval', 'approval_request' => $rid, 'updated_at' => now()]);
