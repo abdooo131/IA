@@ -9,8 +9,8 @@ function pendingPolicies(array $u): array {
 
 function a_policies(): array {
   $u = requireUser();
-  $rows = all('SELECT p.*, (SELECT acked_at FROM policy_acks a WHERE a.policy_id = p.id AND a.version = p.version AND a.employee_id = ?) AS my_ack FROM policies p WHERE p.active = 1 OR ? = 1 ORDER BY p.category, p.id',
-    [$u['id'], can($u, 'policies.manage') ? 1 : 0]);
+  $rows = all('SELECT p.*, (SELECT acked_at FROM policy_acks a WHERE a.policy_id = p.id AND a.version = p.version AND a.employee_id = ?) AS my_ack FROM policies p' . (can($u, 'policies.manage') ? '' : ' WHERE p.active = 1') . ' ORDER BY p.category, p.id',
+    [$u['id']]);
   if (can($u, 'policies.manage')) {
     $total = (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left'");
     foreach ($rows as &$r) { $r['acked_count'] = (int) val("SELECT COUNT(DISTINCT a.employee_id) FROM policy_acks a JOIN employees e ON e.id = a.employee_id WHERE a.policy_id = ? AND a.version = ? AND e.status != 'left'", [$r['id'], $r['version']]); $r['total'] = $total; }

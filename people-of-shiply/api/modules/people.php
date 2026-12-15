@@ -8,7 +8,7 @@ function a_employees(): array {
   $u = requireUser();
   $rows = all("SELECT e.*, d.name AS dept, d.name_ar AS dept_ar, m.name AS manager_name, m.name_ar AS manager_name_ar FROM employees e
     LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN employees m ON m.id = e.manager_id
-    WHERE e.status != 'left' OR ? = 1 ORDER BY e.code", [arg('with_left') ? 1 : 0]);
+    " . (arg('with_left') ? '' : "WHERE e.status != 'left' ") . 'ORDER BY e.code');
   $rows = array_values(array_filter($rows, fn($e) => canSeeEmployee($u, $e)));
   return ['employees' => array_map(fn($e) => publicEmployee($e, $u), $rows)];
 }
@@ -41,14 +41,29 @@ function a_employeeSave(): array {
   $f = (array) arg('employee', []);
   $allowed = ['code', 'name', 'name_ar', 'title', 'department_id', 'manager_id', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'address',
     'emergency_contact', 'gender', 'hire_date', 'contract_type', 'probation_months', 'site_id', 'field_work', 'shift_start', 'shift_end', 'basic', 'allowances',
-    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level'];
+    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level', 'job_key', 'schedule', 'on_call'];
   $row = [];
   foreach ($allowed as $k) if (array_key_exists($k, $f)) $row[$k] = is_string($f[$k]) ? trim(mb_substr($f[$k], 0, 300)) : $f[$k];
+  // a job title from the company ladder fills the title, the grade and the work pattern unless they were set by hand
+  if (!empty($row['job_key'])) {
+    $t = jobTitle($row['job_key']); if (!$t) fail('bad_job');
+    if (empty($row['title'])) $row['title'] = $t['title'];
+    if (empty($row['level'])) $row['level'] = $t['grade'];
+    if (!array_key_exists('schedule', $row) || $row['schedule'] === '') $row['schedule'] = $t['schedule'] ?? null;
+    if (!array_key_exists('on_call', $row)) $row['on_call'] = !empty($t['on_call']) ? 1 : 0;
+  }
+  if (array_key_exists('schedule', $row) && $row['schedule'] !== null && $row['schedule'] !== '' && !isset(setting('schedules')[$row['schedule']])) fail('bad_schedule');
+  if (array_key_exists('schedule', $row) && $row['schedule'] === '') $row['schedule'] = null;
+  if (array_key_exists('on_call', $row)) $row['on_call'] = (int) (bool) $row['on_call'];
+  // the person's own commission, bonus share and KPI weights (finance, HR and the CEO only)
+  if (array_key_exists('pay_plan', $f) && can($u, 'pay.view') && !($id && $id == $u['id'])) {
+    $row['pay_plan'] = $f['pay_plan'] === null ? null : json_encode(normalizePlan($f['pay_plan']), JSON_UNESCAPED_UNICODE);
+  }
   foreach (['department_id', 'manager_id', 'site_id'] as $k) if (isset($row[$k]) && !$row[$k]) $row[$k] = null;
   foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
   foreach (['probation_months', 'field_work', 'disability'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
-  if (isset($row['role']) && !in_array($row['role'], ['employee', 'hr', 'finance', 'sales', 'sales_manager', 'ceo', 'admin'], true)) fail('bad_role');
+  if (isset($row['role']) && !in_array($row['role'], ['employee', 'hr', 'finance', 'sales', 'sales_manager', 'account_manager', 'ceo', 'admin'], true)) fail('bad_role');
   if (isset($row['role']) && $row['role'] === 'ceo' && $u['role'] !== 'ceo') fail('not_allowed', 403);
   if ($id && $id == $u['id']) { unset($row['role'], $row['basic'], $row['allowances'], $row['insured_wage']); } // nobody changes own role or pay
   if (isset($row['code'])) {
@@ -64,7 +79,7 @@ function a_employeeSave(): array {
     }
     update('employees', $id, $row);
     $changed = array_keys(array_filter($row, fn($v, $k) => (string) ($old[$k] ?? '') !== (string) $v, ARRAY_FILTER_USE_BOTH));
-    audit('employee_updated', $old['code'], array_values(array_intersect($changed, ['basic', 'allowances', 'insured_wage', 'role', 'manager_id', 'title', 'bank_account'])) ?: $changed);
+    audit('employee_updated', $old['code'], array_values(array_intersect($changed, ['basic', 'allowances', 'insured_wage', 'role', 'manager_id', 'title', 'bank_account', 'pay_plan', 'job_key', 'level'])) ?: $changed);
     return ['id' => $id];
   }
   foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);

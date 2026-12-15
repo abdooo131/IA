@@ -6,13 +6,14 @@ const REQUEST_TYPES = ['leave', 'overtime', 'advance', 'letter', 'correction', '
 const LEAVE_TYPES = ['annual', 'casual', 'sick', 'unpaid', 'emergency', 'marriage', 'bereavement', 'hajj', 'exams', 'childbirth'];
 const LETTER_TYPES = ['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'];
 
-function isWorkDay(string $day): bool {
-  $weekend = setting('attendance')['weekend'] ?? [5, 6];
+/** A working day for this person: their schedule's weekend (ground staff work Saturdays), public holidays off. */
+function isWorkDay(string $day, ?array $e = null): bool {
+  $weekend = $e ? (scheduleOf($e)['weekend'] ?? [5, 6]) : (setting('attendance')['weekend'] ?? [5, 6]);
   if (in_array((int) date('w', strtotime($day)), $weekend, true)) return false;
   return !val('SELECT COUNT(*) FROM holidays WHERE day = ?', [$day]);
 }
-function workDays(string $from, string $to): int {
-  $n = 0; for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) if (isWorkDay($d)) $n++;
+function workDays(string $from, string $to, ?array $e = null): int {
+  $n = 0; for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) if (isWorkDay($d, $e)) $n++;
   return $n;
 }
 
@@ -21,11 +22,12 @@ function leaveBalance(array $e): array {
   $hire = $e['hire_date'] ?: today();
   $months = (int) floor(daysBetween($hire, today()) / 30.44);
   $age = $e['birth_date'] ? (int) floor(daysBetween($e['birth_date'], today()) / 365.25) : 0;
-  if ($e['disability']) $ent = $r['disability_days'];
-  elseif ($months >= 12 * $r['senior_years'] || $age >= $r['senior_age']) $ent = $r['senior_days'];
-  elseif ($months >= 12) $ent = $r['normal_days'];
-  elseif ($months >= $r['first_year_after_months']) $ent = $r['first_year_days'];
-  else $ent = 0;
+  // company rule: a fixed number of days once probation is over; the legal floors (disability, 10 years or age 50) still apply
+  $base = (float) ($r['annual_days'] ?? 21);
+  if (!empty($r['after_probation']) && $e['status'] === 'probation') $ent = 0;
+  elseif ($e['disability']) $ent = max($base, (float) $r['disability_days']);
+  elseif ($months >= 12 * $r['senior_years'] || $age >= $r['senior_age']) $ent = max($base, (float) $r['senior_days']);
+  else $ent = $base;
   $y = date('Y');
   $sum = function (string $status, array $types) use ($e, $y): float {
     $t = 0.0;
@@ -40,6 +42,7 @@ function leaveBalance(array $e): array {
   $carried = (float) ($e['carried_leave'] ?? 0);
   return ['entitlement' => $ent, 'carried' => $carried, 'used' => $used, 'pending' => $pending, 'remaining' => $ent + $carried - $used - $pending,
     'casual_used' => $casualUsed, 'casual_limit' => $r['casual_days'], 'casual_max_at_once' => $r['casual_max_at_once'], 'months_of_service' => $months,
+    'in_probation' => $e['status'] === 'probation' && !empty($r['after_probation']), 'probation_end' => $e['probation_end'], 'notice_days' => (int) ($r['notice_days'] ?? 0),
     'sick_used' => $sum('approved', ['sick'])];
 }
 function a_leaveBalance(): array {
@@ -66,13 +69,17 @@ function stepMatches(string $step, array $u): bool {
   if (str_starts_with($step, 'manager:')) return (int) substr($step, 8) === (int) $u['id'];
   return $step === $u['role'];
 }
+/** The CEO and managing director can approve any everyday request alone (setting leave.ceo_final). */
+const CEO_FINAL_TYPES = ['leave', 'overtime', 'advance', 'letter', 'correction', 'expense', 'wfh', 'early_leave'];
+function ceoFinal(array $u, string $type): bool { return $u['role'] === 'ceo' && !empty(setting('leave')['ceo_final']) && in_array($type, CEO_FINAL_TYPES, true); }
 function inboxFor(array $u): array {
   $out = [];
   foreach (all("SELECT r.*, e.code, e.name, e.name_ar, e.title FROM requests r JOIN employees e ON e.id = r.employee_id WHERE r.status = 'pending' ORDER BY r.id") as $r) {
     $chain = json_decode($r['chain'], true) ?: [];
     if ($r['employee_id'] == $u['id'] && $r['type'] !== 'probation') continue;
     if ($r['type'] === 'probation' && $r['employee_id'] == $u['id']) continue;
-    if (isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u)) { $r['data'] = json_decode($r['data'], true); $r['chain'] = $chain; $out[] = $r; }
+    $mine = isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u);
+    if ($mine || ceoFinal($u, $r['type'])) { $r['data'] = json_decode($r['data'], true); $r['chain'] = $chain; $r['ceo_final'] = !$mine; $out[] = $r; }
   }
   return $out;
 }
@@ -86,8 +93,15 @@ function validateRequest(string $type, array $in, array $emp): array {
       $lt = (string) ($in['leave_type'] ?? ''); if (!in_array($lt, LEAVE_TYPES, true)) fail('bad_leave_type');
       $d += ['leave_type' => $lt, 'from' => $date('from'), 'to' => $date('to')];
       if ($d['to'] < $d['from']) fail('bad_range');
-      $d['days'] = workDays($d['from'], $d['to']); if ($d['days'] < 1) fail('no_work_days');
+      $d['days'] = workDays($d['from'], $d['to'], $emp); if ($d['days'] < 1) fail('no_work_days');
+      $lr = setting('leave');
+      // annual leave is asked for in advance (company rule); sick, emergency and the rest are not
+      if ($lt === 'annual' && (int) ($lr['notice_days'] ?? 0) > 0 && daysBetween(today(), $d['from']) < (int) $lr['notice_days']) fail('notice_days:' . (int) $lr['notice_days']);
+      if ($lt === 'unpaid' && !empty($lr['unpaid_max_days']) && $d['days'] > (int) $lr['unpaid_max_days']) fail('max_days:' . (int) $lr['unpaid_max_days']);
+      if ($lt === 'emergency' && !empty($lr['emergency_max_days']) && $d['days'] > (int) $lr['emergency_max_days']) fail('max_days:' . (int) $lr['emergency_max_days']);
+      if ($lt === 'sick' && !empty($lr['sick_certificate'])) $d['certificate'] = 'required';
       $b = leaveBalance($emp);
+      if ($lt === 'annual' && $b['in_probation']) fail('leave_after_probation');
       if (in_array($lt, ['annual', 'casual'], true) && $d['days'] > $b['remaining']) fail('not_enough_balance');
       if ($lt === 'casual' && ($d['days'] > $b['casual_max_at_once'] || $b['casual_used'] + $d['days'] > $b['casual_limit'])) fail('casual_limit');
       break;
@@ -177,7 +191,8 @@ function a_requestAct(): array {
   $r = one('SELECT * FROM requests WHERE id = ?', [(int) arg('id')]); if (!$r) fail('not_found', 404);
   need($r['status'] === 'pending', 'wrong_status', 409);
   $chain = json_decode($r['chain'], true);
-  need(isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u) && ($r['employee_id'] != $u['id']));
+  $byCeo = ceoFinal($u, $r['type']);
+  need((isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u) || $byCeo) && ($r['employee_id'] != $u['id']));
   $action = arg('action') === 'reject' ? 'rejected' : 'approved';
   $note = str('note', 1000);
   $data = json_decode($r['data'], true);
@@ -196,7 +211,7 @@ function a_requestAct(): array {
     if ($r['type'] === 'payroll') payrollDecided($r, 'rejected');
     return ['status' => 'rejected'];
   }
-  $next = (int) $r['step'] + 1;
+  $next = $byCeo ? count($chain) : (int) $r['step'] + 1; // the CEO's approval is final
   if ($next < count($chain)) {
     update('requests', (int) $r['id'], ['step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
     notifyStep((int) $r['id'], $chain[$next], $r['type'], $emp);

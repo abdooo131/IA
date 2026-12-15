@@ -1,0 +1,264 @@
+<?php
+// People of Shiply: the company structure (one grade scale, a ladder per department), each person's own pay plan,
+// the monthly merchant numbers, the discipline register, the live work rules policy and "My month",
+// the page where every employee sees everything that decides their pay.
+declare(strict_types=1);
+
+/* ================= structure ================= */
+function jobTitle(?string $key): ?array { foreach (setting('job_titles') ?? [] as $t) if ($t['key'] === $key) return $t; return null; }
+function gradeInfo(?string $code): ?array { foreach (setting('levels') ?? [] as $l) if ($l['code'] === $code) return $l; return null; }
+function gradeRank(?string $code): int { foreach (setting('levels') ?? [] as $i => $l) if ($l['code'] === $code) return $i + 1; return 0; }
+/** The person's work pattern: from their own setting, else their job title, else the office pattern. */
+function scheduleOf(array $e): array {
+  $all = setting('schedules') ?? [];
+  $k = ($e['schedule'] ?? '') ?: (jobTitle($e['job_key'] ?? null)['schedule'] ?? 'office');
+  return ($all[$k] ?? $all['office'] ?? ['weekend' => [5, 6], 'flex' => false, 'weekly_hours' => 40]) + ['key' => $k];
+}
+
+function a_structure(): array {
+  requireUser();
+  $count = [];
+  foreach (all("SELECT job_key, COUNT(*) AS n FROM employees WHERE status != 'left' AND job_key IS NOT NULL GROUP BY job_key") as $r) $count[$r['job_key']] = (int) $r['n'];
+  $titles = array_map(fn($t) => $t + ['headcount' => $count[$t['key']] ?? 0], setting('job_titles') ?? []);
+  return ['levels' => setting('levels'), 'tracks' => setting('tracks'), 'titles' => $titles, 'schedules' => setting('schedules')];
+}
+
+/* ================= pay plan ================= */
+/** A clean plan: commission (basis, new_rate, new_months, portfolio_rate), bonus_pct of basic, kpis [{key, weight}]. */
+function normalizePlan($p): array {
+  $p = is_array($p) ? $p : [];
+  $c = (array) ($p['commission'] ?? []);
+  $kpis = [];
+  $known = array_column(setting('kpis')['metrics'] ?? [], 'key');
+  foreach ((array) ($p['kpis'] ?? []) as $k) {
+    $key = (string) ($k['key'] ?? ''); $w = (float) ($k['weight'] ?? 0);
+    if (in_array($key, $known, true) && $w > 0) $kpis[] = ['key' => $key, 'weight' => round(min(100, $w), 2)];
+  }
+  return [
+    'commission' => ['basis' => ($c['basis'] ?? 'owner') === 'account' ? 'account' : 'owner', 'new_rate' => max(0, min(1, (float) ($c['new_rate'] ?? 0))),
+      'new_months' => max(0, min(24, (int) ($c['new_months'] ?? 0))), 'portfolio_rate' => max(0, min(1, (float) ($c['portfolio_rate'] ?? 0)))],
+    'bonus_pct' => max(0, min(3, (float) ($p['bonus_pct'] ?? 0))),
+    'kpis' => $kpis,
+  ];
+}
+function planTemplate(?string $jobKey): array {
+  $t = jobTitle($jobKey); $plans = setting('commission')['plans'] ?? [];
+  return normalizePlan($t && !empty($t['plan']) ? ($plans[$t['plan']] ?? []) : []);
+}
+/** The person's own plan, or the template of their job title when nobody has set one yet. */
+function employeePlan(array $e): array {
+  $own = !empty($e['pay_plan']) ? json_decode((string) $e['pay_plan'], true) : null;
+  return is_array($own) ? normalizePlan($own) : planTemplate($e['job_key'] ?? null);
+}
+function a_planTemplate(): array { requireUser(); $k = str('job_key', 40); $t = jobTitle($k); return ['plan' => planTemplate($k), 'title' => $t]; }
+
+/* ================= merchant numbers (monthly upload from the main system) ================= */
+function a_merchantUpload(): array {
+  $u = requireUser(); need(can($u, 'kpi.manage'));
+  $month = monthArg(); $ok = 0; $errors = [];
+  $lines = preg_split('/\r?\n/', trim((string) arg('csv', '')));
+  foreach ($lines as $i => $line) {
+    if (trim($line) === '') continue;
+    $c = array_map('trim', str_getcsv($line));
+    if ($i === 0 && !is_numeric($c[1] ?? '')) continue; // header
+    $ref = strtoupper($c[0] ?? '');
+    $d = one('SELECT id FROM deals WHERE status = ? AND (UPPER(contract_no) = ? OR UPPER(number) = ?)', ['won', $ref, $ref]);
+    if (!$d) { $errors[] = ['row' => $i + 1, 'error' => 'unknown_merchant', 'code' => $ref]; continue; }
+    if (!is_numeric($c[1] ?? '') || !is_numeric($c[2] ?? '')) { $errors[] = ['row' => $i + 1, 'error' => 'not_a_number']; continue; }
+    $row = ['shipments' => (int) $c[1], 'revenue' => (float) $c[2], 'uploaded_by' => $u['id'], 'at' => now()];
+    $old = one('SELECT id FROM merchant_months WHERE deal_id = ? AND month = ?', [$d['id'], $month]);
+    if ($old) update('merchant_months', (int) $old['id'], $row); else insert('merchant_months', $row + ['deal_id' => $d['id'], 'month' => $month]);
+    $ok++;
+  }
+  audit('merchant_upload', $month, ['rows' => $ok, 'errors' => count($errors)]);
+  if ($ok) foreach (all("SELECT DISTINCT e.id FROM employees e JOIN deals d ON (d.owner_id = e.id OR d.am_id = e.id) WHERE d.status = 'won' AND e.status != 'left'") as $p)
+    notify((int) $p['id'], 'أرقام تجارك لشهر ' . $month . ' نزلت', 'عمولتك ومؤشراتك اتحسبت. افتح شهري', '#/mymonth/' . $month);
+  return ['saved' => $ok, 'errors' => $errors];
+}
+function a_merchants(): array {
+  $u = requireUser(); need(can($u, 'kpi.manage') || can($u, 'deals.all'));
+  $month = monthArg();
+  $rows = all("SELECT d.id, d.number, d.contract_no, d.client, d.owner_id, d.am_id, m.shipments, m.revenue FROM deals d LEFT JOIN merchant_months m ON m.deal_id = d.id AND m.month = ? WHERE d.status = 'won' ORDER BY d.client", [$month]);
+  foreach ($rows as &$r) $r['month_no'] = shipIndex((int) $r['id'], $month);
+  return ['month' => $month, 'merchants' => $rows];
+}
+/** Who looks after a merchant as account manager (a sales manager, CEO or admin decides). */
+function a_dealAm(): array {
+  $u = requireUser(); need(can($u, 'deals.manage'));
+  $d = dealRow((int) arg('id'));
+  $to = (int) arg('am_id');
+  if ($to) need((bool) one("SELECT id FROM employees WHERE id = ? AND status != 'left'", [$to]), 'bad_owner');
+  update('deals', (int) $d['id'], ['am_id' => $to ?: null, 'updated_at' => now()]);
+  audit('deal_am_assigned', $d['number'], ['from' => $d['am_id'] ?? null, 'to' => $to]);
+  if ($to && $to !== (int) $u['id']) notify($to, 'تاجر جديد في حساباتك: ' . $d['client'], $d['contract_no'] ?: $d['number'], '#/portfolio');
+  return [];
+}
+function accountManagers(): array {
+  $keys = array_column(array_filter(setting('job_titles') ?? [], fn($t) => ($t['track'] ?? '') === 'account_management'), 'key');
+  $in = $keys ? implode(',', array_fill(0, count($keys), '?')) : "''";
+  return all("SELECT id, code, name, name_ar FROM employees WHERE status != 'left' AND (role = 'account_manager'" . ($keys ? " OR job_key IN ($in)" : '') . ') ORDER BY name', $keys);
+}
+
+/* ================= discipline register ================= */
+const WARNING_STEPS = ['verbal', 'written_1', 'written_2', 'final', 'termination'];
+function activeWarnings(int $empId): array {
+  return all("SELECT w.*, COALESCE(e.name_ar, e.name) AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' AND (w.expires_on IS NULL OR w.expires_on = '' OR w.expires_on >= ?) ORDER BY w.id", [$empId, today()]);
+}
+/** The next step on the ladder: verbal, written, written, final, termination. */
+function nextWarningStep(int $empId): string {
+  $steps = setting('discipline')['steps'] ?? WARNING_STEPS; $done = array_column(activeWarnings($empId), 'step');
+  $i = 0; foreach ($done as $s) $i = max($i, array_search($s, $steps, true) + 1);
+  return $steps[min($i, count($steps) - 1)];
+}
+function a_warnings(): array {
+  $u = requireUser();
+  $e = arg('employee_id') ? employeeRow((int) arg('employee_id')) : $u; need(canSeeEmployee($u, $e));
+  $rows = all("SELECT w.*, COALESCE(e.name_ar, e.name) AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? ORDER BY w.id DESC", [$e['id']]);
+  return ['warnings' => $rows, 'next' => nextWarningStep((int) $e['id']), 'steps' => setting('discipline')['steps'] ?? WARNING_STEPS, 'can_issue' => canWarn($u, $e)];
+}
+function canWarn(array $u, array $e): bool { return $u['id'] != $e['id'] && (hasRole($u, 'hr', 'ceo') || ((int) $e['manager_id'] === (int) $u['id'])); }
+function a_warningIssue(): array {
+  $u = requireUser(); $e = employeeRow((int) arg('employee_id')); need(canWarn($u, $e));
+  $reason = str('reason', 2000); if ($reason === '') fail('missing_reason');
+  $steps = setting('discipline')['steps'] ?? WARNING_STEPS;
+  $step = arg('gross') ? 'termination' : nextWarningStep((int) $e['id']);
+  if (!in_array($step, $steps, true)) fail('bad_step');
+  $months = setting('discipline')['record_months'] ?? null;
+  $id = insert('warnings', ['employee_id' => $e['id'], 'step' => $step, 'reason' => $reason, 'issued_by' => $u['id'], 'issued_at' => now(), 'status' => 'active',
+    'expires_on' => $months ? date('Y-m-d', strtotime('+' . (int) $months . ' months')) : null]);
+  audit('warning_issued', $e['code'], ['step' => $step, 'gross' => (bool) arg('gross')]);
+  notify((int) $e['id'], 'إنذار: ' . warningLabelAr($step), 'افتح شهري واقرأ السبب ووقع بالاستلام', '#/mymonth');
+  if ($step === 'termination') notifyRole('hr', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'ابدأ إجراءات إنهاء الخدمة من ملف الموظف', '#/people/' . $e['id']);
+  return ['id' => $id, 'step' => $step];
+}
+function a_warningAck(): array {
+  $u = requireUser();
+  $w = one('SELECT * FROM warnings WHERE id = ? AND employee_id = ?', [(int) arg('id'), $u['id']]); if (!$w) fail('not_found', 404);
+  if (!$w['acked_at']) { update('warnings', (int) $w['id'], ['acked_at' => now()]); audit('warning_acked', $u['code'], ['id' => $w['id']]); }
+  return [];
+}
+function a_warningCancel(): array {
+  $u = requireUser(); need(hasRole($u, 'hr', 'ceo'));
+  $w = one('SELECT * FROM warnings WHERE id = ?', [(int) arg('id')]); if (!$w) fail('not_found', 404);
+  update('warnings', (int) $w['id'], ['status' => 'cancelled']); audit('warning_cancelled', (string) $w['id'], ['note' => str('note', 500)]);
+  return [];
+}
+function warningLabelAr(string $s): string { return ['verbal' => 'لفت نظر شفهي', 'written_1' => 'إنذار كتابي أول', 'written_2' => 'إنذار كتابي تاني', 'final' => 'إنذار نهائي', 'termination' => 'إنهاء خدمة'][$s] ?? $s; }
+
+/* ================= the live work rules policy ================= */
+/** The work rules written out from the settings, in both languages. Changing a setting changes this text. */
+function rulesText(): array {
+  $a = setting('attendance'); $l = setting('leave'); $p = setting('payroll'); $sch = setting('schedules'); $oc = setting('on_call'); $d = setting('discipline'); $b = setting('bonus'); $ch = setting('chains');
+  $daysEn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']; $daysAr = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+  $wk = fn(array $w, array $names, string $and) => implode($and, array_map(fn($x) => $names[$x], $w));
+  $pct = fn($v) => rtrim(rtrim(number_format((float) $v * 100, 2), '0'), '.') . '%';
+  $role = ['manager' => ['the line manager', 'المدير المباشر'], 'hr' => ['HR', 'الموارد البشرية'], 'ceo' => ['the CEO', 'الرئيس التنفيذي'], 'finance' => ['finance', 'المالية'], 'sales_manager' => ['the sales manager', 'مدير المبيعات']];
+  $chain = fn(string $k, int $i) => implode($i ? ' ثم ' : ' then ', array_map(fn($r) => $role[$r][$i] ?? $r, $ch[$k] ?? []));
+  $en = []; $ar = [];
+  $en[] = '1. Working days'; $ar[] = '1. أيام العمل';
+  foreach ($sch as $k => $s) {
+    $en[] = '• ' . $s['label'] . ': days off ' . $wk($s['weekend'], $daysEn, ' and ') . ($s['flex'] ? '. No fixed start time: ' . $s['weekly_hours'] . ' hours a week (8 hours × 5 days).' : '.');
+    $ar[] = '• ' . $s['label_ar'] . ': الإجازة ' . $wk($s['weekend'], $daysAr, ' و') . ($s['flex'] ? '. مفيش ميعاد ثابت للبداية: ' . $s['weekly_hours'] . ' ساعة في الأسبوع (8 ساعات × 5 أيام).' : '.');
+  }
+  $en[] = '• Account managers are on call on ' . $daysEn[(int) $oc['day']] . ': ' . $oc['note']; $ar[] = '• مديرين الحسابات متاحين يوم ' . $daysAr[(int) $oc['day']] . ': ' . $oc['note_ar'];
+  $en[] = ''; $ar[] = '';
+  $en[] = '2. Lateness'; $ar[] = '2. التأخير';
+  $en[] = '• Grace period: ' . $a['grace_minutes'] . ' minutes after your start time. Each late arrival after that is deducted at ' . $pct($p['late_penalty_day']) . ' of your daily pay' . ($a['late_allowed_per_month'] ? ' (the first ' . $a['late_allowed_per_month'] . ' in a month are free).' : '.') . ' This applies to the whole company.';
+  $ar[] = '• فترة السماح ' . $a['grace_minutes'] . ' دقيقة بعد ميعاد بدايتك. أي تأخير بعدها بيتخصم ' . $pct($p['late_penalty_day']) . ' من أجر اليوم' . ($a['late_allowed_per_month'] ? ' (أول ' . $a['late_allowed_per_month'] . ' في الشهر من غير خصم).' : '.') . ' القاعدة دي على الشركة كلها.';
+  $en[] = '• Flexible hours have no lateness; the weekly hours count instead.'; $ar[] = '• المواعيد المرنة مفيهاش تأخير، المهم عدد الساعات في الأسبوع.';
+  if (!empty($p['deduct_absence'])) { $en[] = '• A working day with no check in and no approved leave is an absence and is deducted as a full day.'; $ar[] = '• يوم عمل من غير حضور ومن غير إجازة معتمدة بيتحسب غياب وبيتخصم يوم كامل.'; }
+  $en[] = ''; $ar[] = '';
+  $en[] = '3. Leave'; $ar[] = '3. الإجازات';
+  $en[] = '• Annual leave: ' . $l['annual_days'] . ' working days a year' . (!empty($l['after_probation']) ? ', available once probation is over' : '') . '. Ask at least ' . $l['notice_days'] . ' days before.';
+  $ar[] = '• الإجازة السنوية ' . $l['annual_days'] . ' يوم عمل في السنة' . (!empty($l['after_probation']) ? '، بتبدأ بعد فترة الاختبار' : '') . '. لازم تطلبها قبلها بـ ' . $l['notice_days'] . ' أيام على الأقل.';
+  $en[] = '• Sick leave follows the legal minimum' . ($l['sick_days'] ? ' (' . $l['sick_days'] . ' days a year' . ($l['sick_pay'] ? ', ' . $l['sick_pay'] : '') . ')' : '') . (!empty($l['sick_certificate']) ? ' and needs a medical certificate.' : '.');
+  $ar[] = '• الإجازة المرضية حسب الحد الأدنى في القانون' . ($l['sick_days'] ? ' (' . $l['sick_days'] . ' يوم في السنة' . ($l['sick_pay'] ? '، ' . $l['sick_pay'] : '') . ')' : '') . (!empty($l['sick_certificate']) ? ' ولازم شهادة طبية.' : '.');
+  $en[] = '• Unpaid leave' . ($l['unpaid_max_days'] ? ' up to ' . $l['unpaid_max_days'] . ' days' : '') . ' and emergency leave' . ($l['emergency_max_days'] ? ' up to ' . $l['emergency_max_days'] . ' days' : '') . ' are possible with approval.';
+  $ar[] = '• الإجازة بدون أجر' . ($l['unpaid_max_days'] ? ' لحد ' . $l['unpaid_max_days'] . ' يوم' : '') . ' والإجازة الطارئة' . ($l['emergency_max_days'] ? ' لحد ' . $l['emergency_max_days'] . ' يوم' : '') . ' ممكنة بموافقة.';
+  $en[] = '• Every leave is approved by ' . $chain('leave', 0) . '.' . (!empty($l['ceo_final']) ? ' The CEO and managing director can approve any request alone.' : '');
+  $ar[] = '• أي إجازة بتتعتمد من ' . $chain('leave', 1) . '.' . (!empty($l['ceo_final']) ? ' الرئيس التنفيذي والعضو المنتدب يقدر يعتمد أي طلب لوحده.' : '');
+  $en[] = ''; $ar[] = '';
+  $en[] = '4. Overtime'; $ar[] = '4. الوقت الإضافي';
+  $en[] = '• Extra hours need approval from ' . $chain('overtime', 0) . ' before they are worked. Paid at ' . $p['ot_day'] . '× the hourly rate by day and ' . $p['ot_night'] . '× by night.';
+  $ar[] = '• الساعات الزيادة محتاجة موافقة ' . $chain('overtime', 1) . ' قبل ما تتعمل. بتتحسب ' . $p['ot_day'] . ' من أجر الساعة نهارا و' . $p['ot_night'] . ' بالليل.';
+  $en[] = ''; $ar[] = '';
+  $en[] = '5. KPIs and bonus'; $ar[] = '5. مؤشرات الأداء والمكافأة';
+  $en[] = '• Everyone has their own KPIs, weights and bonus share, shown on the "My month" page with the exact calculation. Targets are set every month.';
+  $ar[] = '• كل موظف ليه مؤشراته وأوزانها ونسبة مكافأته، وبتظهر في صفحة "شهري" بالحساب بالظبط. الأهداف بتتحدد كل شهر.';
+  $en[] = '• Bonus = your bonus share × basic salary × KPI score. Below ' . $pct($b['gate']) . ' there is no bonus. Each KPI counts up to ' . $pct($b['kpi_cap']) . '.';
+  $ar[] = '• المكافأة = نسبة مكافأتك × المرتب الأساسي × نتيجة المؤشرات. تحت ' . $pct($b['gate']) . ' مفيش مكافأة. كل مؤشر بيتحسب لحد ' . $pct($b['kpi_cap']) . '.';
+  $en[] = ''; $ar[] = '';
+  $en[] = '6. Discipline'; $ar[] = '6. الجزاءات';
+  $labEn = ['verbal' => 'verbal warning', 'written_1' => 'first written warning', 'written_2' => 'second written warning', 'final' => 'final warning', 'termination' => 'termination'];
+  $en[] = '• Steps: ' . implode(', then ', array_map(fn($s) => $labEn[$s] ?? $s, $d['steps'])) . '. Every warning is recorded and you see it in the system with its reason.';
+  $ar[] = '• الخطوات: ' . implode('، بعدين ', array_map('warningLabelAr', $d['steps'])) . '. كل إنذار بيتسجل وبتشوفه في النظام بسببه.';
+  if ($d['record_months']) { $en[] = '• A warning stays on record for ' . $d['record_months'] . ' months.'; $ar[] = '• الإنذار بيفضل في السجل ' . $d['record_months'] . ' شهر.'; }
+  $en[] = '• Gross misconduct can lead straight to termination by the line manager with HR' . ($d['gross_misconduct'] ? ': ' . implode('; ', $d['gross_misconduct']) . '.' : '.');
+  $ar[] = '• المخالفة الجسيمة ممكن توصل لإنهاء الخدمة مباشرة بقرار المدير المباشر مع الموارد البشرية' . ($d['gross_misconduct'] ? ': ' . implode('؛ ', $d['gross_misconduct']) . '.' : '.');
+  return [implode("\n", $en), implode("\n", $ar)];
+}
+/** Keep the "Work rules" policy in step with the settings: a new version (and a new read and agree) only when the text changes. */
+function syncRulesPolicy(): void {
+  [$en, $ar] = rulesText(); $pub = !empty(setting('rules_policy')['published']);
+  $row = one("SELECT * FROM policies WHERE category = 'work_rules' ORDER BY id LIMIT 1");
+  $by = me()['id'] ?? null;
+  if (!$row) { insert('policies', ['title' => 'Work rules', 'title_ar' => 'قواعد العمل', 'category' => 'work_rules', 'body' => $en, 'body_ar' => $ar, 'version' => 1, 'published_at' => now(), 'published_by' => $by, 'active' => $pub ? 1 : 0]);
+    if ($pub) foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتنشرت', 'اقرأها ووافق عليها', '#/policies'); return; }
+  $changed = $row['body'] !== $en || $row['body_ar'] !== $ar;
+  $set = ['active' => $pub ? 1 : 0];
+  if ($changed) $set += ['body' => $en, 'body_ar' => $ar, 'version' => (int) $row['version'] + 1, 'published_at' => now(), 'published_by' => $by];
+  update('policies', (int) $row['id'], $set);
+  if ($pub && ($changed || !$row['active'])) { audit('rules_policy_updated', 'v' . ($set['version'] ?? $row['version']));
+    foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتحدثت', 'اقرأ النسخة الجديدة ووافق عليها', '#/policies'); }
+}
+
+/* ================= My month: everything that decides an employee's pay, in one place ================= */
+function a_myMonth(): array {
+  $u = requireUser(); $month = monthArg();
+  $e = arg('employee_id') ? employeeRow((int) arg('employee_id')) : $u;
+  $self = (int) $e['id'] === (int) $u['id'];
+  need($self || can($u, 'pay.view') || canSeeEmployee($u, $e));
+  $seePay = $self || can($u, 'pay.view');
+  $t = jobTitle($e['job_key'] ?? null); $g = gradeInfo($e['level'] ?? null);
+  // the next step on the person's ladder
+  $next = null;
+  if ($t) { $ladder = array_values(array_filter(setting('job_titles') ?? [], fn($x) => $x['track'] === $t['track']));
+    usort($ladder, fn($a, $b) => gradeRank($a['grade']) <=> gradeRank($b['grade']));
+    foreach ($ladder as $x) if (gradeRank($x['grade']) > gradeRank($t['grade'])) { $next = $x + ['grade_info' => gradeInfo($x['grade'])]; break; } }
+  $att = attSummary((int) $e['id'], $month);
+  $kr = kpiFor($e, $month);
+  $out = [
+    'month' => $month, 'self' => $self, 'see_pay' => $seePay,
+    'employee' => ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title'], 'status' => $e['status'], 'hire_date' => $e['hire_date'], 'probation_end' => $e['probation_end']],
+    'job' => ['title' => $t, 'grade' => $g, 'next' => $next, 'track' => $t ? (array_values(array_filter(setting('tracks') ?? [], fn($x) => $x['key'] === $t['track']))[0] ?? null) : null],
+    'schedule' => scheduleOf($e), 'on_call' => (bool) ($e['on_call'] ?? 0) ? setting('on_call') : null, 'shift' => [$e['shift_start'], $e['shift_end']],
+    'rules' => ['grace' => (int) setting('attendance')['grace_minutes'], 'late_penalty' => (float) setting('payroll')['late_penalty_day'], 'late_allowed' => (int) setting('attendance')['late_allowed_per_month'], 'bonus' => setting('bonus')],
+    'attendance' => $att['summary'], 'days' => $att['days'],
+    'kpis' => $kr, 'leave' => leaveBalance($e), 'warnings' => all("SELECT w.*, COALESCE(x.name_ar, x.name) AS issuer FROM warnings w LEFT JOIN employees x ON x.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' ORDER BY w.id DESC", [$e['id']]),
+    'requests' => all("SELECT id, type, status, data, created_at FROM requests WHERE employee_id = ? AND status = 'pending' ORDER BY id DESC", [$e['id']]),
+    'pending_policies' => $self ? pendingPolicies($u) : [],
+  ];
+  foreach ($out['requests'] as &$r) $r['data'] = json_decode((string) $r['data'], true);
+  if ($seePay) {
+    $plan = employeePlan($e);
+    $paid = one("SELECT l.data, r.status, r.paid_at FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.employee_id = ? AND r.month = ? AND r.status IN ('approved','paid')", [$e['id'], $month]);
+    $out['plan'] = $plan;
+    $out['pay'] = ['basic' => (float) $e['basic'], 'allowances' => (float) $e['allowances']];
+    $out['score'] = kpiScore($e, $month, $kr);
+    $out['commission'] = commissionFor($e, $month);
+    $out['line'] = $paid ? json_decode($paid['data'], true) : payLine($e, $month);
+    $out['line_status'] = $paid ? $paid['status'] : 'estimate';
+  }
+  return $out;
+}
+
+/** Finance, HR or the CEO set a person's own plan (or clear it back to the job title's template). Nobody sets their own. */
+function a_payPlanSave(): array {
+  $u = requireUser(); need(can($u, 'pay.view'));
+  $e = employeeRow((int) arg('employee_id')); if ((int) $e['id'] === (int) $u['id']) fail('not_allowed', 403);
+  $p = arg('plan');
+  update('employees', (int) $e['id'], ['pay_plan' => $p === null ? null : json_encode(normalizePlan($p), JSON_UNESCAPED_UNICODE)]);
+  audit('pay_plan_saved', $e['code'], $p === null ? ['reset' => true] : normalizePlan($p));
+  notify((int) $e['id'], 'خطة المرتب والمكافأة بتاعتك اتحدثت', 'شوف التفاصيل في شهري', '#/mymonth');
+  return ['plan' => employeePlan(employeeRow((int) $e['id']))];
+}

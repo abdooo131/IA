@@ -48,12 +48,19 @@ function migrate(): void {
     "payroll_runs (id $pk, month VARCHAR(7) NOT NULL UNIQUE, status VARCHAR(20) DEFAULT 'draft', request_id INT, totals $txt, created_by INT, created_at VARCHAR(20),
       approved_by INT, approved_at VARCHAR(20), paid_at VARCHAR(20), updated_at VARCHAR(20))",
     "payroll_lines (id $pk, run_id INT NOT NULL, employee_id INT NOT NULL, data $txt, adjustments $txt)",
+    "merchant_months (id $pk, month VARCHAR(7) NOT NULL, deal_id INT NOT NULL, shipments INT DEFAULT 0, revenue DOUBLE DEFAULT 0, uploaded_by INT, at VARCHAR(20))",
+    "warnings (id $pk, employee_id INT NOT NULL, step VARCHAR(20) NOT NULL, reason $txt, issued_by INT, issued_at VARCHAR(20), acked_at VARCHAR(20), expires_on VARCHAR(10), status VARCHAR(20) DEFAULT 'active')",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   // columns added after the first release
   addColumn('employees', 'slack_id', 'VARCHAR(40)');
   addColumn('employees', 'level', 'VARCHAR(10)');
   addColumn('deals', 'lead_id', 'INT');
+  addColumn('deals', 'am_id', 'INT');                 // account manager who looks after the merchant
+  addColumn('employees', 'job_key', 'VARCHAR(40)');   // job title from the catalogue (sets the grade)
+  addColumn('employees', 'schedule', 'VARCHAR(20)');  // ground, office or flex (settings > schedules)
+  addColumn('employees', 'on_call', 'INT DEFAULT 0'); // reachable on a day off for emergencies (unpaid)
+  addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
@@ -69,44 +76,125 @@ function addColumn(string $table, string $col, string $type): void {
 function defaultSettings(): array {
   return [
     'company' => ['name' => 'Shiply', 'name_ar' => 'شيبلي', 'legal_name' => 'Shiply for Logistics Services S.A.E.', 'legal_name_ar' => 'شيبلي للخدمات اللوجستية ش.م.م', 'city' => 'Cairo', 'city_ar' => 'القاهرة', 'address_ar' => '', 'commercial_register' => ''],
-    'attendance' => ['grace_minutes' => 15, 'late_allowed_per_month' => 3, 'remind_before_min' => 10, 'remind_after_min' => 15, 'final_remind_min' => 60, 'checkout_remind_min' => 15, 'selfie_required' => true, 'weekend' => [5, 6], 'ramadan' => ['from' => '', 'to' => '', 'start' => '10:00', 'end' => '15:00']],
-    'leave' => ['first_year_days' => 15, 'first_year_after_months' => 6, 'normal_days' => 21, 'senior_days' => 30, 'senior_years' => 10, 'senior_age' => 50, 'disability_days' => 45, 'casual_days' => 7, 'casual_max_at_once' => 2],
+    // Work rules. Every value here shows up in the live "Work rules" policy that everyone reads (settings > rules).
+    'attendance' => ['grace_minutes' => 15, 'late_allowed_per_month' => 0, 'remind_before_min' => 10, 'remind_after_min' => 15, 'final_remind_min' => 60, 'checkout_remind_min' => 15,
+      'selfie_required' => true, 'weekend' => [5, 6], 'ramadan' => ['from' => '', 'to' => '', 'start' => '10:00', 'end' => '15:00']],
+    // Work patterns. weekend: 0 Sunday .. 5 Friday, 6 Saturday. flex = no fixed start time, a weekly number of hours instead.
+    'schedules' => [
+      'ground' => ['label' => 'Operations on the ground', 'label_ar' => 'العمليات الميدانية', 'weekend' => [5], 'flex' => false, 'weekly_hours' => 48],
+      'office' => ['label' => 'Office', 'label_ar' => 'المكتب', 'weekend' => [5, 6], 'flex' => false, 'weekly_hours' => 40],
+      'flex' => ['label' => 'Flexible hours (sales)', 'label_ar' => 'مواعيد مرنة (المبيعات)', 'weekend' => [5, 6], 'flex' => true, 'weekly_hours' => 40],
+    ],
+    'on_call' => ['day' => 6, 'paid' => false, 'note' => 'Emergencies only: keep your phone reachable. Not a working day and not paid.', 'note_ar' => 'للطوارئ بس: خلي موبايلك متاح. مش يوم شغل ومش مدفوع.'],
+    // annual_days after probation; the legal minimums (10 years or age 50, disability) stay as a floor for the lawyer to confirm
+    'leave' => ['annual_days' => 21, 'after_probation' => true, 'notice_days' => 5, 'senior_days' => 30, 'senior_years' => 10, 'senior_age' => 50, 'disability_days' => 45,
+      'casual_days' => 7, 'casual_max_at_once' => 2, 'sick_certificate' => true, 'sick_days' => null, 'sick_pay' => '', 'unpaid_max_days' => null, 'emergency_max_days' => null,
+      'ceo_final' => true],
     'probation' => ['months' => 3, 'alert_days_before' => 30],
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
     'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
     'slack' => ['enabled' => false],
-    // DRAFT structure for agreement: seven levels; pay bands are filled in by finance
+    // One company wide grade scale: a G3 is a G3 in every department. A grade is about scope and impact, not the department.
     'levels' => [
-      ['code' => 'L1', 'title' => 'Associate', 'title_ar' => 'مساعد / مبتدئ', 'meaning' => 'Works from SOPs under close guidance', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L2', 'title' => 'Specialist', 'title_ar' => 'أخصائي', 'meaning' => 'Owns their own work end to end', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L3', 'title' => 'Senior specialist', 'title_ar' => 'أخصائي أول', 'meaning' => 'Handles exceptions, trains L1 and L2', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L4', 'title' => 'Team lead', 'title_ar' => 'قائد فريق', 'meaning' => 'Leads 3 to 8 people day to day', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L5', 'title' => 'Manager', 'title_ar' => 'مدير', 'meaning' => 'Owns a function\'s results, targets and hiring', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L6', 'title' => 'Head of department', 'title_ar' => 'رئيس قسم', 'meaning' => 'Sets the department plan and budget', 'band_min' => null, 'band_max' => null],
-      ['code' => 'L7', 'title' => 'Executive', 'title_ar' => 'إدارة عليا', 'meaning' => 'Company decisions', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G1', 'title' => 'Entry', 'title_ar' => 'بداية', 'meaning' => 'Learns the job and works from the SOPs with close guidance.', 'meaning_ar' => 'بيتعلم الشغل وبيشتغل من الإجراءات المكتوبة تحت متابعة قريبة.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G2', 'title' => 'Junior', 'title_ar' => 'مبتدئ', 'meaning' => 'Does their own tasks alone in a known area.', 'meaning_ar' => 'بيعمل مهامه لوحده في مجال معروف.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G3', 'title' => 'Professional', 'title_ar' => 'محترف', 'meaning' => 'Owns their own accounts or work end to end and their own targets.', 'meaning_ar' => 'مسؤول عن حساباته أو شغله من أوله لآخره وعن أهدافه.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G4', 'title' => 'Senior professional', 'title_ar' => 'محترف أول', 'meaning' => 'Handles the hardest cases and the biggest accounts, coaches others, no direct reports.', 'meaning_ar' => 'بيتعامل مع أصعب الحالات وأكبر الحسابات وبيدرب غيره، من غير فريق تحته.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G5', 'title' => 'Team lead or supervisor', 'title_ar' => 'قائد فريق أو مشرف', 'meaning' => 'Leads a small team day to day and is measured on the team result.', 'meaning_ar' => 'بيقود فريق صغير يوم بيوم وبيتقاس بنتيجة الفريق.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G6', 'title' => 'Manager', 'title_ar' => 'مدير', 'meaning' => 'Owns a function: its targets, hiring and budget.', 'meaning_ar' => 'مسؤول عن وظيفة كاملة: أهدافها والتعيين فيها وميزانيتها.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G7', 'title' => 'Head', 'title_ar' => 'رئيس قسم أو خدمة', 'meaning' => 'Heads a department or a service line and sets its plan.', 'meaning_ar' => 'رئيس قسم أو خط خدمة وبيحط خطته.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G8', 'title' => 'Director', 'title_ar' => 'مدير عام', 'meaning' => 'Runs several departments or service lines.', 'meaning_ar' => 'بيدير كذا قسم أو كذا خدمة.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G9', 'title' => 'Chief officer', 'title_ar' => 'رئيس قطاع', 'meaning' => 'Owns a whole area of the company and sits on the leadership team.', 'meaning_ar' => 'مسؤول عن قطاع كامل في الشركة وعضو في الإدارة العليا.', 'band_min' => null, 'band_max' => null],
+      ['code' => 'G10', 'title' => 'Chief executive', 'title_ar' => 'الرئيس التنفيذي', 'meaning' => 'Runs the company.', 'meaning_ar' => 'بيدير الشركة.', 'band_min' => null, 'band_max' => null],
     ],
-    // KPI metrics: source 'system' = counted by People of Shiply, 'upload' = monthly upload from the main system
+    // Department ladders: every job title sits on the company grade scale. 'plan' fills the pay plan when the title is picked (editable per person).
+    'tracks' => [
+      ['key' => 'executive', 'label' => 'Executive', 'label_ar' => 'الإدارة العليا'],
+      ['key' => 'sales', 'label' => 'Sales', 'label_ar' => 'المبيعات'],
+      ['key' => 'account_management', 'label' => 'Account management', 'label_ar' => 'إدارة الحسابات'],
+      ['key' => 'quality', 'label' => 'Quality control', 'label_ar' => 'الجودة'],
+      ['key' => 'commercial', 'label' => 'Commercial leadership', 'label_ar' => 'القيادة التجارية'],
+      ['key' => 'operations', 'label' => 'Operations', 'label_ar' => 'العمليات', 'note' => 'Each service has its own team: Shiply delivery, Fulfillment, Now, Import. Levels under the service heads are still to be agreed.', 'note_ar' => 'كل خدمة ليها فريقها: شيبلي للتوصيل، فولفيلمنت، ناو، الاستيراد. المستويات تحت رؤساء الخدمات لسه هتتحدد.'],
+      ['key' => 'tech', 'label' => 'Technology', 'label_ar' => 'التكنولوجيا'],
+      ['key' => 'finance', 'label' => 'Finance (with Shiply Capital)', 'label_ar' => 'المالية (ومعاها شيبلي كابيتال)', 'note' => 'Levels to be agreed.', 'note_ar' => 'المستويات لسه هتتحدد.'],
+      ['key' => 'hr', 'label' => 'People and HR', 'label_ar' => 'الموارد البشرية', 'note' => 'Levels to be agreed.', 'note_ar' => 'المستويات لسه هتتحدد.'],
+    ],
+    'job_titles' => [
+      ['key' => 'ceo', 'title' => 'Chief Executive Officer and Managing Director', 'title_ar' => 'الرئيس التنفيذي والعضو المنتدب', 'track' => 'executive', 'grade' => 'G10', 'schedule' => 'office'],
+      ['key' => 'sales_agent', 'title' => 'Sales Agent', 'title_ar' => 'مندوب مبيعات', 'track' => 'sales', 'grade' => 'G1', 'schedule' => 'flex', 'plan' => 'sales'],
+      ['key' => 'junior_sales', 'title' => 'Junior Sales Executive', 'title_ar' => 'أخصائي مبيعات مبتدئ', 'track' => 'sales', 'grade' => 'G2', 'schedule' => 'flex', 'plan' => 'sales'],
+      ['key' => 'senior_sales', 'title' => 'Senior Sales Executive', 'title_ar' => 'أخصائي مبيعات أول', 'track' => 'sales', 'grade' => 'G3', 'schedule' => 'flex', 'plan' => 'sales'],
+      ['key' => 'sales_team_lead', 'title' => 'Sales Team Lead', 'title_ar' => 'قائد فريق المبيعات', 'track' => 'sales', 'grade' => 'G5', 'schedule' => 'flex', 'plan' => 'sales_lead'],
+      ['key' => 'head_of_sales', 'title' => 'Head of Sales', 'title_ar' => 'رئيس المبيعات', 'track' => 'sales', 'grade' => 'G7', 'schedule' => 'flex', 'plan' => 'sales_lead'],
+      ['key' => 'account_manager', 'title' => 'Account Manager', 'title_ar' => 'مدير حسابات', 'track' => 'account_management', 'grade' => 'G3', 'schedule' => 'office', 'on_call' => true, 'plan' => 'account_manager'],
+      ['key' => 'key_account_manager', 'title' => 'Key Account Manager', 'title_ar' => 'مدير حسابات كبرى', 'track' => 'account_management', 'grade' => 'G4', 'schedule' => 'office', 'on_call' => true, 'plan' => 'account_manager'],
+      ['key' => 'qc_agent', 'title' => 'Quality Control Agent', 'title_ar' => 'أخصائي جودة', 'track' => 'quality', 'grade' => 'G1', 'schedule' => 'office'],
+      ['key' => 'qc_supervisor', 'title' => 'Quality Control Supervisor', 'title_ar' => 'مشرف جودة', 'track' => 'quality', 'grade' => 'G5', 'schedule' => 'office'],
+      ['key' => 'qc_manager', 'title' => 'Quality Control Manager', 'title_ar' => 'مدير الجودة', 'track' => 'quality', 'grade' => 'G6', 'schedule' => 'office'],
+      ['key' => 'head_of_commercial', 'title' => 'Head of Commercial', 'title_ar' => 'رئيس القطاع التجاري', 'track' => 'commercial', 'grade' => 'G8', 'schedule' => 'office'],
+      ['key' => 'cco', 'title' => 'Chief Commercial Officer', 'title_ar' => 'الرئيس التجاري', 'track' => 'commercial', 'grade' => 'G9', 'schedule' => 'office'],
+      ['key' => 'head_delivery', 'title' => 'Head of Shiply Delivery', 'title_ar' => 'رئيس خدمة شيبلي للتوصيل', 'track' => 'operations', 'grade' => 'G7', 'schedule' => 'ground'],
+      ['key' => 'head_fulfillment', 'title' => 'Head of Shiply Fulfillment', 'title_ar' => 'رئيس خدمة شيبلي فولفيلمنت', 'track' => 'operations', 'grade' => 'G7', 'schedule' => 'ground'],
+      ['key' => 'head_now', 'title' => 'Head of Shiply Now', 'title_ar' => 'رئيس خدمة شيبلي ناو', 'track' => 'operations', 'grade' => 'G7', 'schedule' => 'ground'],
+      ['key' => 'head_import', 'title' => 'Head of Shiply Import', 'title_ar' => 'رئيس خدمة شيبلي للاستيراد', 'track' => 'operations', 'grade' => 'G7', 'schedule' => 'ground'],
+      ['key' => 'head_of_operations', 'title' => 'Head of Operations', 'title_ar' => 'رئيس العمليات', 'track' => 'operations', 'grade' => 'G8', 'schedule' => 'ground'],
+      ['key' => 'junior_developer', 'title' => 'Junior Developer', 'title_ar' => 'مطور مبتدئ', 'track' => 'tech', 'grade' => 'G2', 'schedule' => 'office'],
+      ['key' => 'senior_developer', 'title' => 'Senior Developer', 'title_ar' => 'مطور أول', 'track' => 'tech', 'grade' => 'G4', 'schedule' => 'office'],
+      ['key' => 'head_of_tech', 'title' => 'Head of Technology', 'title_ar' => 'رئيس التكنولوجيا', 'track' => 'tech', 'grade' => 'G7', 'schedule' => 'office'],
+      ['key' => 'cto', 'title' => 'Chief Technology Officer', 'title_ar' => 'الرئيس التكنولوجي', 'track' => 'tech', 'grade' => 'G9', 'schedule' => 'office'],
+      ['key' => 'head_of_finance', 'title' => 'Head of Finance', 'title_ar' => 'رئيس المالية', 'track' => 'finance', 'grade' => 'G7', 'schedule' => 'office'],
+      ['key' => 'head_of_hr', 'title' => 'Head of People', 'title_ar' => 'رئيس الموارد البشرية', 'track' => 'hr', 'grade' => 'G7', 'schedule' => 'office'],
+    ],
+    // KPI catalogue. source 'system' = worked out by People of Shiply (from its own data or the monthly merchant upload); 'upload' = typed or uploaded each month.
+    // Targets are entered by hand every month for every person. lower_better: the KPI is good when it goes down (churn).
     'kpis' => ['metrics' => [
-      ['key' => 'attendance_rate', 'label' => 'Attendance', 'label_ar' => 'الالتزام بالحضور', 'unit' => '%', 'roles' => ['all'], 'source' => 'system', 'target' => 95],
-      ['key' => 'new_clients', 'label' => 'New clients signed', 'label_ar' => 'عملاء جداد اتعاقدوا', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'system', 'target' => 3],
-      ['key' => 'leads_contacted', 'label' => 'Leads contacted', 'label_ar' => 'عملاء محتملين اتكلمنا معاهم', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'system', 'target' => 40],
-      ['key' => 'revenue_new_clients', 'label' => 'Revenue from new clients', 'label_ar' => 'إيراد العملاء الجداد', 'unit' => 'EGP', 'roles' => ['sales', 'sales_manager'], 'source' => 'upload'],
-      ['key' => 'shipments_new_clients', 'label' => 'Shipments from new clients', 'label_ar' => 'شحنات العملاء الجداد', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'upload'],
-      ['key' => 'delivery_success', 'label' => 'Delivery success rate', 'label_ar' => 'نسبة التسليم الناجح', 'unit' => '%', 'roles' => ['employee'], 'source' => 'upload', 'target' => 92],
-      ['key' => 'tickets_closed', 'label' => 'Support tickets closed', 'label_ar' => 'تذاكر الدعم المقفولة', 'unit' => '', 'roles' => ['employee'], 'source' => 'upload'],
+      ['key' => 'attendance_rate', 'label' => 'Attendance', 'label_ar' => 'الالتزام بالحضور', 'unit' => '%', 'source' => 'system', 'how' => 'Days present or on approved leave ÷ working days so far this month.', 'how_ar' => 'أيام الحضور أو الإجازة المعتمدة ÷ أيام العمل لحد النهارده في الشهر.'],
+      ['key' => 'new_clients', 'label' => 'New merchants signed', 'label_ar' => 'تجار جداد اتعاقدوا', 'unit' => '', 'source' => 'system', 'how' => 'Your deals whose signed contract was verified this month.', 'how_ar' => 'عقودك اللي النسخة الموقعة بتاعتها اتعتمدت في الشهر ده.'],
+      ['key' => 'revenue_new_clients', 'label' => 'Revenue from new merchants', 'label_ar' => 'إيراد التجار الجداد', 'unit' => 'EGP', 'source' => 'system', 'how' => 'Revenue this month from your merchants that are still inside their first months (from the monthly merchant upload).', 'how_ar' => 'إيراد الشهر من تجارك اللي لسه في أول شهورهم (من رفع أرقام التجار الشهري).'],
+      ['key' => 'leads_contacted', 'label' => 'Leads contacted', 'label_ar' => 'عملاء محتملين اتكلمنا معاهم', 'unit' => '', 'source' => 'system', 'how' => 'Leads you called, met, visited, emailed or messaged this month.', 'how_ar' => 'العملاء المحتملين اللي كلمتهم أو قابلتهم أو زرتهم أو راسلتهم الشهر ده.'],
+      ['key' => 'am_volume', 'label' => 'Shipments from my merchants', 'label_ar' => 'شحنات تجاري', 'unit' => '', 'source' => 'system', 'how' => 'Total shipments this month from the merchants you manage (monthly merchant upload).', 'how_ar' => 'إجمالي شحنات الشهر من التجار اللي بتديرهم (رفع أرقام التجار الشهري).'],
+      ['key' => 'am_asp', 'label' => 'Average selling price per shipment', 'label_ar' => 'متوسط سعر الشحنة', 'unit' => 'EGP', 'source' => 'system', 'how' => 'Revenue ÷ shipments for the merchants you manage this month.', 'how_ar' => 'الإيراد ÷ عدد الشحنات للتجار اللي بتديرهم في الشهر.'],
+      ['key' => 'am_churn', 'label' => 'Merchant churn', 'label_ar' => 'التجار اللي وقفوا', 'unit' => '%', 'source' => 'system', 'lower_better' => true, 'how' => 'Your merchants that shipped last month but shipped nothing this month ÷ your merchants that shipped last month. Lower is better.', 'how_ar' => 'تجارك اللي شحنوا الشهر اللي فات ومشحنوش حاجة الشهر ده ÷ تجارك اللي شحنوا الشهر اللي فات. كل ما يقل أحسن.'],
+      ['key' => 'delivery_success', 'label' => 'Delivery success rate', 'label_ar' => 'نسبة التسليم الناجح', 'unit' => '%', 'source' => 'upload', 'how' => 'Uploaded monthly from the main system.', 'how_ar' => 'بيترفع كل شهر من النظام الأساسي.'],
+      ['key' => 'tickets_closed', 'label' => 'Support tickets closed', 'label_ar' => 'تذاكر الدعم المقفولة', 'unit' => '', 'source' => 'upload', 'how' => 'Uploaded monthly from the main system.', 'how_ar' => 'بيترفع كل شهر من النظام الأساسي.'],
     ]],
-    // DRAFT commission plan for agreement
-    'commission' => ['per_new_client' => 500, 'revenue_metric' => 'revenue_new_clients', 'revenue_rate' => 0.02, 'min_achievement' => 0.8],
+    // Pay plan templates used when a job title is picked. Each employee then has their own copy that HR or finance can change.
+    // commission: new_rate of a merchant's revenue for its first new_months shipping months, then portfolio_rate for as long as they look after it.
+    // basis: owner = merchants this person signed; account = merchants this person manages as account manager.
+    'commission' => ['plans' => [
+      'sales' => ['commission' => ['basis' => 'owner', 'new_rate' => 0.05, 'new_months' => 2, 'portfolio_rate' => 0.005], 'bonus_pct' => 0.3, 'kpis' => [['key' => 'new_clients', 'weight' => 50], ['key' => 'revenue_new_clients', 'weight' => 50]]],
+      'sales_lead' => ['commission' => ['basis' => 'owner', 'new_rate' => 0.05, 'new_months' => 3, 'portfolio_rate' => 0.005], 'bonus_pct' => 0.3, 'kpis' => [['key' => 'new_clients', 'weight' => 50], ['key' => 'revenue_new_clients', 'weight' => 50]]],
+      'account_manager' => ['commission' => ['basis' => 'account', 'new_rate' => 0.02, 'new_months' => 2, 'portfolio_rate' => 0], 'bonus_pct' => 0.3, 'kpis' => [['key' => 'am_volume', 'weight' => 60], ['key' => 'am_asp', 'weight' => 20], ['key' => 'am_churn', 'weight' => 20]]],
+    ]],
+    // KPI bonus: bonus_pct of the basic salary (per person) × the weighted KPI score. Nothing is paid below the gate. Each KPI counts up to the cap.
+    'bonus' => ['gate' => 0.8, 'kpi_cap' => 1.2],
+    'discipline' => ['steps' => ['verbal', 'written_1', 'written_2', 'final', 'termination'], 'record_months' => null, 'gross_misconduct' => [], 'issued_by' => ['manager', 'hr', 'ceo']],
+    'rules_policy' => ['published' => false],
     // Payroll rates: finance confirms each value (tax brackets: Law 7 of 2024 as commonly published)
-    'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.25, 'deduct_absence' => true,
+    // late_penalty_day: share of a day's pay deducted for each late arrival after the grace minutes (2% by company rule)
+    // flex_short_hour_rate: for flexible hours, share of an hour's pay deducted per missing hour (0 = off)
+    'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.02, 'deduct_absence' => true, 'flex_short_hour_rate' => 0,
       'ins_employee_rate' => 0.11, 'ins_employer_rate' => 0.1875, 'ins_max_wage' => 14500, 'tax_exemption' => 20000, 'tax_insurance_after_probation' => true,
       'tax_brackets' => [[40000, 0], [55000, 0.10], [70000, 0.15], [200000, 0.20], [400000, 0.225], [1200000, 0.25], [null, 0.275]]],
+    // Every leave: line manager then HR. The CEO and managing director can approve any request alone (leave.ceo_final).
     'chains' => [
-      'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr', 'ceo'], 'overtime' => ['manager', 'hr'], 'advance' => ['hr', 'ceo'],
+      'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr'], 'overtime' => ['manager'], 'advance' => ['hr', 'ceo'],
       'letter' => ['hr'], 'correction' => ['manager'], 'expense' => ['manager', 'finance'], 'probation' => ['manager', 'hr', 'ceo'], 'wfh' => ['manager'],
       'early_leave' => ['manager'], 'deal' => ['sales_manager'], 'payroll' => ['ceo'],
     ],
   ];
+}
+
+/** Version 5 upgrade: the rules agreed with management replace the earlier drafts (nothing was live yet). */
+function upgradeTo5(): void {
+  $d = defaultSettings();
+  if (str_starts_with((string) (setting('levels')[0]['code'] ?? ''), 'L')) setSetting('levels', $d['levels']);
+  if (!isset(setting('commission')['plans'])) setSetting('commission', $d['commission']);
+  if (!isset(setting('kpis')['metrics'][4]) || !in_array('am_volume', array_column(setting('kpis')['metrics'], 'key'), true)) setSetting('kpis', $d['kpis']);
+  foreach (['attendance' => ['late_allowed_per_month'], 'payroll' => ['late_penalty_day'], 'leave' => ['annual_days', 'after_probation', 'notice_days']] as $k => $keys) {
+    $v = setting($k, []); foreach ($keys as $x) $v[$x] = $d[$k][$x]; setSetting($k, array_replace($d[$k], $v));
+  }
+  $ch = setting('chains', []); foreach (['leave', 'leave_unpaid', 'overtime'] as $x) $ch[$x] = $d['chains'][$x]; setSetting('chains', $ch);
 }
 
 function ensureSettings(): void {

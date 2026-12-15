@@ -41,15 +41,24 @@ $ROUTES = [
   'payrollRuns' => ['a_payrollRuns', true, false], 'payrollCreate' => ['a_payrollCreate', true, true], 'payrollRun' => ['a_payrollRun', true, false],
   'payrollRecalc' => ['a_payrollRecalc', true, true], 'payrollAdjust' => ['a_payrollAdjust', true, true], 'payrollSubmit' => ['a_payrollSubmit', true, true],
   'payrollPaid' => ['a_payrollPaid', true, true], 'payrollExport' => ['a_payrollExport', true, false], 'payslips' => ['a_payslips', true, false],
+  'kpiTargets' => ['a_kpiTargets', true, true], 'structure' => ['a_structure', true, false], 'planTemplate' => ['a_planTemplate', true, false],
+  'merchantUpload' => ['a_merchantUpload', true, true], 'merchants' => ['a_merchants', true, false], 'dealAm' => ['a_dealAm', true, true],
+  'warnings' => ['a_warnings', true, false], 'warningIssue' => ['a_warningIssue', true, true], 'warningAck' => ['a_warningAck', true, true],
+  'warningCancel' => ['a_warningCancel', true, true], 'myMonth' => ['a_myMonth', true, false], 'payPlanSave' => ['a_payPlanSave', true, true],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 4;
+  $schemaV = 5;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
-  if ($have !== $schemaV) { migrate(); ensureSettings(); ensureTemplates(); setSetting('schema_v', $schemaV); }
+  if ($have !== $schemaV) {
+    migrate(); ensureSettings(); ensureTemplates();
+    if ($have !== null && (int) $have < 5) upgradeTo5();
+    setSetting('schema_v', $schemaV);
+    if (val('SELECT COUNT(*) FROM employees')) syncRulesPolicy();
+  }
   if (!val('SELECT COUNT(*) FROM employees')) {
-    if (function_exists('seedDemo') && cfg('seed_demo', true)) seedDemo();
+    if (function_exists('seedDemo') && cfg('seed_demo', true)) { seedDemo(); syncRulesPolicy(); }
     else { // first run on a real server: one admin account, its activation code saved in a file only the server owner can open
       $act = newActivationCode();
       insert('employees', ['code' => 'ADMIN', 'name' => 'System Admin', 'name_ar' => 'مسؤول النظام', 'title' => 'System Administrator', 'role' => 'admin',

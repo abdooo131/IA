@@ -4,11 +4,11 @@ Shiply's internal system for its own office team. It is written from scratch: th
 
 Shiply's main system (built by Qeema Tech) keeps operations and finance. This system keeps everything about the people. The two are not linked yet; data moves by monthly uploads and handover tasks.
 
-## What works now (phase 1 and 2)
+## What works now
 
 * **Sign in** with employee code and a private password. HR gives each new person a one time activation code, and they choose their own password on first sign in. Five wrong tries lock the code for 15 minutes.
 * **Attendance** with location and a selfie. Check in is only accepted inside the office or hub circle (set per site). Field staff can check in anywhere, and their location is recorded. In app reminders arrive before the shift, after it starts, at the final reminder (the manager is told too), and at checkout. Lateness is counted after the grace minutes, and Ramadan hours are supported.
-* **Requests** for leave (annual, casual, sick, unpaid and others), overtime, salary advance, letters, attendance correction, work from home, early leave and expenses. They all run through one approval engine whose chains are set in Settings. Leave balances follow the Egyptian Labour Law defaults (15, 21, 30 or 45 days, 7 casual days, at most 2 at a time).
+* **Requests** for leave (annual, casual, sick, unpaid and others), overtime, salary advance, letters, attendance correction, work from home, early leave and expenses. They all run through one approval engine whose chains are set in Settings. Leave follows the company rule (21 working days after probation) with the legal minimums kept as a floor (30 days after 10 years or age 50, 45 for disability, 7 casual days, at most 2 at a time).
 * **Generated documents that wait for the signed copy.** Each one is numbered (EMP-2026-001 and so on) and locked. It moves from waiting for signature, to signed copy uploaded, to verified, or it is rejected and reissued under the same number as a new revision. Built in templates: employment contract, probation confirmation, contract change, final settlement, and five letters. **The Arabic wording is a draft. A lawyer must review it before real use.**
 * **Probation:** 30 days before the end, the manager is asked to confirm or end it, followed by HR and the CEO. Confirming issues the confirmation letter, and the person becomes permanent only after the signed letter is verified. That is the moment to add them to the payroll tax system.
 * **Employee file** with profile, documents, requests, attendance, leave, onboarding and offboarding checklists, and policy acknowledgements. Pay is visible only to HR, Finance and the CEO, and nobody can change their own role or pay.
@@ -33,11 +33,18 @@ Shiply's main system (built by Qeema Tech) keeps operations and finance. This sy
 * **Portfolio:** every won client grouped by salesperson, with contract number, start and volume. A sales manager can hand a client to another salesperson.
 * **Slack (optional):** every notification also arrives as a direct Slack message to the employee, matched by work email. Add a Slack bot token (scopes `chat:write`, `users:read.email`) as `slack_token` in `config.php`, set `app_url`, then turn it on in Settings, where a test message can be sent.
 
-* **KPIs:** each person sees their own month. Attendance, new clients won, leads contacted and offers sent are counted by the system. Revenue, shipments, delivery success and tickets are uploaded once a month by HR or finance as a CSV (`code,metric,value,target`) taken from the main system. Managers see their team.
-* **Commission (draft plan):** a fixed amount per new client plus a share of new client revenue, paid only above a minimum achievement of target. The numbers live in Settings and are marked as a draft until management agrees.
-* **Payroll:** finance prepares a month, the system computes every line (basic, allowances, approved overtime, commission, deductions for unpaid leave, absence and lateness, advance instalments, insurance and income tax for confirmed staff only), finance adds adjustments, then sends it for CEO approval. After approval it is marked paid and exported as CSV for the bank. Rates and tax brackets are in "Rates and rules" and must be confirmed by finance before the first real run.
-* **Payslips:** every employee sees their own payslip once the month is paid, and can print it.
-* **Job levels:** a draft ladder L1 to L7 editable in Settings and set on each employee.
+* **My month (the employee's own page).** Everything that decides a person's pay, with the working shown: their job, grade and the next step on their ladder; every KPI with weight, target, actual, achievement and points; the weighted score and how the bonus comes out (or why it does not); commission merchant by merchant; late days with the deduction for each; absences; flexible hours worked against hours owed; leave balance and rules; warnings, which they confirm they have read; and the full pay estimate, the same calculation finance uses. Managers see their team's month without pay; HR, finance and the CEO see everything.
+* **Each person has their own pay plan**, set when the employee is created (or later by HR, finance or the CEO): commission basis (merchants they signed, or merchants whose account they manage), the new merchant rate and for how many shipping months, the portfolio rate after that, the KPI bonus as a share of basic, and their KPIs with weights. Each job has a template that fills in automatically:
+    * Sales: 5% of a merchant's revenue for its first 2 shipping months (team lead and head of sales: 3 months), then 0.5% of portfolio revenue every month.
+    * Account managers: 2% of revenue for the first 2 shipping months of merchants they manage, no portfolio part. KPIs: volume their merchants drive 60%, average selling price per shipment 20%, churn 20%.
+    * Bonus: basic × bonus share × weighted score. Nothing below 80%; each KPI counts up to 120%. Commission is not tied to KPIs.
+* **Monthly numbers:** targets are typed per person each month on the KPIs page. Merchant numbers (contract, shipments, revenue) are uploaded once a month from the main system; the first month with shipments is month 1 for that merchant. Other KPI numbers can still be uploaded as `code,metric,value,target`.
+* **Payroll:** finance prepares a month, the system computes every line (basic, allowances, approved overtime, commission, KPI bonus, deductions for unpaid leave, absence and lateness, advance instalments, insurance and income tax for confirmed staff only), finance adds adjustments, then sends it for CEO approval. After approval it is marked paid and exported as CSV for the bank. Rates and tax brackets must be confirmed by finance before the first real run.
+* **Payslips** show the working too: late days, KPIs and score, commission by merchant.
+* **One grade scale for the whole company** (G1 to G10, modelled on how large companies level jobs: a G3 is a G3 in every department) and a ladder per department: sales, account management, quality control, commercial, operations (a head per service), tech, finance and HR. Picking a job for a person fills their title, grade, work pattern and plan. The "Grades and ladders" page shows the whole grid with headcount.
+* **Work rules live in Settings and are written out as a policy.** Work patterns (ground operations off Friday only; office and sales off Friday and Saturday; sales on flexible hours, 40 a week; account managers on call Saturday, unpaid), 15 minutes grace then 2% of a day's pay per late day, annual leave of 21 working days after probation and requested 5 days ahead, sick leave with a medical certificate, unpaid and emergency limits, overtime only with the manager's approval beforehand, the bonus rules and the discipline steps. Every change makes a new version of the "Work rules" policy in Arabic and English. It stays hidden until the CEO publishes it, then everyone is asked to read and agree.
+* **Approvals:** leave needs the line manager and HR; the CEO's approval alone is final for any request.
+* **Discipline register:** verbal warning, two written warnings, final warning, termination. The system knows the next step; gross misconduct goes straight to termination and HR is told to start offboarding. The employee sees every warning with its reason.
 
 ## Try it on a computer
 
@@ -51,7 +58,7 @@ php -S 127.0.0.1:8090
 Open http://127.0.0.1:8090. The demo data is invented. Every demo account uses the password `shiply123`:
 
 * S-001 CEO, S-002 HR, S-003 Finance, S-004 Sales manager
-* S-005 Sales on probation (contract not signed yet), S-006 Sales, S-007 Hub manager, S-008 Support on probation, S-009 System admin
+* S-005 Sales on probation (contract not signed yet), S-006 Sales, S-007 Hub manager, S-008 Support on probation, S-009 System admin, S-010 Account manager (on call Saturday)
 
 To start over, delete `data/pos.sqlite`.
 

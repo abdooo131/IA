@@ -96,10 +96,10 @@ function can(array $u, string $perm): bool {
     'settings.manage'  => ['admin', 'ceo', 'hr'],
     'attendance.all'   => ['hr', 'ceo', 'admin'],
     'announce'         => ['hr', 'ceo', 'admin'],
-    'deals.use'        => ['sales', 'sales_manager', 'ceo', 'admin'],   // create and work on own deals
+    'deals.use'        => ['sales', 'sales_manager', 'account_manager', 'ceo', 'admin'],   // create and work on own deals
     'deals.all'        => ['sales_manager', 'ceo', 'admin', 'finance'],  // see every deal
     'deals.manage'     => ['sales_manager', 'ceo', 'admin'],             // standard, verify, issue without approval
-    'crm.use'          => ['sales', 'sales_manager', 'ceo', 'admin'],   // own leads
+    'crm.use'          => ['sales', 'sales_manager', 'account_manager', 'ceo', 'admin'],   // own leads
     'crm.all'          => ['sales_manager', 'ceo', 'admin'],             // every lead, assign owners
     'kpi.manage'       => ['hr', 'finance', 'ceo', 'admin'],             // upload monthly KPI numbers and targets
     'pay.run'          => ['finance'],                                   // prepare payroll; the CEO approves it
@@ -191,7 +191,11 @@ function haversine(float $lat1, float $lng1, float $lat2, float $lng2): float {
 function publicEmployee(array $e, ?array $viewer = null): array {
   $out = $e;
   unset($out['pin_hash'], $out['activation_code']);
-  if (!$viewer || !(can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage']);
+  $own = $viewer && (int) $viewer['id'] === (int) $e['id']; // people always see their own pay and plan
+  if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan']);
+  if (isset($out['pay_plan']) || array_key_exists('pay_plan', $out)) $out['plan'] = employeePlan($e);
+  unset($out['pay_plan']); $out['custom_plan'] = !empty($e['pay_plan']);
+  if (isset($out['plan']) && !$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['plan']);
   if (!$viewer || ($viewer['id'] != $e['id'] && !can($viewer, 'people.view'))) unset($out['national_id'], $out['birth_date'], $out['address']);
   $out['has_pin'] = !empty($e['pin_hash']);
   return $out;

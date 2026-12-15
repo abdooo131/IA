@@ -250,3 +250,14 @@ table.slip tr.tot td{font-weight:800;background:#FAFBFE}
 .net-line{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:14px 16px;border-radius:12px;background:#13294B;color:#fff;font-size:18px}
 .net-line b{color:#F6DF4B}
 .slip-print{padding:24px;font-family:Tajawal,sans-serif}
+/* My month, notes, ladder */
+.note{display:block;padding:10px 14px;border-radius:var(--r);background:var(--info-bg);color:var(--ink,inherit);border:1px solid rgba(0,0,0,.04);font-size:14px;line-height:1.6}
+.note.warn{background:var(--warn-bg)}.note.good{background:var(--good-bg)}.note.bad{background:var(--bad-bg)}
+a.note{text-decoration:none}
+table.tbl tfoot tr.tot td{font-weight:800;background:#FAFBFE}
+.kpitbl td{vertical-align:top}
+table.ladder td{vertical-align:top;min-width:130px}
+table.ladder td:first-child{background:#FAFBFE;position:sticky;inset-inline-start:0}
+.lad{background:var(--soft);border-radius:8px;padding:5px 8px;margin-bottom:5px;font-size:13px}
+.slip-details{margin-top:12px;padding:10px 12px;background:#FAFBFE;border-radius:var(--r);display:flex;flex-direction:column;gap:6px;line-height:1.6}
+.plan-ed .kprow select{min-width:0}

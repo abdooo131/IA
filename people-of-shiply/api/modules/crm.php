@@ -203,17 +203,21 @@ function leadReminders(): void {
 function a_portfolio(): array {
   $u = requireUser(); need(can($u, 'crm.use') || can($u, 'deals.all'));
   $all = can($u, 'deals.all');
-  $rows = all('SELECT d.id, d.number, d.client, d.owner_id, d.contract_no, d.revision, d.verified_at, d.lead_id, d.data, l.monthly_volume, l.city, l.business_type, l.phone, l.contact_name
-    FROM deals d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.status = ?' . ($all ? '' : ' AND d.owner_id = ?') . ' ORDER BY d.verified_at DESC',
-    $all ? ['won'] : ['won', $u['id']]);
+  $rows = all('SELECT d.id, d.number, d.client, d.owner_id, d.am_id, d.contract_no, d.revision, d.verified_at, d.lead_id, d.data, l.monthly_volume, l.city, l.business_type, l.phone, l.contact_name
+    FROM deals d LEFT JOIN leads l ON l.id = d.lead_id WHERE d.status = ?' . ($all ? '' : ' AND (d.owner_id = ? OR d.am_id = ?)') . ' ORDER BY d.verified_at DESC',
+    $all ? ['won'] : ['won', $u['id'], $u['id']]);
+  $month = date('Y-m', strtotime('first day of last month'));
   foreach ($rows as &$r) {
     $data = json_decode((string) $r['data'], true) ?: [];
     $r['start'] = $data['k']['start'] ?? null;
     $r['owner'] = one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$r['owner_id']]);
+    $r['am'] = $r['am_id'] ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$r['am_id']]) : null;
+    $last = one('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 1', [$r['id']]);
+    $r['last_month'] = $last; $r['month_no'] = $last ? shipIndex((int) $r['id'], $last['month']) : 0;
     $r['monthly_volume'] = $r['monthly_volume'] === null ? null : (int) $r['monthly_volume'];
     unset($r['data']);
   }
-  return ['clients' => $rows, 'all' => $all, 'can_assign' => can($u, 'deals.manage'), 'people' => can($u, 'deals.manage') ? salesPeople() : []];
+  return ['clients' => $rows, 'all' => $all, 'can_assign' => can($u, 'deals.manage'), 'people' => can($u, 'deals.manage') ? salesPeople() : [], 'ams' => can($u, 'deals.manage') ? accountManagers() : []];
 }
 
 /** Hand a client (deal and its lead) to another salesperson. */

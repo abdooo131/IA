@@ -39,7 +39,11 @@ const DICT = {
   lt_bereavement: ['وفاة', 'Bereavement'], lt_hajj: ['حج', 'Hajj'], lt_exams: ['امتحانات', 'Exams'], lt_childbirth: ['وضع', 'Childbirth'],
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
   lr_embassy: ['خطاب سفارة', 'Embassy letter'], lr_insurance_statement: ['بيان تأميني', 'Insurance statement'],
-  role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'],
+  role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'], role_account_manager: ['مدير حسابات', 'Account manager'],
+  m_mymonth: ['شهري', 'My month'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'],
+  ws_verbal: ['لفت نظر شفهي', 'Verbal warning'], ws_written_1: ['إنذار كتابي أول', 'First written warning'], ws_written_2: ['إنذار كتابي تاني', 'Second written warning'], ws_final: ['إنذار نهائي', 'Final warning'], ws_termination: ['إنهاء خدمة', 'Termination'],
+  ph_new: ['عميل جديد', 'New merchant'], ph_portfolio: ['محفظة', 'Portfolio'], ph_ended: ['خلصت المدة', 'Window over'], ph_not_shipping: ['لسه مبدأش يشحن', 'Not shipping yet'],
+  wd_0: ['الأحد', 'Sunday'], wd_1: ['الاتنين', 'Monday'], wd_2: ['التلات', 'Tuesday'], wd_3: ['الأربع', 'Wednesday'], wd_4: ['الخميس', 'Thursday'], wd_5: ['الجمعة', 'Friday'], wd_6: ['السبت', 'Saturday'],
   step_manager: ['المدير المباشر', 'Line manager'], step_hr: ['الموارد البشرية', 'HR'], step_ceo: ['الرئيس التنفيذي', 'CEO'], step_finance: ['المالية', 'Finance'],
   days: ['يوم', 'days'], minutes: ['دقيقة', 'min'], egp: ['جنيه', 'EGP'],
 };
@@ -51,11 +55,15 @@ const ERR = {
   selfie_required: ['لازم صورة شخصية عشان تسجل الحضور', 'A selfie is needed to check in'], location_required: ['لازم تسمح بالموقع', 'Location permission is needed'],
   already_checked_out: ['سجلت انصرافك النهارده خلاص', 'You already checked out today'], missing_decision: ['اختار القرار', 'Choose a decision'], code_taken: ['الكود مستخدم قبل كده', 'Code already used'],
   bad_file_type: ['الملف لازم PDF أو صورة', 'File must be a PDF or image'], file_too_big: ['الملف أكبر من 10 ميجا', 'File is larger than 10 MB'], no_file: ['اختار ملف', 'Choose a file'],
+  leave_after_probation: ['الإجازة السنوية بتبدأ بعد فترة الاختبار', 'Annual leave starts after probation'], bad_job: ['الوظيفة دي مش في الهيكل', 'This job is not in the structure'],
+  bad_schedule: ['نظام العمل ده مش موجود', 'Unknown work pattern'], unknown_merchant: ['تاجر مش معروف', 'Unknown merchant'], not_a_number: ['مش رقم', 'Not a number'],
   wrong_pin: ['الرقم السري الحالي غلط', 'Current password is wrong'], bad_csrf: ['انتهت الجلسة، حدث الصفحة', 'Session expired, refresh the page'], server_error: ['حصل خطأ، جرب تاني', 'Something went wrong, try again'],
 };
 function t(k) { const v = DICT[k]; return v ? v[App.lang === 'en' ? 1 : 0] : k; }
 function L(ar, en) { return App.lang === 'en' ? (en || ar) : (ar || en); }
 function errMsg(code) {
+  if (code && code.startsWith('notice_days:')) { const n = code.split(':')[1]; return L(`الإجازة السنوية لازم تتطلب قبلها بـ ${n} أيام على الأقل`, `Annual leave must be requested at least ${n} days ahead`); }
+  if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
   if (code && code.startsWith('outside_site:')) { const [, m, s] = code.split(':'); return L(`انت برا نطاق الموقع. أقرب موقع ${s} على بعد ${m} متر`, `You are outside the site. Nearest site ${s} is ${m} m away`); }
   const v = ERR[code]; return v ? v[App.lang === 'en' ? 1 : 0] : (code || t('server_error'));
 }
@@ -150,9 +158,9 @@ function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.data
 /* ---------- menu ---------- */
 function menu() {
   const me = App.me, p = me.perms || [], r = me.role;
-  const sales = ['sales', 'sales_manager', 'ceo'].includes(r);
+  const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
   const items = [
-    { g: 'g_me', k: 'home', ic: '⌂' }, { g: 'g_me', k: 'attendance', ic: '◷', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: '✎', l: 'm_req' },
+    { g: 'g_me', k: 'home', ic: '⌂' }, { g: 'g_me', k: 'mymonth', ic: '★', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: '◷', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: '✎', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: '▤', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
     { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: '◔', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: '¤', l: 'm_slips' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
     { g: 'g_team', k: 'approvals', ic: '✓', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
@@ -161,7 +169,7 @@ function menu() {
     { g: 'g_sales', k: 'deals', ic: '◆', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'portfolio', ic: '▣', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'commission', ic: '%', l: 'm_comm', show: sales || p.includes('pay.view') },
-    { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' },
+    { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: '≡', l: 'm_ladder' },
     { g: 'g_people', k: 'company-attendance', ic: '◷', l: 'm_allatt', show: p.includes('attendance.all') },
     { g: 'g_people', k: 'payroll', ic: '¤', l: 'm_payroll', show: p.includes('pay.view') },
     { g: 'g_admin', k: 'announcements', ic: '✉', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: '⌖', l: 'm_sites', show: p.includes('sites.manage') },
@@ -202,7 +210,7 @@ App.render = function () {
   App.go();
 };
 App.refreshBadges = async function () {
-  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
+  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
 };
 App.go = async function () {
   const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
@@ -214,6 +222,10 @@ App.go = async function () {
   window.scrollTo(0, 0);
   try { await page(el, decodeURIComponent(arg || '')); } catch (e) { fail(e); el.innerHTML = `<div class="card empty">${esc(errMsg(e.code))}</div>`; }
 };
+function setRef(j) { App.levels = j.levels || []; App.jobs = j.job_titles || []; App.tracks = j.tracks || []; App.schedules = j.schedules || {}; }
+const gradeOf = c => (App.levels || []).find(l => l.code === c);
+const jobOf = k => (App.jobs || []).find(x => x.key === k);
+const trackOf = k => (App.tracks || []).find(x => x.key === k);
 function setTitle(s) { const el = $('#pageTitle'); if (el) el.textContent = s; document.title = s + ' · People of Shiply'; }
 
 /* ---------- login ---------- */
@@ -237,7 +249,7 @@ function bindLogin() {
     try {
       const j = await api('login', { code, pin });
       if (j.activate) return showActivate(code, pin.trim().toUpperCase());
-      App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
+      App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
     } catch (e) { fail(e); } finally { busy($('#lgo'), false); }
   };
   $('#lgo').onclick = go; $('#lp').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -252,7 +264,7 @@ function showActivate(code, activation) {
     const a = $('#p1').value, b = $('#p2').value;
     if (a !== b) return toast(L('الرقمين مش زي بعض', 'Passwords do not match'), true);
     busy($('#pgo'), true);
-    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
+    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
   };
 }
 
@@ -271,7 +283,7 @@ async function openNotifications() {
 /* ---------- start ---------- */
 App.start = async function () {
   window.addEventListener('hashchange', () => App.me && App.go());
-  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; App.levels = j.levels || []; if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
+  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; setRef(j); if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
   App.render();
   setInterval(() => App.me && App.refreshBadges(), 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

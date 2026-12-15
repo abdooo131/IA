@@ -8,6 +8,7 @@ function shiftFor(array $e, string $day): array {
   return [$e['shift_start'] ?: '09:00', $e['shift_end'] ?: '17:00'];
 }
 function lateMinutes(array $e, string $day, string $checkIn): int {
+  if (!empty(scheduleOf($e)['flex'])) return 0; // flexible hours: no start time, a weekly number of hours instead
   [$start] = shiftFor($e, $day);
   $diff = (int) floor((strtotime($checkIn) - strtotime("$day $start:00")) / 60);
   $grace = (int) (setting('attendance')['grace_minutes'] ?? 15);
@@ -24,7 +25,7 @@ function todayAttendance(array $u): array {
   $rec = one('SELECT id, day, check_in, check_out, in_distance, late_minutes, flags, source, in_site_id FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], today()]);
   if ($rec && $rec['in_site_id']) $rec['site'] = val('SELECT name FROM sites WHERE id = ?', [$rec['in_site_id']]);
   [$s, $e] = shiftFor($u, today());
-  return ['record' => $rec, 'shift' => [$s, $e], 'workday' => isWorkDay(today()), 'leave' => onLeave((int) $u['id'], today()),
+  return ['record' => $rec, 'shift' => [$s, $e], 'workday' => isWorkDay(today(), $u), 'schedule' => scheduleOf($u), 'leave' => onLeave((int) $u['id'], today()),
     'field_work' => (bool) $u['field_work'], 'selfie_required' => (bool) (setting('attendance')['selfie_required'] ?? true),
     'sites' => all('SELECT id, name, lat, lng, radius FROM sites WHERE active = 1')];
 }
@@ -78,11 +79,16 @@ function attSummary(int $empId, string $month): array {
   $e = employeeRow($empId);
   $recs = [];
   foreach (all('SELECT * FROM attendance WHERE employee_id = ? AND day LIKE ? ORDER BY day', [$empId, "$month-%"]) as $r) $recs[$r['day']] = $r;
-  $days = []; $sum = ['present' => 0, 'late' => 0, 'late_minutes' => 0, 'absent' => 0, 'leave' => 0, 'missing_out' => 0, 'workdays' => 0];
+  $days = []; $sum = ['present' => 0, 'late' => 0, 'late_minutes' => 0, 'absent' => 0, 'leave' => 0, 'missing_out' => 0, 'workdays' => 0, 'hours' => 0.0, 'due_days' => 0];
   $last = min(date('Y-m-t', strtotime("$month-01")), today());
+  // days before the company started checking in with the system are not counted (no absence, no lateness)
+  static $goLiveCache = null; $goLive = $goLiveCache ??= (string) (val('SELECT MIN(day) FROM attendance') ?? '9999-12-31');
   for ($d = "$month-01"; $d <= $last; $d = date('Y-m-d', strtotime("$d +1 day"))) {
     if ($e['hire_date'] && $d < $e['hire_date']) continue;
-    $wd = isWorkDay($d); $lv = onLeave($empId, $d); $r = $recs[$d] ?? null;
+    if ($d < $goLive) { $days[] = ['day' => $d, 'state' => 'not_yet', 'leave_type' => null, 'check_in' => null, 'check_out' => null, 'late_minutes' => 0, 'flags' => '', 'distance' => null, 'id' => null, 'has_selfie' => false, 'source' => null]; continue; }
+    $wd = isWorkDay($d, $e); $lv = onLeave($empId, $d); $r = $recs[$d] ?? null;
+    if ($r && $r['check_in'] && $r['check_out']) $sum['hours'] += max(0, (strtotime($r['check_out']) - strtotime($r['check_in'])) / 3600);
+    if ($wd && !$lv && $d <= today()) $sum['due_days']++;
     $state = !$wd ? 'off' : ($lv ? 'leave' : ($r && ($r['check_in'] || $r['source'] === 'wfh') ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($d === today() ? 'pending' : 'absent')));
     if ($wd) $sum['workdays']++;
     if ($state === 'present' || $state === 'late') $sum['present']++;
@@ -95,6 +101,10 @@ function attSummary(int $empId, string $month): array {
   }
   $sum['late_allowed'] = (int) (setting('attendance')['late_allowed_per_month'] ?? 3);
   $sum['rate'] = $sum['workdays'] ? round(100 * ($sum['present'] + $sum['leave']) / $sum['workdays']) : 100;
+  // flexible hours: hours owed = working days so far (not on leave) × weekly hours ÷ 5
+  $sch = scheduleOf($e); $sum['flex'] = !empty($sch['flex']);
+  $sum['hours'] = round($sum['hours'], 1);
+  $sum['hours_required'] = $sum['flex'] ? round($sum['due_days'] * (float) ($sch['weekly_hours'] ?? 40) / 5, 1) : null;
   return ['days' => $days, 'summary' => $sum];
 }
 function a_attMonth(): array {
@@ -112,7 +122,7 @@ function a_attDay(): array {
   foreach ($people as $e) {
     $r = one('SELECT a.*, s.name AS site FROM attendance a LEFT JOIN sites s ON s.id = a.in_site_id WHERE a.employee_id = ? AND a.day = ?', [$e['id'], $day]);
     $lv = onLeave((int) $e['id'], $day);
-    $state = !isWorkDay($day) ? 'off' : ($lv ? 'leave' : ($r && $r['check_in'] ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($r && $r['source'] === 'wfh' ? 'present' : ($day === today() ? 'not_yet' : 'absent'))));
+    $state = !isWorkDay($day, $e) ? 'off' : ($lv ? 'leave' : ($r && $r['check_in'] ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($r && $r['source'] === 'wfh' ? 'present' : ($day === today() ? 'not_yet' : 'absent'))));
     $out[] = ['id' => $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'state' => $state, 'leave_type' => $lv, 'check_in' => $r['check_in'] ?? null,
       'check_out' => $r['check_out'] ?? null, 'late_minutes' => (int) ($r['late_minutes'] ?? 0), 'site' => $r['site'] ?? null, 'distance' => $r['in_distance'] ?? null,
       'lat' => $r['in_lat'] ?? null, 'lng' => $r['in_lng'] ?? null, 'flags' => $r['flags'] ?? '', 'att_id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie'])];
@@ -131,12 +141,12 @@ function a_selfie(): void {
 
 /** In app reminders; with a cron job (api/?a=cron&key=...) every 5 minutes they arrive on time. */
 function attendanceReminders(): void {
-  $day = today(); if (!isWorkDay($day)) return;
+  $day = today();
   $cfg = setting('attendance'); $logKey = 'remind_' . $day; $log = setting($logKey, []);
   $nowTs = time(); $changed = false;
   $mark = function (int $id, string $k) use (&$log, &$changed): bool { if (in_array($k, $log[$id] ?? [], true)) return false; $log[$id][] = $k; $changed = true; return true; };
   foreach (all("SELECT * FROM employees WHERE status != 'left'") as $e) {
-    if (onLeave((int) $e['id'], $day)) continue;
+    if (!isWorkDay($day, $e) || onLeave((int) $e['id'], $day) || !empty(scheduleOf($e)['flex'])) continue; // flexible hours get no start time reminders
     [$s, $en] = shiftFor($e, $day);
     $start = strtotime("$day $s:00"); $end = strtotime("$day $en:00");
     $r = one('SELECT check_in, check_out, source FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $day]);

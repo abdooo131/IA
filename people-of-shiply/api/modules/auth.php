@@ -31,7 +31,10 @@ function a_load(): array {
       ['people.view', 'people.edit', 'pay.view', 'docs.issue', 'docs.verify', 'policies.manage', 'sites.manage', 'audit.view', 'settings.manage', 'attendance.all', 'announce', 'deals.use', 'deals.all', 'deals.manage', 'crm.use', 'crm.all', 'kpi.manage', 'pay.run'],
       fn($p) => can($u, $p)))];
     $out['company'] = setting('company');
-    $out['levels'] = array_map(fn($l) => ['code' => $l['code'], 'title' => $l['title'], 'title_ar' => $l['title_ar']], setting('levels') ?? []);
+    $out['levels'] = setting('levels') ?? [];
+    $out['job_titles'] = setting('job_titles') ?? [];
+    $out['tracks'] = setting('tracks') ?? [];
+    $out['schedules'] = setting('schedules') ?? [];
     $out['unread'] = (int) val('SELECT COUNT(*) FROM notifications WHERE employee_id = ? AND read_at IS NULL', [$u['id']]);
     $out['inbox'] = count(inboxFor($u));
     $out['pending_policies'] = count(pendingPolicies($u));
