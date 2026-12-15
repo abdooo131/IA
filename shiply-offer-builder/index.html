@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Shiply Offer Builder</title>
-<meta name="claude:search" content="A tool for building Shiply shipping price offers for client companies. You type delivery prices per zone, fees and terms in a form on the left, and a blue and lime branded slide presentation builds live on the right, in English, Arabic or both. It exports the deck as a PDF and can present it full screen, like a quote or proposal generator.">
+<style id="pageSize">@page{size:1920px 1080px;margin:0}</style>
+<meta name="claude:search" content="A tool for building Shiply shipping price offers and service agreements for client companies. You type delivery prices per zone, fees and terms in a form on the left, and a blue and lime branded slide presentation builds live on the right, in English, Arabic or both. A second mode builds a bilingual A4 contract with the prices as an annex. It exports PDF and can present it full screen, like a quote or proposal generator.">
 <link rel="icon" href="assets/s-mark.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,14 +16,15 @@
 <div id="app">
   <aside id="editor">
     <header class="ed-head">
-      <div class="brand"><img src="assets/s-mark.png" alt=""><span>hiply</span><em>Offer Builder</em></div>
+      <div class="brand"><img src="assets/s-mark.png" alt=""><span>hiply</span><em>Offers &amp; contracts</em></div>
       <div class="ed-actions">
         <button class="btn ghost" id="btnPresent" title="Present full screen">▶ Present</button>
         <button class="btn primary" id="btnPdf" title="Export PDF">Export PDF</button>
       </div>
     </header>
+    <div class="mode-bar"><div class="seg" id="modeSeg"><button data-mode="offer" class="on">Offer builder</button><button data-mode="contract">Contract builder</button></div></div>
     <div class="saved-bar">
-      <select id="savedList"><option value="">Saved offers…</option></select>
+      <select id="savedList"><option value="">Saved…</option></select>
       <button class="btn small" id="btnSave">Save</button>
       <button class="btn small ghost" id="btnNew">New</button>
       <button class="btn small ghost" id="btnDelete">Delete</button>
@@ -46,6 +48,7 @@
 </div>
 
 <div id="printDeck"></div>
+<script src="contract.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

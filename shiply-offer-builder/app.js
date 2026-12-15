@@ -10,6 +10,8 @@ const STORE_SAVED = 'shiply_offers_saved_v1';
 function defaults() {
   return {
     lang: 'bi',
+    mode: 'offer',
+    contract: contractDefaults(),
     client: { name: 'Client Company', logo: '' },
     offer: {
       title: 'E-commerce Last Mile Offer', titleAr: 'عرض الشحن للتجارة الإلكترونية',
@@ -364,6 +366,16 @@ function scale() {
 }
 const NAMES = { cover: 'Cover', about: 'Services', delivery: 'Delivery offer', sizes: 'Size fees', bulky: 'Light bulky', zones: 'Zone coverage', remote: 'Remote areas', cod: 'COD fees', extras: 'Value added', insurance: 'Insurance', terms: 'Terms', closing: 'Closing' };
 function renderDeck() {
+  document.body.dataset.mode = S.mode;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === S.mode));
+  if (S.mode === 'contract') {
+    const pages = buildContractPages();
+    const k = Math.min(1.25, Math.max(0.3, (document.getElementById('preview').clientWidth - 60) / 794 * Number(document.getElementById('zoom').value) / 100 * 0.75));
+    deck.innerHTML = pages.map((p, i) => `<div class="slide-wrap"><div class="slide-tag">Page ${i + 1}</div><div class="slide-holder" style="width:${794 * k}px;height:${1123 * k}px">${p}</div></div>`).join('');
+    deck.querySelectorAll('.page').forEach(el => { el.style.transform = `scale(${k})`; });
+    document.getElementById('slideCount').textContent = `Contract · ${pages.length} pages · ${S.contract.party.name || S.client.name}`;
+    return;
+  }
   const sl = buildSlides(), k = scale();
   deck.innerHTML = sl.map((s, i) => `<div class="slide-wrap"><div class="slide-tag">${i + 1} · ${NAMES[s.key]}</div><div class="slide-holder" style="width:${1920 * k}px;height:${1080 * k}px">${s.html}</div></div>`).join('');
   deck.querySelectorAll('.slide').forEach(el => { el.style.transform = `scale(${k})`; });
@@ -395,7 +407,8 @@ function list(key, render, blank, addLabel) {
 
 function renderForm() {
   const open = new Set([...form.querySelectorAll('details[open]')].map(d => d.dataset.sec));
-  if (!form.children.length) ['client', 'delivery'].forEach(x => open.add(x));
+  if (!form.children.length || form.dataset.mode !== S.mode) ['client', 'delivery', 'c-main'].forEach(x => open.add(x));
+  form.dataset.mode = S.mode;
   const zs = S.zones;
 
   const priceGrid = `<div class="price-wrap"><table class="pgrid"><tr><th>Service</th>${zs.map((z, j) => `<th title="${esc(z.en)}">Z${j + 1} ${esc(z.en.split(/[ ,&]/)[0])}</th>`).join('')}<th></th></tr>
@@ -404,8 +417,8 @@ function renderForm() {
     <details style="margin-bottom:10px"><summary class="hint" style="cursor:pointer">Arabic service names</summary>${S.services.map((s, i) => F(`services.${i}.ar`, s.en, { ar: true })).join('')}</details>
     <button class="add" data-add="services" data-blank='${esc(JSON.stringify({ en: 'New service', ar: '', prices: zs.map(() => '') }))}'>+ Add service row</button>`;
 
-  const html = [
-    sec('client', 1, 'Client & offer', `
+  const parts = [
+    sec('client', 1, S.mode === 'contract' ? 'Client & language' : 'Client & offer', `
       <div class="fld"><span>Presentation language</span><div class="seg" id="langSeg">
         ${[['en', 'English'], ['bi', 'English + Arabic'], ['ar', 'Arabic']].map(([k, l]) => `<button data-lang="${k}" class="${S.lang === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
       <div class="grid2">
@@ -439,7 +452,8 @@ function renderForm() {
     sec('about', 11, 'Services intro slide', list('about', p => `<div class="grid2">${F(p + '.en', 'Title')}${F(p + '.ar', 'Title (AR)', { ar: true })}${F(p + '.dEn', 'Text', { type: 'textarea' })}${F(p + '.dAr', 'Text (AR)', { type: 'textarea', ar: true })}</div>`, { en: '', ar: '', dEn: '', dAr: '' }, 'Add item')),
     sec('closing', 12, 'Closing & contact', `<div class="grid2">${F('closing.title', 'Title')}${F('closing.titleAr', 'Title (AR)', { ar: true })}${F('closing.msg', 'Message')}${F('closing.msgAr', 'Message (AR)', { ar: true })}${F('closing.name', 'Account manager')}${F('closing.role', 'Role')}${F('closing.phone', 'Phone')}${F('closing.email', 'Email')}${F('closing.web', 'Website')}</div>`),
     sec('cover', 13, 'Cover & slide list', `<p class="hint">Turn slides on or off.</p><div class="grid2">${Object.keys(S.slides).map(k => `<label class="toggle"><input type="checkbox" data-slide="${k}" ${S.slides[k] ? 'checked' : ''}> ${NAMES[k]}</label>`).join('')}</div>`)
-  ].join('');
+  ];
+  const html = S.mode === 'contract' ? parts[0] + contractSections() : parts.join('');
   form.innerHTML = html;
   form.querySelectorAll('details.sec').forEach(d => { if (open.has(d.dataset.sec)) d.open = true; });
 }
@@ -454,6 +468,7 @@ form.addEventListener('input', e => {
   scheduleRender();
 });
 form.addEventListener('change', e => {
+  if (e.target.dataset.bool) { setPath(e.target.dataset.bool, e.target.checked); scheduleRender(); return; }
   const sl = e.target.dataset.slide;
   if (sl) { S.slides[sl] = e.target.checked; form.querySelectorAll(`[data-slide="${sl}"]`).forEach(x => x.checked = e.target.checked); scheduleRender(); }
   if (e.target.id === 'logoUp' && e.target.files[0]) {
@@ -534,7 +549,7 @@ const savedSel = document.getElementById('savedList');
 function savedAll() { return load(STORE_SAVED) || {}; }
 function refreshSaved(sel) {
   const all = savedAll();
-  savedSel.innerHTML = `<option value="">Saved offers (${Object.keys(all).length})…</option>` +
+  savedSel.innerHTML = `<option value="">Saved (${Object.keys(all).length})…</option>` +
     Object.keys(all).sort().map(k => `<option ${k === sel ? 'selected' : ''}>${esc(k)}</option>`).join('');
 }
 document.getElementById('btnSave').onclick = async () => {
@@ -564,12 +579,15 @@ document.getElementById('fileImport').onchange = e => {
 };
 
 /* ---------------- PDF ---------------- */
+function exportPages() { return S.mode === 'contract' ? buildContractPages() : buildSlides().map(s => s.html); }
+function pdfName() { return S.mode === 'contract' ? `Shiply agreement ${S.contract.party.name || S.client.name}` : `Shiply offer ${S.client.name}`; }
 document.getElementById('btnPdf').onclick = async () => {
   if (hosted) return makePdf();
   const pd = document.getElementById('printDeck');
-  pd.innerHTML = buildSlides().map(s => s.html).join('');
+  pd.innerHTML = exportPages().join('');
+  document.getElementById('pageSize').textContent = S.mode === 'contract' ? '@page{size:A4;margin:0}' : '@page{size:1920px 1080px;margin:0}';
   const old = document.title;
-  document.title = `Shiply offer · ${S.client.name}`;
+  document.title = pdfName();
   await document.fonts.ready;
   await Promise.all([...pd.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
   window.print();
@@ -585,25 +603,27 @@ async function makePdf() {
     if (!window.html2canvas) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
     if (!window.jspdf) await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:-30000px;top:0;width:1920px';
+    const A4 = S.mode === 'contract', W = A4 ? 794 : 1920, H = A4 ? 1123 : 1080, sc = A4 ? 2 : 1;
+    box.style.cssText = `position:fixed;left:-30000px;top:0;width:${W}px`;
     box.className = 'capture';
-    box.innerHTML = buildSlides().map(s => s.html).join('');
+    box.innerHTML = exportPages().join('');
     document.body.appendChild(box);
     await document.fonts.ready;
     const imgs = [...box.querySelectorAll('img')];
     await Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
     const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'px', format: [1920, 1080], hotfixes: ['px_scaling'], compress: true });
+    const ori = A4 ? 'portrait' : 'landscape';
+    const doc = new jsPDF({ orientation: ori, unit: 'px', format: [W, H], hotfixes: ['px_scaling'], compress: true });
     const slides = [...box.children];
     for (let i = 0; i < slides.length; i++) {
-      btn.textContent = `Slide ${i + 1} / ${slides.length}`;
-      const c = await html2canvas(slides[i], { scale: 1, useCORS: true, backgroundColor: '#ffffff', width: 1920, height: 1080, logging: false });
-      if (i) doc.addPage([1920, 1080], 'landscape');
-      doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, 1920, 1080);
+      btn.textContent = `Page ${i + 1} / ${slides.length}`;
+      const c = await html2canvas(slides[i], { scale: sc, useCORS: true, backgroundColor: '#ffffff', width: W, height: H, logging: false });
+      if (i) doc.addPage([W, H], ori);
+      doc.addImage(c.toDataURL('image/jpeg', 0.9), 'JPEG', 0, 0, W, H);
     }
     box.remove();
     btn.textContent = 'Saving…';
-    await saveFile(`Shiply offer ${S.client.name}.pdf`, doc.output('blob'), 'application/pdf');
+    await saveFile(`${pdfName()}.pdf`, doc.output('blob'), 'application/pdf');
   } catch (e) { console.error(e); say('Could not build the PDF. Please try again.'); }
   btn.disabled = false; btn.textContent = label;
 }
@@ -635,6 +655,11 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('fullscreenchange', () => { if (!pr.hidden) pShow(); });
 window.addEventListener('resize', () => { if (!pr.hidden) pShow(); });
+
+document.getElementById('modeSeg').addEventListener('click', e => {
+  const m = e.target.dataset.mode; if (!m || m === S.mode) return;
+  S.mode = m; renderForm(); scheduleRender(); renderDeck();
+});
 
 /* ---------------- boot ---------------- */
 renderForm();

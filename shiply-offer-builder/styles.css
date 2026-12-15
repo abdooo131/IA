@@ -154,13 +154,13 @@ table.pgrid td:first-child input{width:130px;text-align:left}
 
 /* ============ PRINT ============ */
 #printDeck{display:none}
-@page{size:1920px 1080px;margin:0}
 @media print{
   html,body{background:#fff;height:auto}
   #app,#presenter{display:none!important}
   #printDeck{display:block}
-  #printDeck .slide{page-break-after:always;break-after:page}
-  #printDeck .slide:last-child{page-break-after:auto;break-after:auto}
+  #printDeck .page{height:1122px}
+  #printDeck .slide,#printDeck .page{page-break-after:always;break-after:page}
+  #printDeck .slide:last-child,#printDeck .page:last-child{page-break-after:auto;break-after:auto}
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 }
 
@@ -175,3 +175,66 @@ table.pgrid td:first-child input{width:130px;text-align:left}
 .capture .slide *{letter-spacing:0!important}
 .capture .card{box-shadow:none!important;border:1px solid #DCE3F7}
 .capture .on-dark .card{border-color:transparent}
+
+/* mode switch */
+.mode-bar{padding:10px 18px 0}
+.mode-bar .seg{width:100%;display:flex}
+.mode-bar .seg button{flex:1;padding:10px}
+body[data-mode=contract] #btnPresent{display:none}
+
+/* ============ CONTRACT PAGES (A4 at 96dpi) ============ */
+.page{width:794px;height:1123px;background:#fff;position:relative;overflow:hidden;color:var(--ink);font:11px/1.5 Inter,sans-serif;display:flex;flex-direction:column}
+.slide-holder .page{transform-origin:0 0;position:absolute;left:0;top:0}
+.page .ar,.page.rtl{font-family:Cairo,sans-serif}
+.page.rtl{direction:rtl}
+.ph{height:64px;flex:none;background:var(--blue);display:flex;align-items:center;justify-content:space-between;padding:0 44px;border-bottom:5px solid var(--lime)}
+.ph .logo{font-size:26px;direction:ltr}
+.ph-r{color:#fff;font:600 12px Inter;text-align:right;line-height:1.35}
+.page.rtl .ph-r{text-align:left}
+.ph-r .ar{font-family:Cairo}
+.ph-r small{display:block;color:var(--lime);font-weight:700;font-size:11px}
+.pb{flex:1;padding:26px 44px 10px;overflow:hidden}
+.pf{height:42px;flex:none;border-top:1px solid var(--line);margin:0 44px;display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:9.5px}
+.pf .ini{display:flex;align-items:center;gap:6px}
+.pf .ini i{display:inline-block;width:46px;height:18px;border-bottom:1px solid #9aa3c4}
+.c-title{padding:6px 0 14px;border-bottom:2px solid var(--blue);margin-bottom:14px}
+.c-big{font:700 30px 'League Spartan';color:var(--navy);line-height:1.1}
+.c-big.ar{font:800 24px Cairo;color:var(--blue);margin-top:4px}
+.page:not(.rtl) .c-big.ar{direction:rtl;text-align:left}
+.c-meta{margin-top:8px;color:var(--muted);font-size:11px}
+.c-meta b{color:var(--navy)}
+.c-row{display:grid;grid-template-columns:1fr 1fr;gap:26px;padding:7px 0}
+.c-row.one{grid-template-columns:1fr}
+.c-row .ar{direction:rtl;text-align:right;font-family:Cairo;font-size:11.5px}
+.page.rtl .c-row.one.ar{direction:rtl}
+.c-intro{color:var(--ink);font-size:11.5px}
+.c-parties{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:8px 0}
+.c-party,.c-sig{background:var(--soft);border-radius:10px;padding:12px 14px}
+.c-party-h{font:700 12px Inter;color:var(--blue);margin-bottom:6px}
+.c-party-h .ar,.c-kv .ar{font-family:Cairo;color:var(--muted);font-weight:600}
+.c-kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed #D5DCF2;font-size:10.5px}
+.c-kv:last-child{border-bottom:none}
+.c-kv span{color:var(--muted);flex:none}
+.c-kv b{color:var(--navy);font-weight:600;text-align:end;min-width:0}
+.blank{display:inline-block;min-width:110px;border-bottom:1px solid #9aa3c4;height:1.1em;vertical-align:bottom}
+.c-clause{border-top:1px solid var(--line);padding:10px 0}
+.c-cl,.c-zone{display:flex;gap:10px;align-items:flex-start}
+.c-n{flex:none;width:22px;height:22px;border-radius:7px;background:var(--lime);color:var(--navy);display:grid;place-items:center;font:800 12px 'League Spartan'}
+.c-cl h3,.c-zone h3{margin:1px 0 3px;font:700 12.5px Inter;color:var(--navy)}
+.ar .c-cl h3,.ar .c-zone h3,.ar h2{font-family:Cairo}
+.c-cl p,.c-zone p{margin:0;text-align:justify}
+.ar .c-cl p{text-align:justify}
+.c-cl p b{color:var(--blue);font-weight:700}
+.c-sigs{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.c-line{margin-top:22px;border-bottom:1px solid #9aa3c4;padding-bottom:3px;color:var(--muted);font-size:10px}
+.c-h1{font:700 20px 'League Spartan';color:var(--navy);margin:0 0 2px}
+.ar .c-h1{font:800 17px Cairo;color:var(--blue)}
+.c-h3{font:700 13px Inter;color:var(--blue);margin:12px 0 0}
+.ar .c-h3{font:700 13px Cairo}
+.c-note,.c-bullet{color:var(--muted);font-size:10.5px;padding:3px 0}
+.c-tbl{width:100%;border-collapse:collapse;table-layout:fixed;margin:6px 0 4px;font-size:10.5px}
+.c-tbl th{background:var(--soft);color:var(--navy);font-weight:700;font-size:9.5px;padding:6px 4px;border-bottom:2px solid var(--blue);text-align:center;line-height:1.25}
+.c-tbl td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center;font-weight:600;color:var(--navy)}
+.c-tbl td.l{text-align:start;font-weight:700}
+.c-tbl .ar{display:block;font-family:Cairo;font-weight:600;color:var(--muted);font-size:.95em}
+.capture .page *{letter-spacing:0!important}
