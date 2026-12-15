@@ -1,6 +1,6 @@
 /* People of Shiply · core: api, language, router, layout, dialogs */
 'use strict';
-const App = { me: null, csrf: '', lang: localStorage.getItem('pos_lang') || 'ar', pages: {}, route: '', badges: {} };
+const App = { me: null, csrf: '', lang: localStorage.getItem('pos_lang') || 'en', pages: {}, route: '', badges: {} };
 
 /* ---------- language ---------- */
 const DICT = {

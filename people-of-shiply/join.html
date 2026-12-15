@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -86,7 +86,7 @@ const T = {
     done: 'We got your details!', doneSub: 'Someone from our sales team will call you soon.', e_missing_company: 'Please enter the company name', e_missing_name: 'Please enter your name',
     e_bad_phone: 'The mobile number is not valid', e_bad_email: 'The email is not valid', e_too_many: 'Too many requests from this device. Try again in an hour.', e_closed: 'The form is closed right now.', e_x: 'Something went wrong. Please try again.', other: 'عربي' },
 };
-let lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ar';
+let lang = new URLSearchParams(location.search).get('lang') === 'ar' ? 'ar' : 'en';
 const $ = s => document.querySelector(s);
 function paint() {
   document.documentElement.lang = lang; document.documentElement.dir = document.body.dir = lang === 'ar' ? 'rtl' : 'ltr';
