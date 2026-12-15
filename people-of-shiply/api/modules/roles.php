@@ -39,6 +39,7 @@ const FIXED_RULES = [
   ['Payroll: finance prepares it, the CEO approves it, then payslips are released.', 'المرتبات: المالية بتجهز، المدير التنفيذي بيوافق، وبعدها القسائم بتظهر.'],
   ['Only the CEO gives or removes HR, finance, admin or CEO powers, and only the CEO changes a CEO account.', 'المدير التنفيذي بس هو اللي بيدي أو بيشيل صلاحيات الموارد البشرية والمالية والإدارة، وهو بس اللي بيعدل حساب المدير التنفيذي.'],
   ['Line managers see their own team: attendance, requests and files, without bank account or health details.', 'المدير المباشر بيشوف فريقه بس: الحضور والطلبات والملفات، من غير الحساب البنكي أو البيانات الصحية.'],
+  ['Only the CEO gives one person extra powers on top of their role; preparing payroll is never given this way.', 'المدير التنفيذي بس هو اللي بيدي شخص واحد صلاحيات زيادة على دوره؛ تجهيز المرتبات عمره ما بيتدى بالطريقة دي.'],
   ['Contract changes and final settlements need the CEO.', 'تعديل العقود والتسوية النهائية محتاجين المدير التنفيذي.'],
   ['Everyone always sees their own pay, attendance, warnings and documents.', 'كل واحد دايما بيشوف مرتبه وحضوره وإنذاراته ومستنداته.'],
 ];
@@ -58,7 +59,11 @@ function a_roles(): array {
   $roles = [];
   foreach (ROLES as $r) $roles[] = ['key' => $r, 'label' => ROLE_INFO[$r][0], 'label_ar' => ROLE_INFO[$r][1], 'about' => ROLE_INFO[$r][2],
     'privileged' => in_array($r, PRIVILEGED_ROLES, true), 'people' => array_values(array_filter($people, fn($p) => $p['role'] === $r))];
-  return ['roles' => $roles, 'perms' => $perms, 'fixed' => FIXED_RULES, 'can_edit' => $u['role'] === 'ceo',
+  $extras = [];
+  foreach (all("SELECT id, code, name, name_ar, title, role, extra_perms FROM employees WHERE status != 'left' AND extra_perms IS NOT NULL AND extra_perms NOT IN ('', '[]') ORDER BY code") as $p)
+    $extras[] = ['id' => (int) $p['id'], 'code' => $p['code'], 'name' => $p['name'], 'name_ar' => $p['name_ar'], 'title' => $p['title'], 'role' => $p['role'], 'perms' => json_decode((string) $p['extra_perms'], true) ?: []];
+  return ['roles' => $roles, 'perms' => $perms, 'fixed' => FIXED_RULES, 'can_edit' => $u['role'] === 'ceo', 'extras' => $extras, 'all_people' => $people,
+    'grantable' => array_values(array_diff(array_keys(PERM_INFO), ['pay.run'])),
     'can_assign' => can($u, 'people.edit'), 'changed' => (bool) (setting('perm_overrides') ?: [])];
 }
 
@@ -76,6 +81,21 @@ function a_rolesSave(): array {
   setSetting('perm_overrides', $ov);
   permMap(true);
   audit('role_power_changed', $role, ['perm' => $perm, 'on' => $on]);
+  return a_roles();
+}
+
+/** Give one person extra powers on top of their role, for example a finance team member who only enters KPI numbers. CEO only, never yourself, never payroll preparation. */
+function a_personPerms(): array {
+  $u = requireUser(); if ($u['role'] !== 'ceo') fail('ceo_only', 403);
+  $e = employeeRow((int) arg('id'));
+  if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
+  $want = array_values(array_unique(array_intersect((array) arg('perms', []), array_diff(array_keys(PERM_INFO), ['pay.run']))));
+  $old = json_decode((string) ($e['extra_perms'] ?? ''), true) ?: [];
+  update('employees', (int) $e['id'], ['extra_perms' => $want ? json_encode($want) : null]);
+  audit('person_perms_changed', $e['code'], ['from' => $old, 'to' => $want]);
+  $added = array_diff($want, $old); $removed = array_diff($old, $want);
+  if ($added || $removed) notify((int) $e['id'], 'Your access in People of Shiply changed',
+    ($added ? 'Added: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $added)) . '. ' : '') . ($removed ? 'Removed: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $removed)) . '.' : ''), '#/home');
   return a_roles();
 }
 

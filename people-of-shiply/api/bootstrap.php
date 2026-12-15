@@ -140,7 +140,9 @@ function permMap(bool $fresh = false): array {
   return $m;
 }
 function can(array $u, string $perm): bool {
-  return in_array($u['role'], permMap()[$perm] ?? [], true);
+  if (in_array($u['role'], permMap()[$perm] ?? [], true)) return true;
+  // extra powers the CEO gave this one person, on top of their role (never preparing payroll)
+  return $perm !== 'pay.run' && !empty($u['extra_perms']) && in_array($perm, json_decode((string) $u['extra_perms'], true) ?: [], true);
 }
 /** Is $u allowed to see employee $e (self, line above, HR/CEO/admin/finance) */
 function canSeeEmployee(array $u, array $e): bool {

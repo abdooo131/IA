@@ -32,6 +32,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 A reset signs the person out everywhere; access ends on the last working day.
 * 🟦 Refuses to start on a real server without its own config.php.
 * 🟦 Roles and access page: what each of the 8 roles can see and do, who holds each role, the fixed safety rules. The CEO switches powers on or off per role (CEO powers can be added, never removed; payroll stays finance then CEO). HR changes a person's role there; HR, finance, admin and CEO roles only by the CEO. Every change is in the audit log.
+* 🟦 Extra access for one person: on the Roles page the CEO can give one person a power on top of their role (for example a finance team member who only enters KPI numbers), without changing their role. CEO only, never to themselves, never payroll preparation; the person is told and it is in the audit log. Tested.
 * 🟦 A page outside a person's work opens a kind "not part of your work" note instead of the page (tested as all 10 demo employees).
 * 🟨 Password reset by the employee themselves: today HR makes a new activation code. Needs reset by SMS or email.
 * 🟨 Two step sign in for CEO, finance and HR: not built.
@@ -176,7 +177,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 ## 13. Reports and records
 
 * 🟦 Audit log of every important action.
-* ⬜ Reports with export: headcount, turnover, attendance, leave owed, commission statement, people list.
+* 🟦 Reports page with CSV export, each tab only for the roles that need it: People (headcount, joiners, leavers, probation, unsigned contracts, missing papers) for CEO and HR; Attendance (per person tiers, absences, no shows, leave, rate) for CEO and HR, a manager sees their team; Leave and requests (by type, time to decide, waiting over 3 days) for CEO and HR; Pay (12 months totals, change against last month, commission, KPI bonus, advances outstanding) for CEO and finance only; Sales (stages, owners, win rate, expected revenue of the pipeline, expected against actual for won clients) for CEO and sales manager, a salesperson sees only their own; Discipline for CEO and HR. Salaries never appear outside Pay. Every export is in the audit log. Tested for all 10 roles on phone and desktop in both languages.
+* 🟨 Reports: CSV column headers are English only, and leads by stage is today's snapshot. Not yet tested on MySQL.
 * ⬜ Audit log date filter and record of who looked at salaries.
 
 ## 14. Going live
@@ -191,6 +193,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Extra access for one person built and tested (section 1), on the CEO's request.
+* 2026-12-16: Reports page with CSV export built and tested (section 13).
 * 2026-12-16: CEO confirmed revenue per shipment for leads and the papers list; medical fitness certificate added to the papers (section 7). Papers test passed.
 * 2026-12-16: Personal papers file built and tested (section 7): uploads with hand typed details, HR check, hard copy receipt with numbers, printable cover with seal and checklist, expiry reminders. Expected revenue on every lead (section 11). Papers, CRM and security tests passed.
 * 2026-12-15: Three reviewers (security red team, HR and pay logic, everyday use by role) tested the system as every role. Fixed the proved attacks (section 1), the lost pay carry forward, the empty settlement date, automatic warnings giving 0 days to appeal (now 5 working days), a second advance while one is still being repaid, WFH far in the past, and anonymous Speak up writing to the audit log. New items marked needs edits in sections 1, 4 and 10. Security, roles, CRM, cases, pay, Speak up and screen tests passed.

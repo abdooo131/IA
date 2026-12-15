@@ -15,7 +15,7 @@ $ROUTES = [
   'crmReport' => ['a_crmReport', true, false], 'leadImport' => ['a_leadImport', true, true], 'client' => ['a_client', true, false], 'clientNote' => ['a_clientNote', true, true],
   'speakupSend' => ['a_speakupSend', true, true], 'speakupMine' => ['a_speakupMine', true, false], 'speakupFollow' => ['a_speakupFollow', true, true],
   'speakupReply' => ['a_speakupReply', true, true], 'speakupInbox' => ['a_speakupInbox', true, false], 'speakupAct' => ['a_speakupAct', true, true], 'speakupSetting' => ['a_speakupSetting', true, true],
-  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true],
+  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true], 'personPerms' => ['a_personPerms', true, true],
   'load' => ['a_load', false, false], 'login' => ['a_login', false, true], 'activate' => ['a_activate', false, true], 'logout' => ['a_logout', true, true],
   'changePin' => ['a_changePin', true, true], 'setLang' => ['a_setLang', true, true], 'home' => ['a_home', true, false],
   'employees' => ['a_employees', true, false], 'employee' => ['a_employee', true, false], 'employeeSave' => ['a_employeeSave', true, true],
@@ -48,6 +48,7 @@ $ROUTES = [
   'kpiTargets' => ['a_kpiTargets', true, true], 'structure' => ['a_structure', true, false], 'planTemplate' => ['a_planTemplate', true, false],
   'merchantUpload' => ['a_merchantUpload', true, true], 'merchants' => ['a_merchants', true, false], 'dealAm' => ['a_dealAm', true, true],
   'warnings' => ['a_warnings', true, false], 'warningIssue' => ['a_warningIssue', true, true], 'warningAck' => ['a_warningAck', true, true],
+  'reports' => ['a_reports', true, false], 'reportsCsv' => ['a_reportsCsv', true, false],
   'papers' => ['a_papers', true, false], 'papersBoard' => ['a_papersBoard', true, false], 'paperUpload' => ['a_paperUpload', true, true],
   'paperFile' => ['a_paperFile', true, false], 'paperCheck' => ['a_paperCheck', true, true], 'paperReceive' => ['a_paperReceive', true, true],
   'warningCancel' => ['a_warningCancel', true, true], 'myMonth' => ['a_myMonth', true, false], 'payPlanSave' => ['a_payPlanSave', true, true],
@@ -58,7 +59,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 11;
+  $schemaV = 12;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

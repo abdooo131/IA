@@ -331,6 +331,10 @@ App.pages.roles = async (el) => {
         </tbody></table></div>
         ${j.changed ? `<div class="muted small" style="margin-top:8px">${L('الخانات الملونة مختلفة عن الافتراضي بتاع الشركة.', 'Shaded cells differ from the company default.')}</div>` : ''}
       </div>
+      <div class="card" style="margin-top:16px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('صلاحيات زيادة لشخص واحد', 'Extra access for one person')}</h3>${j.can_edit ? `<button class="btn pri sm" id="pxAdd">+ ${L('اختار شخص', 'Choose a person')}</button>` : ''}</div>
+        <div class="muted small" style="margin:6px 0 10px">${L('الشخص بيفضل في دوره (مثلا زميل في المالية)، وتديله بس الحاجة اللي محتاجها زي رفع أرقام المؤشرات. تجهيز المرتبات مش من ضمنها.', 'The person keeps their role (for example a finance team member) and gets only what they need, such as entering KPI numbers. Preparing payroll is never given this way.')}</div>
+        ${(j.extras || []).map(p => `<div class="li"><div class="grow"><b><bdi>${esc(nm(p))}</bdi></b> <span class="muted small num">${esc(p.code)}</span><div class="small">${p.perms.map(k => { const x = j.perms.find(q => q.key === k); return `<span class="chip sm">${esc(x ? L(x.label_ar, x.label) : k)}</span>`; }).join(' ')}</div></div>${j.can_edit ? `<button class="btn ghost sm" data-px="${p.id}">${L('عدّل', 'Edit')}</button>` : ''}</div>`).join('') || `<div class="muted small">${L('محدش عنده صلاحيات زيادة', 'Nobody has extra access')}</div>`}
+      </div>
       <div class="card" style="margin-top:14px"><h3>${L('قواعد ثابتة لحماية الكل', 'Fixed rules that protect everyone')}</h3>
         ${j.fixed.map(([en, ar]) => `<div class="li"><span class="ic">🔒</span><div class="grow">${esc(L(ar, en))}</div></div>`).join('')}
         <div class="muted small" style="margin-top:8px">${L('وكمان: المدير المباشر بيوافق على طلبات فريقه وبيشوف ملفاتهم من غير أي دور خاص.', 'Also: a line manager approves their team\'s requests and sees their files without any special role.')}</div></div>`;
@@ -341,6 +345,21 @@ App.pages.roles = async (el) => {
       if (!await confirmBox(L('دور الشخص ده هيتغير والصفحات اللي بيشوفها هتتغير معاه. هيوصله إشعار.', 'This person\'s role changes, and so do the pages they see. They will get a notification.'))) return draw();
       try { j = await api('roleSet', { id: s.dataset.person, role: s.value }); toast(L('اتغير', 'Changed')); draw(); } catch (e) { fail(e); draw(); }
     });
+    const pxDialog = (pid) => {
+      const cur = (j.extras || []).find(p => p.id === pid);
+      const people = (j.all_people || []).filter(p => p.id !== App.me.id);
+      const { el: m, close } = modal({ title: L('صلاحيات زيادة لشخص واحد', 'Extra access for one person'), body: `<div class="form">
+          <label class="f">${L('الشخص', 'Person')}<select class="i" name="pid" ${cur ? 'disabled' : ''}>${people.map(p => `<option value="${p.id}" ${p.id === pid ? 'selected' : ''}>${esc(p.code)} · ${esc(nm(p))}</option>`).join('')}</select></label>
+          ${j.perms.filter(p => j.grantable.includes(p.key)).map(p => `<label class="row" style="gap:8px;margin:6px 0"><input type="checkbox" name="pp" value="${p.key}" ${cur && cur.perms.includes(p.key) ? 'checked' : ''}> ${esc(L(p.label_ar, p.label))}</label>`).join('')}
+          <p class="muted small">${L('الشخص هيوصله إشعار بالتغيير، والتغيير بيتسجل في سجل العمليات.', 'The person is told about the change, and it is written in the audit log.')}</p></div>`,
+        foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+      $('[data-go]', m).onclick = async () => {
+        const id = +$('[name=pid]', m).value, perms = [...m.querySelectorAll('[name=pp]')].filter(c => c.checked).map(c => c.value);
+        try { j = await api('personPerms', { id, perms }); close(); toast(L('اتحفظ', 'Saved')); draw(); } catch (e) { fail(e); }
+      };
+    };
+    $('#pxAdd') && ($('#pxAdd').onclick = () => pxDialog(null));
+    el.querySelectorAll('[data-px]').forEach(b => b.onclick = () => pxDialog(+b.dataset.px));
     const rs = $('#reset');
     if (rs) rs.onclick = async () => { if (!await confirmBox(L('كل الصلاحيات هترجع للافتراضي.', 'All powers go back to the company default.'))) return; try { j = await api('rolesSave', { reset: 1 }); draw(); } catch (e) { fail(e); } };
   };

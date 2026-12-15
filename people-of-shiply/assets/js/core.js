@@ -243,6 +243,7 @@ function menuItems() {
     { g: 'g_sales', k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
     { g: 'g_people', k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: 'org', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: 'ladder', l: 'm_ladder' },
+    { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
     { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
