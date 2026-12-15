@@ -95,6 +95,7 @@ function employeeDialog(e, people, deps, sites) {
     <label class="f">${L('الدرجة', 'Grade')}<select class="i" name="level"><option value=""></option>${(App.levels || []).map(l => `<option value="${l.code}" ${e.level === l.code ? 'selected' : ''}>${l.code} · ${esc(L(l.title_ar, l.title))}</option>`).join('')}</select></label>
     <label class="f">${L('نظام العمل', 'Work pattern')}<select class="i" name="schedule"><option value=""></option>${Object.entries(App.schedules || {}).map(([k, v]) => `<option value="${k}" ${e.schedule === k ? 'selected' : ''}>${esc(L(v.label_ar, v.label))}</option>`).join('')}</select></label>
     <label class="check" style="align-self:end"><input type="checkbox" name="on_call" ${+e.on_call ? 'checked' : ''}> ${L('متاح للطوارئ يوم الإجازة (مش مدفوع)', 'On call on the day off (unpaid)')}</label>
+    <label class="check" style="align-self:end"><input type="checkbox" name="track_attendance" ${e.track_attendance === undefined || +e.track_attendance ? 'checked' : ''}> ${L('بيسجل حضور من التطبيق (لو اتشال مش هيتحسب عليه غياب)', 'Checks in with the app (untick and they are never marked absent)')}</label>
     <label class="f">${L('الإدارة', 'Department')}<select class="i" name="department_id"><option value=""></option>${opt(deps, e.department_id, d => L(d.name_ar, d.name))}</select></label>
     <label class="f">${L('المدير المباشر', 'Line manager')}<select class="i" name="manager_id"><option value=""></option>${opt(people.filter(p => p.id != e.id), e.manager_id, p => nm(p) + ' · ' + p.code)}</select></label>
     <label class="f">${L('تاريخ التعيين', 'Hire date')}<input class="i" type="date" name="hire_date" value="${esc(e.hire_date || todayISO())}"></label>
@@ -125,9 +126,10 @@ function employeeDialog(e, people, deps, sites) {
       const f = formData(el); delete f.basis; delete f.new_rate; delete f.new_months; delete f.portfolio_rate; delete f.bonus_pct; delete f.kkey; delete f.kw;
       if ($('#planBox', el)) f.pay_plan = $('#ownPlan', el).checked ? readPlan(el) : null;
       const r = await api('employeeSave', { id: e.id || 0, employee: f }); close();
-      if (r.activation_code) showActivation(formData(el).code, r.activation_code);
-      else toast(L('اتحفظ', 'Saved'));
-      location.hash = '#/people/' + r.id; App.go();
+      const newCode = f.code;
+      // open the person's page first, then show the codes (a page change closes open windows)
+      if (location.hash !== '#/people/' + r.id) { location.hash = '#/people/' + r.id; await new Promise(res => setTimeout(res, 50)); } else await App.go();
+      if (r.activation_code) showActivation(newCode, r.activation_code); else toast(L('اتحفظ', 'Saved'));
     } catch (er) { fail(er); busy(ev.target, false); }
   };
 }

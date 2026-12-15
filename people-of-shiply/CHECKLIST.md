@@ -1,0 +1,162 @@
+# People of Shiply: end to end checklist
+
+This is the single list of every part of the system and where it stands. It is part of the system design: nothing ships unless this file says so, and every change updates it in the same commit.
+
+Last updated: 2026-12-15
+
+## What the marks mean
+
+* ✅ **Done and final**: built, tested end to end, and signed off by the CEO.
+* 🟦 **Done, waiting for CEO review**: built and tested; the CEO has not signed it off yet.
+* 🟨 **Needs edits**: works, but something known is missing or wrong (written next to it).
+* ⏳ **Waiting on a decision**: cannot be finished until someone answers (who is named).
+* ⬜ **Not started**.
+
+Nothing moves to ✅ without the CEO saying so. Something is never marked done when only part of it is built.
+
+## 1. Foundation and access
+
+* 🟦 Sign in with employee code, first time activation code, own password.
+* 🟦 Roles and permissions (employee, HR, finance, sales, sales manager, account manager, admin, CEO).
+* 🟦 Four eyes rules: nobody approves their own documents, deals, KPI numbers, targets or pay plan.
+* 🟦 Only the CEO changes a CEO account, resets HR, finance or admin access, or gives those powers.
+* 🟦 A reset signs the person out everywhere; access ends on the last working day.
+* 🟦 Refuses to start on a real server without its own config.php.
+* 🟨 Password reset by the employee themselves: today HR makes a new activation code. Needs reset by SMS or email.
+* 🟨 Two step sign in for CEO, finance and HR: not built.
+* 🟨 Login lockout works per code and IP; one office IP can lock a colleague out. Needs per account lockout with unlock.
+* 🟨 Security headers (CSP, frame and HSTS) on the server: not set yet.
+* ⬜ National ID and bank account encrypted in the database.
+
+## 2. Look, language and tone
+
+* 🟦 Shiply brand: Shiply blue, navy and lime, the real one piece wordmark, icons, phone bottom bar.
+* 🟦 English is the default; Arabic is one tap away and remembered per person.
+* 🟨 Warm family tone for every word on screen, Arabic and English: not started (next job).
+* 🟨 Rename "My month" to "My work": not started (part of the tone pass).
+* 🟨 Notifications and Slack messages are written in Arabic only on the server; English users get Arabic.
+
+## 3. People and structure
+
+* 🟦 Employee records, departments, line managers, org chart.
+* 🟦 Grades G1 to G10, department ladders, job titles that fill the record.
+* 🟦 Work patterns: ground, office, flex, on call Saturday for account managers.
+* 🟦 "Checks in with the app" switch per person (off for the CEO).
+* 🟦 Onboarding and offboarding checklists.
+* 🟦 Managers do not see bank account, disability or emergency contact.
+* ⏳ Ops lower levels, finance and HR ladders, pay bands. Waiting on CEO.
+* 🟨 Employees cannot update their own phone, address or emergency contact from the app yet.
+* ⬜ Contract end date and renewal reminders; ID, criminal record and permit expiry reminders.
+* ⬜ Asset and custody register (laptop, phone, SIM).
+* ⬜ Performance reviews beyond KPIs, training records, recruitment pipeline.
+
+## 4. Attendance
+
+* 🟦 Check in with selfie and site location; field staff anywhere.
+* 🟦 Grace 15 minutes, lateness tiers 2%, 10%, half a day.
+* 🟦 Days before go live and before the rules were published never count.
+* 🟨 Egypt public holidays: only 4 seeded; both Eids, Arafat, Hijri New Year, Prophet's Birthday, Sham El Nessim, 30 June, 23 July, 6 October missing.
+* 🟨 Office staff who leave the site cannot check out; needs check out anywhere, flagged.
+* 🟨 Selfie can be faked with any image; needs camera only and a liveness check.
+* ⬜ Night shifts that cross midnight.
+* ⬜ Check in without signal (offline queue).
+* ⬜ Extra pay for working on a holiday or rest day.
+
+## 5. Leave
+
+* 🟦 21 working days after probation, asked 5 days ahead, casual 7 a year.
+* 🟦 Approval chain HR and manager, or the CEO alone.
+* 🟦 Checks: overlapping leave, too old or too far dates, per type limits (marriage 3, bereavement 3, Hajj 30, childbirth 90, exams 10).
+* 🟦 Approved leave that has not started can be cancelled; manager and HR are told.
+* ⏳ Sick leave days and pay, unpaid and emergency limits, maternity. Waiting on CEO (policy interview).
+* 🟨 Sick leave needs a certificate but requests cannot carry attachments yet.
+* ⬜ Year end carry forward, expiry, and proration for people who join mid year.
+* ⬜ Leave that crosses New Year split across the two years.
+
+## 6. Requests and approvals
+
+* 🟦 Leave, overtime, advance, letter, correction, expense, work from home, early leave.
+* 🟦 Duplicate and date checks; advance up to one month's pay, one open at a time.
+* 🟨 Attachments on requests (receipts, sick notes): not built.
+* ⬜ Reminders and escalation for approvals left waiting; delegation while the approver is on leave.
+
+## 7. Documents and contracts
+
+* 🟦 Contracts and letters generated, printed, signed copy uploaded, verified by someone else.
+* 🟦 Contract changes and final settlements need the CEO.
+* 🟦 Document text is cleaned so nothing can run hidden code.
+* ⏳ Lawyer review of every template (contract term, notice, non compete, English version). Waiting on the lawyer.
+* ⏳ Company legal form: English says S.A.E., Arabic says ش.م.م. Waiting on CEO.
+* ⬜ Template editor in the app (needed for the lawyer's wording).
+* ⬜ End of service settlement calculator.
+
+## 8. Policies
+
+* 🟦 Policy library, read and agree, who agreed.
+* 🟦 Each person sees only the policies that apply to them (role, work pattern, job track, department).
+* 🟦 Every version's exact text is kept as proof of what was agreed.
+* 🟦 Work rules policy written from the settings in Arabic and English, unpublished until the CEO publishes it.
+* 🟦 Policy 1, penalties regulation: drafted from the CEO's answers and built into the system.
+* ⏳ Two open points on penalties: should each no show count on the warning ladder; lawyer view on the switched off cap and on shortage recovery.
+* ⏳ Policy 2, personal data protection: interview not started.
+* ⏳ Policies 3 to 54: interview not started (urgent next: working hours and overtime, leave, contract and probation).
+
+## 9. Discipline and cases
+
+* 🟦 Every case gets a number (CASE-YYYY-NNN), report, employee response in 3 working days, decision, appeal in 5 working days to HR and the CEO (CEO overrides).
+* 🟦 Automatic warnings at the 3rd and 5th late day; no show 2 days' pay and a written warning; abandonment at 10 in a row or 20 a year.
+* 🟦 Cash shortages: entry and file upload; second within 12 months ends employment.
+* 🟦 Seven gross misconduct cases lead to termination after the case.
+* 🟦 Warnings expire (verbal 6 months, written and final 12) and stay on the record.
+* 🟨 The person who opens a case can also decide it; should be someone else.
+* ⏳ Deductions on warnings: parked by the CEO.
+
+## 10. Pay
+
+* 🟦 Payroll run, finance prepares, CEO approves, payslips released when paid.
+* 🟦 Bank file only after approval and only when every person has a bank account.
+* 🟦 Pay never goes below zero; the rest is carried to next month.
+* 🟦 My month: everything that decides a person's pay, visible to them.
+* 🟦 KPIs, bonus (80% gate, 120% cap), commission plans per person, monthly merchant upload.
+* ⏳ Social insurance and tax start after probation by CEO choice; the law expects insurance from day one. Waiting on lawyer and CEO.
+* 🟨 Income tax: brackets above 600,000 a year, year to date withholding and the Martyrs' Fund are missing. Needs the accountant.
+* 🟨 Insurance limits are 2025 figures; no minimum insurable wage, no monthly insurance export.
+* ⏳ Bank file format: generic CSV until we know the bank. Waiting on CEO.
+* ⬜ Loans and advances ledger linked to payroll and the final settlement.
+* ⬜ Items approved after a month is run (late overtime, expenses) paid next month.
+
+## 11. Sales and CRM
+
+* 🟦 Offer and contract builder (public tool and inside the system), approvals outside standard prices.
+* 🟦 Leads from the public join page, pipeline to signed contract, won merchants in the portfolio with owner and account manager.
+* 🟦 Sales person cannot confirm their own deal.
+* 🟨 Join page has no spam check, no duplicate check by phone, no consent checkbox.
+* 🟨 The standard price card file is public; should be behind sign in.
+* ⬜ Commission clawback when a merchant leaves or does not pay.
+
+## 12. Notifications
+
+* 🟦 In app notifications and badges.
+* 🟦 Slack messages (needs the Slack token in config.php on the server).
+* ⬜ Email and phone push notifications.
+
+## 13. Reports and records
+
+* 🟦 Audit log of every important action.
+* ⬜ Reports with export: headcount, turnover, attendance, leave owed, commission statement, people list.
+* ⬜ Audit log date filter and record of who looked at salaries.
+
+## 14. Going live
+
+* ⬜ Put on Hostinger with its own config.php and MySQL.
+* ⬜ Check that /data/ cannot be opened from the web.
+* ⬜ Daily backup off the server and one test restore.
+* ⬜ Real data: company details, sites with location, holidays, approval chains, people, bank accounts.
+* ⬜ Background jobs on a real schedule (cron), not on people's page loads.
+
+## Change log
+
+Every change that moves an item is written here, newest first.
+
+* 2026-12-15: Fixed: the activation code window for a new employee closed before HR could read it. Full regression passed (cases, work, pay, deals, CRM API tests; e2e, e2e6, flows, pay, sales, CRM screen tests).
+* 2026-12-15: Shiply brand look and real wordmark; English default; penalties regulation built; 69 point gap review done and the serious ones fixed (four eyes rules, account takeover, pay safety, privacy, fair attendance, request checks); policies per person with kept versions; "checks in with the app" switch added to the employee form; this checklist created.
