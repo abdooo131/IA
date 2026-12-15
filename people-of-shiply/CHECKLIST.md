@@ -104,6 +104,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * ⏳ Two open points on penalties: should each no show count on the warning ladder; lawyer view on the switched off cap and on shortage recovery.
 * ⏳ Policy 2, personal data protection: interview not started.
 * ⏳ Policies 3 to 54: interview not started (urgent next: working hours and overtime, leave, contract and probation).
+* 🟦 One Word document with all 54 policies (docs/Shiply_Company_Policies.docx): Shiply logo, status, owner, purpose, what is built, and what is missing per policy, plus a summary by who must act. Draft for CEO review. Arabic policy names need a check.
 
 ## 9. Discipline and cases
 
@@ -171,6 +172,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-15: Combined policies Word document added (section 8).
 * 2026-12-15: Speak up (whistleblowing) built and tested (section 9): anonymous or named reports, follow up by reference and key, CEO inbox, HR only if the CEO allows.
 * 2026-12-15: Walked the whole system as each of the 10 demo employees: no errors; pages outside a role now show a kind note. Added the Roles and access page (section 1) and the full CRM pieces (section 11). Full regression passed.
 * 2026-12-15: Modern redesign and jump to search added (section 2). Full regression passed.
