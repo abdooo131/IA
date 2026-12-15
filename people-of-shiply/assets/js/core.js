@@ -156,24 +156,59 @@ function formData(root) {
 function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '…'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 
 /* ---------- menu ---------- */
+/* ---------- icons (stroke svg) ---------- */
+const ICONS = {
+  home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+  star:'<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  file:'<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h6"/>',
+  book:'<path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z"/><path d="M20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/>',
+  chart:'<path d="M3 20h18"/><path d="M6 16v-5M11 16V6M16 16v-8M21 16v-3"/>',
+  wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  check:'<path d="m9 11 3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .7 3.2 2.3 3.5 5"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+  brief:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+  percent:'<path d="M19 5 5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  org:'<rect x="9" y="3" width="6" height="5" rx="1"/><rect x="2" y="16" width="6" height="5" rx="1"/><rect x="16" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M5 16v-4h14v4"/>',
+  ladder:'<path d="M4 20h4v-5h4v-5h4V5h4"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  money:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
+  mega:'<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  pin:'<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+  logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+  shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  more:'<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>',
+};
+const icon = (k, cls = '') => ICONS[k] ? `<svg class="svg ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : `<span class="glyph">${k}</span>`;
+const logoHTML = (white) => `<span class="brandlogo${white ? ' w' : ''}"><img src="assets/brand/${white ? 'mark-white' : 'mark'}.png" alt="Shiply"><span>hiply</span></span>`;
+
 function menu() {
   const me = App.me, p = me.perms || [], r = me.role;
   const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
   const items = [
-    { g: 'g_me', k: 'home', ic: '⌂' }, { g: 'g_me', k: 'mymonth', ic: '★', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: '◷', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: '✎', l: 'm_req' },
-    { g: 'g_me', k: 'documents', ic: '▤', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: '◔', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: '¤', l: 'm_slips' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
-    { g: 'g_team', k: 'approvals', ic: '✓', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
-    { g: 'g_team', k: 'team', ic: '◎', l: 'm_team', show: me.is_manager },
-    { g: 'g_sales', k: 'crm', ic: '◈', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
-    { g: 'g_sales', k: 'deals', ic: '◆', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
-    { g: 'g_sales', k: 'portfolio', ic: '▣', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
-    { g: 'g_sales', k: 'commission', ic: '%', l: 'm_comm', show: sales || p.includes('pay.view') },
-    { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: '≡', l: 'm_ladder' },
-    { g: 'g_people', k: 'company-attendance', ic: '◷', l: 'm_allatt', show: p.includes('attendance.all') },
-    { g: 'g_people', k: 'payroll', ic: '¤', l: 'm_payroll', show: p.includes('pay.view') },
-    { g: 'g_admin', k: 'announcements', ic: '✉', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: '⌖', l: 'm_sites', show: p.includes('sites.manage') },
-    { g: 'g_admin', k: 'settings', ic: '⚙', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: '☰', l: 'm_audit', show: p.includes('audit.view') },
+    { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
+    { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
+    { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' },
+    { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
+    { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
+    { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
+    { g: 'g_sales', k: 'deals', ic: 'brief', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
+    { g: 'g_sales', k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
+    { g: 'g_sales', k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
+    { g: 'g_people', k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: 'org', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: 'ladder', l: 'm_ladder' },
+    { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
+    { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
+    { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
+    { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
   ].filter(i => i.show === undefined || i.show);
   let html = '', g = '';
   for (const i of items) {
@@ -181,7 +216,7 @@ function menu() {
     const b = i.badge && App.badges[i.badge] ? `<span class="badge">${App.badges[i.badge]}</span>` : '';
     const soon = i.soon ? `<span class="soon-tag">${t('soon')}</span>` : '';
     const href = i.href || '#/' + i.k;
-    html += `<a class="item ${App.route === i.k ? 'on' : ''} ${i.soon ? 'soon' : ''}" href="${href}" ${i.href ? 'target="_blank" rel="noopener"' : ''} data-soon="${i.soon || ''}"><span class="ic">${i.ic}</span><span>${t(i.l || 'm_' + i.k)}</span>${b}${soon}</a>`;
+    html += `<a class="item ${App.route === i.k ? 'on' : ''} ${i.soon ? 'soon' : ''}" href="${href}" ${i.href ? 'target="_blank" rel="noopener"' : ''} data-soon="${i.soon || ''}"><span class="ic">${icon(i.ic)}</span><span>${t(i.l || 'm_' + i.k)}</span>${b}${soon}</a>`;
   }
   return html;
 }
@@ -192,16 +227,18 @@ App.render = function () {
   const root = $('#root');
   if (!App.me) { root.innerHTML = loginView(); bindLogin(); return; }
   root.innerHTML = `<div class="app">
-    <aside class="side" id="side"><div class="top"><div><span class="logo">Ship<b>ly</b></span><div class="sub">PEOPLE OF SHIPLY</div></div></div>
+    <aside class="side" id="side"><div class="top">${logoHTML(true)}<div class="sub">People</div></div>
       <nav id="nav">${menu()}</nav>
-      <div class="me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div style="font-weight:700;color:#fff">${esc(nm(App.me))}</div><div class="small" style="color:#9FB0D0">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></div>
+      <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></a>
     </aside>
     <div class="main"><header class="topbar">
-      <button class="iconbtn menu-btn" id="menuBtn">☰</button><div class="title" id="pageTitle"></div><div class="sp"></div>
-      <button class="iconbtn" id="langBtn">${App.lang === 'en' ? 'عربي' : 'English'}</button>
-      <button class="iconbtn" id="bellBtn" title="${t('notifications')}">🔔${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
-      <button class="iconbtn" id="outBtn" title="${t('logout')}">⎋</button>
-    </header><section class="content" id="page"></section></div></div>`;
+      <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="sp"></div>
+      <button class="iconbtn" id="langBtn">${icon('globe')}<span class="hide-sm">${App.lang === 'en' ? 'عربي' : 'English'}</span></button>
+      <button class="iconbtn" id="bellBtn" title="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
+      <button class="iconbtn" id="outBtn" title="${t('logout')}">${icon('logout')}</button>
+    </header><section class="content" id="page"></section></div>
+    <nav class="bottombar" id="bottombar">${[['home', 'home', 'm_home'], ['attendance', 'clock', 'm_att'], ['requests', 'edit', 'm_req'], ['mymonth', 'star', 'm_mymonth']].map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${t(l)}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
+  $('#moreBtn').onclick = e => { e.preventDefault(); $('#menuBtn').click(); };
   $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
@@ -210,12 +247,13 @@ App.render = function () {
   App.go();
 };
 App.refreshBadges = async function () {
-  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
+  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = icon('bell') + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
 };
 App.go = async function () {
   const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
   App.route = name;
   const nav = $('#nav'); if (nav) nav.innerHTML = menu();
+  document.querySelectorAll('#bottombar a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === name));
   const page = App.pages[name] || App.pages.home;
   const el = $('#page'); if (!el) return;
   el.innerHTML = '<div class="empty">…</div>';
@@ -230,10 +268,14 @@ function setTitle(s) { const el = $('#pageTitle'); if (el) el.textContent = s; d
 
 /* ---------- login ---------- */
 function loginView() {
-  return `<div class="login"><div class="brand"><span class="logo" style="font-size:40px">Ship<b>ly</b></span><h1>People of Shiply</h1><p>${t('tagline')}</p>
-    <div class="chips"><span>${t('m_att')}</span><span>${t('m_req')}</span><span>${t('m_appr')}</span><span>${t('m_alldocs')}</span><span>${t('m_pol')}</span></div></div>
+  return `<div class="login"><div class="brand">${logoHTML(true)}
+    <div class="lg-copy"><h1>${L('أهلا بيك في بيتك التاني', 'Welcome home, team')}</h1><p>${t('tagline')}</p>
+    <div class="chips"><span>${t('m_att')}</span><span>${t('m_req')}</span><span>${t('m_mymonth')}</span><span>${t('m_slips')}</span><span>${t('m_pol')}</span></div></div>
+    <div class="lg-art"><img class="a1" src="assets/brand/truck.png" alt=""><img class="a2" src="assets/brand/box.png" alt=""><img class="a3" src="assets/brand/pin.png" alt=""></div>
+    <img class="lg-route" src="assets/brand/route.png" alt=""></div>
     <div class="form"><div class="box" id="loginBox">
-      <h2>${t('login')}</h2>
+      <span class="lg-mobile">${logoHTML(false)}</span>
+      <h2>${t('login')}</h2><p class="hint" style="margin-top:-6px">People of Shiply</p>
       <label class="f">${t('code')}<input class="i num" id="lc" autocomplete="username" placeholder="S-001" style="text-align:start"></label>
       <label class="f">${t('pin')}<input class="i" id="lp" type="password" autocomplete="current-password"></label>
       <button class="btn pri lg" id="lgo">${t('enter')}</button>

@@ -188,7 +188,7 @@ App.pages.documents = async (el, arg) => {
   $('#issue') && ($('#issue').onclick = () => issueDocDialog());
 };
 function docPage(d) {
-  return `<div class="page"><div class="ph"><span class="logo">Ship<b>ly</b></span><div class="no"><div class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</div><div>People of Shiply</div></div></div>
+  return `<div class="page"><div class="ph">${logoHTML(true)}<div class="no"><div class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</div><div>People of Shiply</div></div></div>
     <div class="pb">${d.body}</div><div class="pf"><span>${esc(d.number)}</span><span>${L('مستند صادر من نظام People of Shiply · لا يعتد به إلا بعد التوقيع', 'Issued by People of Shiply · valid only once signed')}</span></div></div>`;
 }
 async function documentView(el, id) {
