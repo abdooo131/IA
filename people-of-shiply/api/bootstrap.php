@@ -101,6 +101,8 @@ function can(array $u, string $perm): bool {
     'deals.manage'     => ['sales_manager', 'ceo', 'admin'],             // standard, verify, issue without approval
     'crm.use'          => ['sales', 'sales_manager', 'ceo', 'admin'],   // own leads
     'crm.all'          => ['sales_manager', 'ceo', 'admin'],             // every lead, assign owners
+    'kpi.manage'       => ['hr', 'finance', 'ceo', 'admin'],             // upload monthly KPI numbers and targets
+    'pay.run'          => ['finance'],                                   // prepare payroll; the CEO approves it
   ];
   return in_array($r, $map[$perm] ?? [], true);
 }

@@ -44,6 +44,10 @@ function migrate(): void {
       next_action VARCHAR(300), next_action_at VARCHAR(10), reminded_on VARCHAR(10), lost_reason VARCHAR(300), message $txt, deal_id INT, ip VARCHAR(60),
       created_by INT, created_at VARCHAR(20), updated_at VARCHAR(20))",
     "lead_activities (id $pk, lead_id INT NOT NULL, kind VARCHAR(20) DEFAULT 'note', body $txt, actor_id INT, at VARCHAR(20))",
+    "kpi_values (id $pk, month VARCHAR(7) NOT NULL, employee_id INT NOT NULL, metric VARCHAR(60) NOT NULL, value DOUBLE, target DOUBLE, uploaded_by INT, at VARCHAR(20))",
+    "payroll_runs (id $pk, month VARCHAR(7) NOT NULL UNIQUE, status VARCHAR(20) DEFAULT 'draft', request_id INT, totals $txt, created_by INT, created_at VARCHAR(20),
+      approved_by INT, approved_at VARCHAR(20), paid_at VARCHAR(20), updated_at VARCHAR(20))",
+    "payroll_lines (id $pk, run_id INT NOT NULL, employee_id INT NOT NULL, data $txt, adjustments $txt)",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   // columns added after the first release
@@ -71,10 +75,36 @@ function defaultSettings(): array {
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
     'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
     'slack' => ['enabled' => false],
+    // DRAFT structure for agreement: seven levels; pay bands are filled in by finance
+    'levels' => [
+      ['code' => 'L1', 'title' => 'Associate', 'title_ar' => 'مساعد / مبتدئ', 'meaning' => 'Works from SOPs under close guidance', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L2', 'title' => 'Specialist', 'title_ar' => 'أخصائي', 'meaning' => 'Owns their own work end to end', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L3', 'title' => 'Senior specialist', 'title_ar' => 'أخصائي أول', 'meaning' => 'Handles exceptions, trains L1 and L2', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L4', 'title' => 'Team lead', 'title_ar' => 'قائد فريق', 'meaning' => 'Leads 3 to 8 people day to day', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L5', 'title' => 'Manager', 'title_ar' => 'مدير', 'meaning' => 'Owns a function\'s results, targets and hiring', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L6', 'title' => 'Head of department', 'title_ar' => 'رئيس قسم', 'meaning' => 'Sets the department plan and budget', 'band_min' => null, 'band_max' => null],
+      ['code' => 'L7', 'title' => 'Executive', 'title_ar' => 'إدارة عليا', 'meaning' => 'Company decisions', 'band_min' => null, 'band_max' => null],
+    ],
+    // KPI metrics: source 'system' = counted by People of Shiply, 'upload' = monthly upload from the main system
+    'kpis' => ['metrics' => [
+      ['key' => 'attendance_rate', 'label' => 'Attendance', 'label_ar' => 'الالتزام بالحضور', 'unit' => '%', 'roles' => ['all'], 'source' => 'system', 'target' => 95],
+      ['key' => 'new_clients', 'label' => 'New clients signed', 'label_ar' => 'عملاء جداد اتعاقدوا', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'system', 'target' => 3],
+      ['key' => 'leads_contacted', 'label' => 'Leads contacted', 'label_ar' => 'عملاء محتملين اتكلمنا معاهم', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'system', 'target' => 40],
+      ['key' => 'revenue_new_clients', 'label' => 'Revenue from new clients', 'label_ar' => 'إيراد العملاء الجداد', 'unit' => 'EGP', 'roles' => ['sales', 'sales_manager'], 'source' => 'upload'],
+      ['key' => 'shipments_new_clients', 'label' => 'Shipments from new clients', 'label_ar' => 'شحنات العملاء الجداد', 'unit' => '', 'roles' => ['sales', 'sales_manager'], 'source' => 'upload'],
+      ['key' => 'delivery_success', 'label' => 'Delivery success rate', 'label_ar' => 'نسبة التسليم الناجح', 'unit' => '%', 'roles' => ['employee'], 'source' => 'upload', 'target' => 92],
+      ['key' => 'tickets_closed', 'label' => 'Support tickets closed', 'label_ar' => 'تذاكر الدعم المقفولة', 'unit' => '', 'roles' => ['employee'], 'source' => 'upload'],
+    ]],
+    // DRAFT commission plan for agreement
+    'commission' => ['per_new_client' => 500, 'revenue_metric' => 'revenue_new_clients', 'revenue_rate' => 0.02, 'min_achievement' => 0.8],
+    // Payroll rates: finance confirms each value (tax brackets: Law 7 of 2024 as commonly published)
+    'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.25, 'deduct_absence' => true,
+      'ins_employee_rate' => 0.11, 'ins_employer_rate' => 0.1875, 'ins_max_wage' => 14500, 'tax_exemption' => 20000, 'tax_insurance_after_probation' => true,
+      'tax_brackets' => [[40000, 0], [55000, 0.10], [70000, 0.15], [200000, 0.20], [400000, 0.225], [1200000, 0.25], [null, 0.275]]],
     'chains' => [
       'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr', 'ceo'], 'overtime' => ['manager', 'hr'], 'advance' => ['hr', 'ceo'],
       'letter' => ['hr'], 'correction' => ['manager'], 'expense' => ['manager', 'finance'], 'probation' => ['manager', 'hr', 'ceo'], 'wfh' => ['manager'],
-      'early_leave' => ['manager'], 'deal' => ['sales_manager'],
+      'early_leave' => ['manager'], 'deal' => ['sales_manager'], 'payroll' => ['ceo'],
     ],
   ];
 }

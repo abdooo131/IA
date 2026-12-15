@@ -15,7 +15,8 @@ const DICT = {
   g_me: ['شغلي', 'My work'], g_team: ['الفريق', 'Team'], g_sales: ['المبيعات', 'Sales'], g_people: ['الموظفين', 'People'], g_admin: ['الإدارة', 'Admin'],
   m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
   m_pol: ['السياسات', 'Policies'], m_appr: ['الموافقات', 'Approvals'], m_team: ['فريقي', 'My team'], m_offers: ['العروض والعقود', 'Offers & contracts'],
-  m_crm: ['العملاء المحتملين', 'Leads & pipeline'],
+  m_crm: ['العملاء المحتملين', 'Leads & pipeline'], m_slips: ['قسائم المرتب', 'Payslips'],
+  pr_draft: ['مسودة', 'Draft'], pr_submitted: ['مستنية الاعتماد', 'Waiting for approval'], pr_approved: ['اتعتمدت', 'Approved'], pr_paid: ['اتحولت', 'Paid'], rt_payroll: ['اعتماد المرتبات', 'Payroll approval'],
   ls_new: ['جديد', 'New'], ls_contacted: ['اتكلمنا معاه', 'Contacted'], ls_qualified: ['مناسب لينا', 'Qualified'], ls_offer: ['عرض أسعار', 'Offer'], ls_negotiation: ['عقد', 'Contract'], ls_won: ['اتقفل', 'Won'], ls_lost: ['مكملش', 'Lost'],
   src_website: ['فورم الموقع', 'Website form'], src_referral: ['ترشيح', 'Referral'], src_cold_call: ['مكالمة مباشرة', 'Cold call'], src_social: ['سوشيال ميديا', 'Social media'], src_event: ['معرض أو فعالية', 'Event'], src_manual: ['اتضاف يدوي', 'Added by sales'], src_other: ['تاني', 'Other'],
   la_note: ['ملاحظة', 'Note'], la_call: ['مكالمة', 'Call'], la_meeting: ['اجتماع', 'Meeting'], la_email: ['إيميل', 'Email'], la_whatsapp: ['واتساب', 'WhatsApp'], la_visit: ['زيارة', 'Visit'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
@@ -90,6 +91,7 @@ function reqSummary(r) {
     case 'expense': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${esc(d.category)} · ${fmtDate(d.day)}`;
     case 'wfh': return fmtDate(d.day);
     case 'early_leave': return `${fmtDate(d.day)} · ${esc(d.time)}`;
+    case 'payroll': return `<a href="#/payroll/${d.run_id}"><b>${L('مرتبات', 'Payroll')} <span class="num">${esc(d.month)}</span></b></a> · <span class="num">${d.people}</span> ${L('موظف', 'people')} · ${L('الصافي', 'net')} <span class="num">${money(d.net)}</span> ${t('egp')}`;
     case 'deal': return `<a href="#/deals/${d.deal_id}"><b><bdi>${esc(d.client)}</bdi></b></a> <span class="num">${esc(d.number)}</span> · ${L('اتغير عن المعيار', 'Changed from standard')}: ${(d.changes || []).map(c => t('ch_' + c)).join('، ')}`;
     case 'probation': return `${L('فترة الاختبار بتخلص', 'Probation ends')} ${fmtDate(d.end)}${d.decision ? ' · ' + (d.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')) : ''}`;
   }
@@ -123,8 +125,10 @@ function fail(e) { console.error(e); toast(errMsg(e.code || e.message), true); }
 function modal({ title, body, foot, wide, onOpen }) {
   const m = document.createElement('div'); m.className = 'modal';
   m.innerHTML = `<div class="box ${wide ? 'wide' : ''}"><div class="hd"><h3>${title}</h3><button class="iconbtn" data-x>✕</button></div><div class="bd">${body}</div>${foot ? `<div class="ft">${foot}</div>` : ''}</div>`;
-  const close = () => m.remove();
+  const esc_ = e => { if (e.key === 'Escape' && m === [...document.querySelectorAll('.modal')].pop()) close(); };
+  const close = () => { m.remove(); document.removeEventListener('keydown', esc_); window.removeEventListener('hashchange', close); };
   m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-x]')) close(); });
+  document.addEventListener('keydown', esc_); window.addEventListener('hashchange', close);
   document.body.appendChild(m);
   onOpen && onOpen(m, close);
   return { el: m, close };
@@ -150,16 +154,16 @@ function menu() {
   const items = [
     { g: 'g_me', k: 'home', ic: '⌂' }, { g: 'g_me', k: 'attendance', ic: '◷', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: '✎', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: '▤', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
+    { g: 'g_me', k: 'policies', ic: '§', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: '◔', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: '¤', l: 'm_slips' }, { g: 'g_me', k: 'me', ic: '☺', l: 'm_file' },
     { g: 'g_team', k: 'approvals', ic: '✓', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: '◎', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: '◈', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
     { g: 'g_sales', k: 'deals', ic: '◆', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'portfolio', ic: '▣', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
-    { g: 'g_sales', k: 'commission', ic: '◇', l: 'm_comm', show: sales || r === 'finance', soon: 5 }, { g: 'g_sales', k: 'kpis', ic: '◇', l: 'm_kpi', soon: 4 },
+    { g: 'g_sales', k: 'commission', ic: '%', l: 'm_comm', show: sales || p.includes('pay.view') },
     { g: 'g_people', k: 'people', ic: '☷', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: '⌘', l: 'm_org' },
     { g: 'g_people', k: 'company-attendance', ic: '◷', l: 'm_allatt', show: p.includes('attendance.all') },
-    { g: 'g_people', k: 'payroll', ic: '◇', l: 'm_payroll', show: p.includes('pay.view'), soon: 5 },
+    { g: 'g_people', k: 'payroll', ic: '¤', l: 'm_payroll', show: p.includes('pay.view') },
     { g: 'g_admin', k: 'announcements', ic: '✉', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: '⌖', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: '⚙', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: '☰', l: 'm_audit', show: p.includes('audit.view') },
   ].filter(i => i.show === undefined || i.show);
@@ -198,7 +202,7 @@ App.render = function () {
   App.go();
 };
 App.refreshBadges = async function () {
-  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
+  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = '🔔' + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
 };
 App.go = async function () {
   const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
@@ -233,7 +237,7 @@ function bindLogin() {
     try {
       const j = await api('login', { code, pin });
       if (j.activate) return showActivate(code, pin.trim().toUpperCase());
-      App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
+      App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
     } catch (e) { fail(e); } finally { busy($('#lgo'), false); }
   };
   $('#lgo').onclick = go; $('#lp').onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -248,7 +252,7 @@ function showActivate(code, activation) {
     const a = $('#p1').value, b = $('#p2').value;
     if (a !== b) return toast(L('الرقمين مش زي بعض', 'Passwords do not match'), true);
     busy($('#pgo'), true);
-    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
+    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; App.levels = j.levels || []; App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
   };
 }
 
@@ -267,7 +271,7 @@ async function openNotifications() {
 /* ---------- start ---------- */
 App.start = async function () {
   window.addEventListener('hashchange', () => App.me && App.go());
-  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
+  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; App.levels = j.levels || []; if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
   App.render();
   setInterval(() => App.me && App.refreshBadges(), 60000);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

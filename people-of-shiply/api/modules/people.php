@@ -41,7 +41,7 @@ function a_employeeSave(): array {
   $f = (array) arg('employee', []);
   $allowed = ['code', 'name', 'name_ar', 'title', 'department_id', 'manager_id', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'address',
     'emergency_contact', 'gender', 'hire_date', 'contract_type', 'probation_months', 'site_id', 'field_work', 'shift_start', 'shift_end', 'basic', 'allowances',
-    'insured_wage', 'bank_account', 'disability', 'carried_leave'];
+    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level'];
   $row = [];
   foreach ($allowed as $k) if (array_key_exists($k, $f)) $row[$k] = is_string($f[$k]) ? trim(mb_substr($f[$k], 0, 300)) : $f[$k];
   foreach (['department_id', 'manager_id', 'site_id'] as $k) if (isset($row[$k]) && !$row[$k]) $row[$k] = null;

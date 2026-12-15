@@ -26,18 +26,20 @@ function a_siteSave(): array {
   return ['id' => $id];
 }
 
-const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack'];
+const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack', 'levels', 'kpis', 'commission', 'payroll'];
 function a_settings(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
   return ['settings' => $out, 'defaults' => defaultSettings(), 'slack_token' => (bool) cfg('slack_token'), 'app_url' => (string) cfg('app_url', '')];
 }
 function a_settingsSave(): array {
-  $u = requireUser(); need(can($u, 'settings.manage'));
+  $u = requireUser();
   $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
+  need(can($u, 'settings.manage') || (in_array($k, ['commission', 'payroll'], true) && hasRole($u, 'finance')));
   if ($k === 'chains' && $u['role'] !== 'ceo' && $u['role'] !== 'admin') fail('not_allowed', 403);
   $v = arg('value'); if (!is_array($v)) fail('bad_value');
-  $merged = array_replace(defaultSettings()[$k], setting($k, []), $v);
+  if (in_array($k, ['commission', 'payroll'], true) && !hasRole($u, 'ceo', 'finance', 'admin')) fail('not_allowed', 403);
+  $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
   setSetting($k, $merged);
   audit('settings_saved', $k, $v);
   return ['value' => $merged];

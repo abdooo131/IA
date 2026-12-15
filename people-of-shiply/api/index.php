@@ -37,11 +37,15 @@ $ROUTES = [
   'leadNote' => ['a_leadNote', true, true], 'leadAssign' => ['a_leadAssign', true, true], 'leadToDeal' => ['a_leadToDeal', true, true],
   'leadPublic' => ['a_leadPublic', false, false], 'portfolio' => ['a_portfolio', true, false], 'dealAssign' => ['a_dealAssign', true, true],
   'slackTest' => ['a_slackTest', true, true],
+  'kpis' => ['a_kpis', true, false], 'kpiUpload' => ['a_kpiUpload', true, true], 'commission' => ['a_commission', true, false], 'levels' => ['a_levels', true, false],
+  'payrollRuns' => ['a_payrollRuns', true, false], 'payrollCreate' => ['a_payrollCreate', true, true], 'payrollRun' => ['a_payrollRun', true, false],
+  'payrollRecalc' => ['a_payrollRecalc', true, true], 'payrollAdjust' => ['a_payrollAdjust', true, true], 'payrollSubmit' => ['a_payrollSubmit', true, true],
+  'payrollPaid' => ['a_payrollPaid', true, true], 'payrollExport' => ['a_payrollExport', true, false], 'payslips' => ['a_payslips', true, false],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 3;
+  $schemaV = 4;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) { migrate(); ensureSettings(); ensureTemplates(); setSetting('schema_v', $schemaV); }
   if (!val('SELECT COUNT(*) FROM employees')) {

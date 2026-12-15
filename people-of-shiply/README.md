@@ -33,7 +33,11 @@ Shiply's main system (built by Qeema Tech) keeps operations and finance. This sy
 * **Portfolio:** every won client grouped by salesperson, with contract number, start and volume. A sales manager can hand a client to another salesperson.
 * **Slack (optional):** every notification also arrives as a direct Slack message to the employee, matched by work email. Add a Slack bot token (scopes `chat:write`, `users:read.email`) as `slack_token` in `config.php`, set `app_url`, then turn it on in Settings, where a test message can be sent.
 
-Marked "Soon" in the menu: KPIs with monthly upload, commission, and payroll with payslips.
+* **KPIs:** each person sees their own month. Attendance, new clients won, leads contacted and offers sent are counted by the system. Revenue, shipments, delivery success and tickets are uploaded once a month by HR or finance as a CSV (`code,metric,value,target`) taken from the main system. Managers see their team.
+* **Commission (draft plan):** a fixed amount per new client plus a share of new client revenue, paid only above a minimum achievement of target. The numbers live in Settings and are marked as a draft until management agrees.
+* **Payroll:** finance prepares a month, the system computes every line (basic, allowances, approved overtime, commission, deductions for unpaid leave, absence and lateness, advance instalments, insurance and income tax for confirmed staff only), finance adds adjustments, then sends it for CEO approval. After approval it is marked paid and exported as CSV for the bank. Rates and tax brackets are in "Rates and rules" and must be confirmed by finance before the first real run.
+* **Payslips:** every employee sees their own payslip once the month is paid, and can print it.
+* **Job levels:** a draft ladder L1 to L7 editable in Settings and set on each employee.
 
 ## Try it on a computer
 
