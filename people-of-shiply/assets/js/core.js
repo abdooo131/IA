@@ -21,7 +21,7 @@ const DICT = {
   src_website: ['فورم الموقع', 'Website form'], src_referral: ['ترشيح', 'Referral'], src_cold_call: ['مكالمة مباشرة', 'Cold call'], src_social: ['سوشيال ميديا', 'Social media'], src_event: ['معرض أو فعالية', 'Event'], src_manual: ['اتضاف يدوي', 'Added by sales'], src_other: ['تاني', 'Other'],
   la_note: ['ملاحظة', 'Note'], la_call: ['مكالمة', 'Call'], la_meeting: ['اجتماع', 'Meeting'], la_email: ['إيميل', 'Email'], la_whatsapp: ['واتساب', 'WhatsApp'], la_visit: ['زيارة', 'Visit'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
   m_people: ['الموظفين', 'Employees'], m_org: ['الهيكل التنظيمي', 'Org chart'], m_alldocs: ['المستندات', 'Documents'], m_allatt: ['حضور الشركة', 'Company attendance'],
-  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_ann: ['الإعلانات', 'Announcements'],
+  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_ann: ['الإعلانات', 'Announcements'],
   soon: ['قريبا', 'Soon'], notifications: ['الإشعارات', 'Notifications'], markAll: ['تعليم الكل كمقروء', 'Mark all read'], noNotif: ['مفيش إشعارات', 'No notifications'],
   // statuses
   st_pending: ['قيد الموافقة', 'Pending'], st_approved: ['اتوافق', 'Approved'], st_rejected: ['اترفض', 'Rejected'], st_cancelled: ['اتلغى', 'Cancelled'],
@@ -49,7 +49,7 @@ const DICT = {
 };
 const ERR = {
   not_self: ['ده لازم حد تاني يعمله، مش صاحب الطلب نفسه. ده لحمايتك انت كمان', 'Someone else needs to do this one, not the person it is about. It protects you too'],
-  ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'],
+  ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'], locked_rule: ['دي قاعدة ثابتة لحماية الكل ومينفعش تتغير', 'This is a fixed safety rule and cannot be changed'], duplicate_lead: ['العميل ده موجود قبل كده', 'This client is already in the CRM'],
   too_old: ['التاريخ ده عدى عليه وقت طويل. كلم الموارد البشرية وهيساعدوك', 'That date is too far back. Talk to HR and they will help'],
   too_far: ['التاريخ ده بعيد أوي. اختار تاريخ أقرب', 'That date is too far ahead. Pick a closer one'],
   leave_overlap: ['عندك إجازة تانية في نفس الأيام دي', 'You already have leave on some of these days'],
@@ -91,6 +91,7 @@ function errMsg(code) {
   if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
   if (code && code.startsWith('outside_site:')) { const [, m, s] = code.split(':'); return L(`انت برا نطاق الموقع. أقرب موقع ${s} على بعد ${m} متر`, `You are outside the site. Nearest site ${s} is ${m} m away`); }
   if (code && code.startsWith('missing_bank:')) { const c = code.slice(13); return L(`في ناس من غير حساب بنك: ${c}. كملها في ملفاتهم الأول`, `Some people have no bank account yet: ${c}. Add them to their files first`); }
+  if (code && code.startsWith('duplicate_lead:')) return L(`العميل ده موجود قبل كده: ${code.split(':')[1]}`, `This client is already in the CRM: ${code.split(':')[1]}`);
   if (code && code.startsWith('advance_cap:')) { const n = Number(code.split(':')[1]).toLocaleString(); return L(`السلفة لحد مرتب شهر: ${n}`, `An advance can be up to one month's pay: ${n}`); }
   const v = ERR[code]; if (v) return v[App.lang === 'en' ? 1 : 0];
   if (code && code.startsWith('missing_')) return L('في خانة مهمة فاضية', 'A required field is empty');
@@ -222,10 +223,10 @@ const ICONS = {
 const icon = (k, cls = '') => ICONS[k] ? `<svg class="svg ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k]}</svg>` : `<span class="glyph">${k}</span>`;
 const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 'navy' ? 'logo-on-navy' : v ? 'logo-white' : 'logo'}.png" alt="Shiply"></span>`;
 
-function menu() {
+function menuItems() {
   const me = App.me, p = me.perms || [], r = me.role;
   const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
-  const items = [
+  return [
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
     { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' },
@@ -240,7 +241,18 @@ function menu() {
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
-  ].filter(i => i.show === undefined || i.show);
+    { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
+  ];
+}
+/** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
+function pageAllowed(name, arg) {
+  const it = menuItems().find(i => i.k === name);
+  if (!it || it.show === undefined || it.show) return true;
+  if (arg && ['people', 'deals', 'crm'].includes(name)) return true;
+  return false;
+}
+function menu() {
+  const items = menuItems().filter(i => i.show === undefined || i.show);
   let html = '', g = '';
   for (const i of items) {
     if (i.g !== g) { g = i.g; html += `<div class="grp">${t(g)}</div>`; }
@@ -318,6 +330,11 @@ App.go = async function () {
   document.querySelectorAll('#bottombar a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === name));
   const page = App.pages[name] || App.pages.home;
   const el = $('#page'); if (!el) return;
+  if (!pageAllowed(name, arg)) {
+    setTitle(t('m_' + name) || '');
+    el.innerHTML = `<div class="card empty" style="max-width:520px;margin:40px auto;text-align:center"><div style="font-size:34px">🔒</div><h3 style="margin:8px 0">${L('الصفحة دي مش من شغلك', 'This page is not part of your work')}</h3><p class="muted">${L('كل واحد بيشوف الصفحات اللي محتاجها في شغله. لو محتاج الصفحة دي، كلم مديرك أو الموارد البشرية.', 'Everyone sees the pages they need for their work. If you need this one, ask your manager or HR.')}</p><a class="btn pri" href="#/home" style="margin-top:10px">${L('ارجع للرئيسية', 'Back to home')}</a></div>`;
+    return;
+  }
   el.innerHTML = '<div class="empty">…</div>';
   window.scrollTo(0, 0);
   try { await page(el, decodeURIComponent(arg || '')); } catch (e) { fail(e); el.innerHTML = `<div class="card empty">${esc(errMsg(e.code))}</div>`; }

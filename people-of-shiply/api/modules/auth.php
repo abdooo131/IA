@@ -27,9 +27,7 @@ function a_load(): array {
   $u = me();
   $out = ['csrf' => $_SESSION['csrf'], 'me' => null];
   if ($u) {
-    $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(
-      ['people.view', 'people.edit', 'pay.view', 'docs.issue', 'docs.verify', 'policies.manage', 'sites.manage', 'audit.view', 'settings.manage', 'attendance.all', 'announce', 'deals.use', 'deals.all', 'deals.manage', 'crm.use', 'crm.all', 'kpi.manage', 'pay.run'],
-      fn($p) => can($u, $p)))];
+    $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(array_keys(permMap()), fn($p) => can($u, $p)))];
     $out['company'] = setting('company');
     $out['levels'] = setting('levels') ?? [];
     $out['job_titles'] = setting('job_titles') ?? [];

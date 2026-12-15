@@ -63,7 +63,7 @@ function a_employeeSave(): array {
   foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
   foreach (['probation_months', 'field_work', 'disability', 'track_attendance'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
-  if (isset($row['role']) && !in_array($row['role'], ['employee', 'hr', 'finance', 'sales', 'sales_manager', 'account_manager', 'ceo', 'admin'], true)) fail('bad_role');
+  if (isset($row['role']) && !in_array($row['role'], ROLES, true)) fail('bad_role');
   $old = $id ? employeeRow($id) : null;
   $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo' AND status != 'left'") > 0;
   // only the CEO touches a CEO account; before any CEO exists, admin or HR may create the first one

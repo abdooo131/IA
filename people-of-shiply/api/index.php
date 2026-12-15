@@ -12,6 +12,8 @@ header('Cache-Control: no-store');
 
 // [handler, needs login, needs csrf]
 $ROUTES = [
+  'crmReport' => ['a_crmReport', true, false], 'leadImport' => ['a_leadImport', true, true], 'client' => ['a_client', true, false], 'clientNote' => ['a_clientNote', true, true],
+  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true],
   'load' => ['a_load', false, false], 'login' => ['a_login', false, true], 'activate' => ['a_activate', false, true], 'logout' => ['a_logout', true, true],
   'changePin' => ['a_changePin', true, true], 'setLang' => ['a_setLang', true, true], 'home' => ['a_home', true, false],
   'employees' => ['a_employees', true, false], 'employee' => ['a_employee', true, false], 'employeeSave' => ['a_employeeSave', true, true],
@@ -52,7 +54,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 7;
+  $schemaV = 8;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

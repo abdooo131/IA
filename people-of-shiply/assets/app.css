@@ -446,3 +446,13 @@ label.f{font-weight:600;font-size:13px;color:var(--ink2)}
 .login .box h2{font-size:26px;font-weight:700}
 .login .brand h1{font-weight:700}
 @media(max-width:960px){.topbar .tb-logo{margin-inline-end:auto}.bottombar a span{white-space:nowrap;font-size:11px}}
+/* roles page */
+.rl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.rl-person{padding:5px 0;border-top:1px solid var(--line,#E7EAF0)}
+.tbl.matrix td.diff{background:#FFF7D6}
+.tbl.matrix tr.grp-row td{font-weight:600;color:var(--muted,#6B7280);padding-top:14px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+
+/* crm drag and drop */
+.lead-card.dragging{opacity:.45}.board .col.drop{outline:2px dashed #023FFC;outline-offset:-4px;background:#EEF3FF}
+.tabs .badge{display:inline-block;min-width:18px;padding:0 5px;border-radius:99px;background:#E5484D;color:#fff;font-size:11px;line-height:18px;text-align:center}
+.lockcell{white-space:nowrap;color:var(--muted,#6B7280)}.lockcell small{font-size:10px;margin-inline-start:3px;opacity:.7}

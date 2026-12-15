@@ -49,6 +49,147 @@ function leadFields(): array {
   return $row;
 }
 
+/** Last 10 digits of a phone, so 0101..., +20101... and 20101... match. */
+function phoneKey(string $p): string { $d = preg_replace('/\D/', '', strtr($p, ['٠'=>'0','١'=>'1','٢'=>'2','٣'=>'3','٤'=>'4','٥'=>'5','٦'=>'6','٧'=>'7','٨'=>'8','٩'=>'9'])); return strlen($d) >= 8 ? substr($d, -10) : ''; }
+function companyKey(string $c): string { return trim(preg_replace('/\s+/u', ' ', mb_strtolower(preg_replace('/\b(co|company|llc|ltd|inc|sae|s\.a\.e)\b\.?/i', '', $c)))); }
+/** An existing lead with the same phone or the same company name (lost leads older than 6 months do not count). */
+function leadDuplicate(string $company, string $phone, int $except = 0): ?array {
+  $pk = phoneKey($phone); $ck = companyKey($company);
+  $cut = date('Y-m-d H:i:s', time() - 182 * 86400);
+  foreach (all('SELECT * FROM leads WHERE id != ? AND NOT (stage = ? AND updated_at < ?) ORDER BY id', [$except, 'lost', $cut]) as $l) {
+    if ($pk !== '' && phoneKey((string) $l['phone']) === $pk) return $l;
+    if ($ck !== '' && companyKey((string) $l['company']) === $ck) return $l;
+  }
+  return null;
+}
+
+/* ---------- sales report: where leads come from, where they stop, who closes ---------- */
+function a_crmReport(): array {
+  $u = requireUser(); need(can($u, 'crm.all'));
+  $leads = all('SELECT * FROM leads');
+  $stages = array_fill_keys(LEAD_STAGES, 0); foreach ($leads as $l) $stages[$l['stage']] = ($stages[$l['stage']] ?? 0) + 1;
+  // funnel: how many leads ever reached each step (a won lead passed every step)
+  $order = ['new', 'contacted', 'qualified', 'offer', 'negotiation', 'won'];
+  $reached = [];
+  foreach ($order as $i => $st) $reached[$st] = count(array_filter($leads, fn($l) => $l['stage'] !== 'lost' ? array_search($l['stage'], $order, true) >= $i
+    : (int) val("SELECT COUNT(*) FROM lead_activities WHERE lead_id = ? AND kind = 'stage' AND body LIKE ?", [$l['id'], $st . '%']) > 0 || $i === 0));
+  $won = $stages['won']; $lost = $stages['lost'];
+  $src = [];
+  foreach ($leads as $l) { $k = $l['source'] ?: 'other'; $src[$k] ??= ['source' => $k, 'leads' => 0, 'won' => 0, 'volume' => 0]; $src[$k]['leads']++; if ($l['stage'] === 'won') { $src[$k]['won']++; $src[$k]['volume'] += (int) $l['monthly_volume']; } }
+  $reasons = [];
+  foreach ($leads as $l) if ($l['stage'] === 'lost') { $r = trim((string) $l['lost_reason']) ?: 'not given'; $reasons[$r] = ($reasons[$r] ?? 0) + 1; }
+  arsort($reasons);
+  $people = [];
+  foreach (salesPeople() as $p) {
+    $mine = array_filter($leads, fn($l) => (int) $l['owner_id'] === (int) $p['id']);
+    $open = array_filter($mine, fn($l) => !in_array($l['stage'], ['won', 'lost'], true));
+    $w = array_filter($mine, fn($l) => $l['stage'] === 'won'); $lo = array_filter($mine, fn($l) => $l['stage'] === 'lost');
+    $people[] = $p + ['open' => count($open), 'won' => count($w), 'lost' => count($lo),
+      'win_rate' => count($w) + count($lo) ? round(100 * count($w) / (count($w) + count($lo))) : null,
+      'pipeline' => array_sum(array_map(fn($l) => (int) $l['monthly_volume'], $open)),
+      'overdue' => count(array_filter($open, fn($l) => $l['next_action_at'] && $l['next_action_at'] < today())),
+      'no_next' => count(array_filter($open, fn($l) => !$l['next_action_at'])),
+      'touched_30' => (int) val("SELECT COUNT(DISTINCT a.lead_id) FROM lead_activities a JOIN leads l ON l.id = a.lead_id WHERE l.owner_id = ? AND a.kind IN ('call','meeting','email','whatsapp','visit') AND a.at >= ?", [$p['id'], date('Y-m-d', strtotime('-30 days'))])];
+  }
+  $days = [];
+  foreach ($leads as $l) if ($l['stage'] === 'won' && $l['deal_id']) { $v = val('SELECT verified_at FROM deals WHERE id = ?', [$l['deal_id']]); if ($v) $days[] = max(0, (strtotime($v) - strtotime($l['created_at'])) / 86400); }
+  $months = [];
+  for ($i = 5; $i >= 0; $i--) { $m = date('Y-m', strtotime("first day of -$i month")); $months[] = ['month' => $m,
+    'new' => count(array_filter($leads, fn($l) => substr((string) $l['created_at'], 0, 7) === $m)),
+    'won' => (int) val("SELECT COUNT(*) FROM deals WHERE status = 'won' AND substr(verified_at, 1, 7) = ?", [$m])]; }
+  return ['stages' => $stages, 'funnel' => $reached, 'win_rate' => $won + $lost ? round(100 * $won / ($won + $lost)) : null,
+    'days_to_win' => $days ? round(array_sum($days) / count($days)) : null, 'won_clients' => (int) val("SELECT COUNT(*) FROM deals WHERE status = 'won'"), 'sources' => array_values($src),
+    'reasons' => array_map(fn($k, $v) => ['reason' => $k, 'count' => $v], array_keys($reasons), $reasons), 'people' => $people, 'months' => $months, 'total' => count($leads)];
+}
+
+/* ---------- bring leads in from a spreadsheet (CSV) ---------- */
+function a_leadImport(): array {
+  $u = requireUser(); need(can($u, 'crm.all'));
+  $csv = (string) arg('csv', '');
+  if (strlen($csv) > 2000000) fail('too_big');
+  $lines = array_values(array_filter(preg_split('/\r\n|\n|\r/', $csv), fn($x) => trim($x) !== ''));
+  if (!$lines) fail('missing_csv');
+  $delim = substr_count($lines[0], ';') > substr_count($lines[0], ',') ? ';' : ',';
+  $head = array_map(fn($h) => strtolower(trim(preg_replace('/^\xEF\xBB\xBF/', '', $h))), str_getcsv($lines[0], $delim));
+  $alias = ['company' => ['company', 'company name', 'client', 'الشركة'], 'contact_name' => ['contact', 'contact name', 'contact_name', 'name', 'المسؤول'], 'phone' => ['phone', 'mobile', 'الموبايل'],
+    'email' => ['email', 'الإيميل'], 'city' => ['city', 'المدينة'], 'business_type' => ['business', 'business type', 'business_type', 'النشاط'], 'monthly_volume' => ['volume', 'monthly volume', 'monthly_volume', 'shipments', 'الحجم'],
+    'source' => ['source', 'المصدر'], 'owner' => ['owner', 'owner code', 'salesperson', 'المسؤول عن العميل']];
+  $col = [];
+  foreach ($alias as $k => $names) foreach ($head as $i => $h) if (in_array($h, $names, true)) { $col[$k] = $i; break; }
+  if (!isset($col['company'])) fail('missing_company_column');
+  $codes = []; foreach (salesPeople() as $p) $codes[strtoupper($p['code'])] = (int) $p['id'];
+  $made = 0; $skipped = []; $y = date('Y');
+  foreach (array_slice($lines, 1, 2000) as $n => $line) {
+    $c = str_getcsv($line, $delim); $g = fn($k) => isset($col[$k]) ? trim((string) ($c[$col[$k]] ?? '')) : '';
+    $company = mb_substr($g('company'), 0, 200); if ($company === '') { $skipped[] = ['row' => $n + 2, 'why' => 'no company']; continue; }
+    if ($d = leadDuplicate($company, $g('phone'))) { $skipped[] = ['row' => $n + 2, 'why' => 'already in CRM: ' . $d['number']]; continue; }
+    $src = $g('source'); $src = in_array($src, LEAD_SOURCES, true) ? $src : 'other';
+    $owner = $codes[strtoupper($g('owner'))] ?? autoOwner();
+    $email = $g('email'); if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
+    $num = nextLeadNumber();
+    $id = insert('leads', ['number' => $num, 'company' => $company, 'contact_name' => mb_substr($g('contact_name'), 0, 150), 'phone' => mb_substr($g('phone'), 0, 40), 'email' => $email,
+      'city' => mb_substr($g('city'), 0, 100), 'business_type' => mb_substr($g('business_type'), 0, 100), 'monthly_volume' => $g('monthly_volume') === '' ? null : max(0, (int) $g('monthly_volume')),
+      'stage' => 'new', 'source' => $src, 'owner_id' => $owner, 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now(), 'next_action' => 'First call', 'next_action_at' => today()]);
+    leadLog($id, 'stage', 'new');
+    $made++;
+  }
+  audit('leads_imported', '', ['made' => $made, 'skipped' => count($skipped)]);
+  return ['made' => $made, 'skipped' => $skipped];
+}
+
+/* ---------- a client after signing: one page with everything about the merchant ---------- */
+function canSeeClient(array $u, array $d): bool { return can($u, 'deals.all') || (int) $d['owner_id'] === (int) $u['id'] || (int) $d['am_id'] === (int) $u['id']; }
+/** healthy, slowing, at_risk, new (no numbers yet), from the monthly merchant upload. */
+function clientHealth(int $dealId): array {
+  $m = all('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 4', [$dealId]);
+  if (!$m) return ['state' => 'new', 'change' => null];
+  $last = (int) $m[0]['shipments'];
+  $stale = $m[0]['month'] < date('Y-m', strtotime('first day of -2 month'));
+  $prev = array_slice($m, 1); $avg = $prev ? array_sum(array_map(fn($x) => (int) $x['shipments'], $prev)) / count($prev) : 0;
+  $chg = $avg > 0 ? round(100 * ($last - $avg) / $avg) : null;
+  $state = $stale || $last === 0 ? 'at_risk' : ($chg === null || $chg >= -20 ? 'healthy' : ($chg >= -60 ? 'slowing' : 'at_risk'));
+  return ['state' => $state, 'change' => $chg];
+}
+function a_client(): array {
+  $u = requireUser();
+  $d = dealRow((int) arg('id')); need(canSeeClient($u, $d));
+  $data = json_decode((string) $d['data'], true) ?: [];
+  $l = $d['lead_id'] ? one('SELECT * FROM leads WHERE id = ?', [$d['lead_id']]) : null;
+  $acts = all("SELECT a.id, a.kind, a.body, a.at, COALESCE(e.name_ar, e.name) AS actor, 'client' AS src FROM client_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.deal_id = ?", [$d['id']]);
+  if ($l) $acts = array_merge($acts, all("SELECT a.id, a.kind, a.body, a.at, COALESCE(e.name_ar, e.name) AS actor, 'lead' AS src FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ?", [$l['id']]));
+  usort($acts, fn($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
+  $person = fn($id) => $id ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$id]) : null;
+  return ['client' => ['id' => (int) $d['id'], 'number' => $d['number'], 'name' => $d['client'], 'status' => $d['status'], 'contract_no' => $d['contract_no'], 'revision' => (int) $d['revision'],
+      'verified_at' => $d['verified_at'], 'start' => $data['k']['start'] ?? null, 'owner' => $person($d['owner_id']), 'am' => $person($d['am_id']),
+      'next_action' => $d['next_action'] ?? null, 'next_action_at' => $d['next_action_at'] ?? null,
+      'contact_name' => $l['contact_name'] ?? null, 'phone' => $l['phone'] ?? null, 'email' => $l['email'] ?? null, 'city' => $l['city'] ?? null,
+      'business_type' => $l['business_type'] ?? null, 'monthly_volume' => isset($l['monthly_volume']) ? (int) $l['monthly_volume'] : null, 'lead_id' => $l['id'] ?? null, 'lead_number' => $l['number'] ?? null],
+    'months' => all('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 12', [$d['id']]),
+    'health' => clientHealth((int) $d['id']), 'activities' => $acts, 'can_note' => true];
+}
+function a_clientNote(): array {
+  $u = requireUser();
+  $d = dealRow((int) arg('id')); need(canSeeClient($u, $d));
+  $kind = str('kind', 20); if (!in_array($kind, [...LEAD_ACTS, 'complaint'], true)) $kind = 'note';
+  $body = str('body', 2000);
+  $row = ['updated_at' => now()];
+  if (arg('next_action') !== null) $row['next_action'] = str('next_action', 300);
+  if (arg('next_action_at') !== null) { $x = str('next_action_at', 10); $row['next_action_at'] = preg_match('/^\d{4}-\d{2}-\d{2}$/', $x) ? $x : null; $row['next_reminded'] = null; }
+  if ($body === '' && ($row['next_action'] ?? '') === '' && empty($row['next_action_at'])) fail('missing_body');
+  if ($body !== '') insert('client_activities', ['deal_id' => $d['id'], 'kind' => $kind, 'body' => $body, 'actor_id' => $u['id'], 'at' => now()]);
+  update('deals', (int) $d['id'], $row);
+  if ($kind === 'complaint') foreach (array_unique(array_filter([(int) $d['am_id'], (int) $d['owner_id']])) as $who) if ($who !== (int) $u['id']) notify($who, 'Complaint from ' . $d['client'], mb_substr($body, 0, 140), '#/client/' . $d['id']);
+  return [];
+}
+function clientReminders(): void {
+  $t = today();
+  foreach (all("SELECT * FROM deals WHERE status = 'won' AND next_action_at IS NOT NULL AND next_action_at <= ? AND (next_reminded IS NULL OR next_reminded < ?)", [$t, $t]) as $d) {
+    $who = (int) ($d['am_id'] ?: $d['owner_id']); if (!$who) continue;
+    notify($who, 'Client follow up: ' . $d['client'], $d['next_action'] ?: 'Check in with the client', '#/client/' . $d['id']);
+    update('deals', (int) $d['id'], ['next_reminded' => $t]);
+  }
+}
+
 /* ---------- read ---------- */
 function a_leads(): array {
   $u = requireUser(); need(can($u, 'crm.use') || can($u, 'crm.all'));
@@ -79,6 +220,7 @@ function a_leadSave(): array {
     return ['id' => $id];
   }
   if (($row['company'] ?? '') === '') fail('missing_company');
+  if (!arg('force') && ($dup = leadDuplicate($row['company'], $row['phone'] ?? ''))) fail('duplicate_lead:' . $dup['number'] . ':' . $dup['id'] . ':' . (canSeeLead($u, $dup) ? 1 : 0));
   $owner = can($u, 'crm.all') && (int) arg('owner_id', 0) ? (int) arg('owner_id') : (int) $u['id'];
   $num = nextLeadNumber();
   $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => $row['source'] ?? 'manual', 'owner_id' => $owner,
@@ -167,6 +309,12 @@ function a_leadPublic(): array {
   if (($row['contact_name'] ?? '') === '') fail('missing_name');
   if (!preg_match('/^\+?[0-9 ]{8,16}$/', $row['phone'] ?? '')) fail('bad_phone');
   $msg = str('message', 2000);
+  if ($dup = leadDuplicate($row['company'], $row['phone'])) {
+    leadLog((int) $dup['id'], 'note', 'Asked again through the website form' . ($msg !== '' ? ': ' . $msg : ''), 0);
+    update('leads', (int) $dup['id'], ['updated_at' => now()] + (in_array($dup['stage'], ['won', 'lost'], true) ? [] : ['next_action' => 'Call back: asked again on the website', 'next_action_at' => today(), 'reminded_on' => null]));
+    if ($dup['owner_id']) notify((int) $dup['owner_id'], 'Asked again on the website: ' . $dup['company'], $dup['number'], '#/crm/' . $dup['id']);
+    return ['received' => true];
+  }
   $owner = (setting('crm')['auto_assign'] ?? true) ? autoOwner() : null;
   $num = nextLeadNumber();
   $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => 'website', 'owner_id' => $owner, 'message' => $msg, 'ip' => $ip,
@@ -183,6 +331,7 @@ function a_leadPublic(): array {
 /* ---------- follow up reminders (run by tick) ---------- */
 function leadReminders(): void {
   $t = today();
+  clientReminders();
   foreach (all("SELECT * FROM leads WHERE stage NOT IN ('won','lost') AND owner_id IS NOT NULL AND next_action_at IS NOT NULL AND next_action_at <= ?
     AND (reminded_on IS NULL OR reminded_on < ?)", [$t, $t]) as $l) {
     notify((int) $l['owner_id'], ($l['next_action_at'] < $t ? 'متابعة متأخرة: ' : 'متابعة النهارده: ') . $l['company'], $l['next_action'] ?: 'تابع مع العميل', '#/crm/' . $l['id']);
@@ -215,6 +364,7 @@ function a_portfolio(): array {
     $last = one('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 1', [$r['id']]);
     $r['last_month'] = $last; $r['month_no'] = $last ? shipIndex((int) $r['id'], $last['month']) : 0;
     $r['monthly_volume'] = $r['monthly_volume'] === null ? null : (int) $r['monthly_volume'];
+    $r['health'] = clientHealth((int) $r['id']);
     unset($r['data']);
   }
   return ['clients' => $rows, 'all' => $all, 'can_assign' => can($u, 'deals.manage'), 'people' => can($u, 'deals.manage') ? salesPeople() : [], 'ams' => can($u, 'deals.manage') ? accountManagers() : []];

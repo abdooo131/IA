@@ -1,0 +1,96 @@
+<?php
+// People of Shiply: roles and access. One page that shows, in plain words, what each role can see and do,
+// who holds each role, and lets the CEO change it. Some rules are fixed in the code on purpose (four eyes).
+declare(strict_types=1);
+
+const PERM_INFO = [
+  'people.view'     => ['See everyone\'s employee file', 'يشوف ملف كل الموظفين', 'People'],
+  'people.edit'     => ['Add and edit employees', 'يضيف ويعدل الموظفين', 'People'],
+  'attendance.all'  => ['See the whole company attendance', 'يشوف حضور الشركة كلها', 'People'],
+  'docs.issue'      => ['Issue contracts and letters', 'يطلع العقود والخطابات', 'People'],
+  'docs.verify'     => ['Verify signed documents', 'يعتمد المستندات الموقعة', 'People'],
+  'policies.manage' => ['Write and publish policies', 'يكتب وينشر السياسات', 'People'],
+  'pay.view'        => ['See salaries and payroll', 'يشوف المرتبات وقسائم المرتب', 'Pay'],
+  'pay.run'         => ['Prepare the monthly payroll', 'يجهز مرتبات الشهر', 'Pay'],
+  'kpi.manage'      => ['Upload KPI numbers and targets', 'يرفع أرقام ومستهدفات مؤشرات الأداء', 'Pay'],
+  'crm.use'         => ['Work on own leads', 'يشتغل على عملاءه المحتملين', 'Sales'],
+  'crm.all'         => ['See every lead and assign owners', 'يشوف كل العملاء المحتملين ويوزعهم', 'Sales'],
+  'deals.use'       => ['Build offers and contracts', 'يعمل عروض وعقود', 'Sales'],
+  'deals.all'       => ['See every deal', 'يشوف كل الصفقات', 'Sales'],
+  'deals.manage'    => ['Approve prices, verify contracts, hand over clients', 'يوافق على الأسعار ويعتمد العقود ويحول العملاء', 'Sales'],
+  'announce'        => ['Post announcements', 'ينشر إعلانات', 'Company'],
+  'sites.manage'    => ['Set office and hub locations', 'يحدد أماكن المكاتب والهبات', 'Company'],
+  'settings.manage' => ['Change company settings and work rules', 'يغير إعدادات الشركة وقواعد العمل', 'Company'],
+  'audit.view'      => ['Read the audit log', 'يقرا سجل العمليات', 'Company'],
+];
+const ROLE_INFO = [
+  'employee'        => ['Team member', 'زميل', 'Everything about their own work: attendance, requests, pay, documents, policies.'],
+  'sales'           => ['Sales', 'مبيعات', 'Own leads, offers and contracts, own commission.'],
+  'account_manager' => ['Account manager', 'مدير حساب', 'Looks after signed merchants; own leads and deals.'],
+  'sales_manager'   => ['Sales manager', 'مدير مبيعات', 'The whole sales team: every lead and deal, price approvals.'],
+  'hr'              => ['HR', 'الموارد البشرية', 'People files, documents, policies, attendance for everyone.'],
+  'finance'         => ['Finance', 'المالية', 'Prepares payroll, sees pay and deals.'],
+  'admin'           => ['System admin', 'مسؤول النظام', 'Settings, sites and the audit log. Does not see pay.'],
+  'ceo'             => ['CEO', 'المدير التنفيذي', 'Everything, and the final approvals.'],
+];
+/** Rules written in the code that no setting can turn off. Shown on the page so everyone knows them. */
+const FIXED_RULES = [
+  ['Nobody approves their own request, document, deal, KPI numbers, targets or pay plan.', 'محدش بيوافق على طلبه أو مستنده أو صفقته أو أرقامه أو مستهدفاته أو خطة مرتبه.'],
+  ['Payroll: finance prepares it, the CEO approves it, then payslips are released.', 'المرتبات: المالية بتجهز، المدير التنفيذي بيوافق، وبعدها القسائم بتظهر.'],
+  ['Only the CEO gives or removes HR, finance, admin or CEO powers, and only the CEO changes a CEO account.', 'المدير التنفيذي بس هو اللي بيدي أو بيشيل صلاحيات الموارد البشرية والمالية والإدارة، وهو بس اللي بيعدل حساب المدير التنفيذي.'],
+  ['Line managers see their own team: attendance, requests and files, without bank account or health details.', 'المدير المباشر بيشوف فريقه بس: الحضور والطلبات والملفات، من غير الحساب البنكي أو البيانات الصحية.'],
+  ['Contract changes and final settlements need the CEO.', 'تعديل العقود والتسوية النهائية محتاجين المدير التنفيذي.'],
+  ['Everyone always sees their own pay, attendance, warnings and documents.', 'كل واحد دايما بيشوف مرتبه وحضوره وإنذاراته ومستنداته.'],
+];
+
+function canSeeRoles(array $u): bool { return in_array($u['role'], ['ceo', 'hr', 'admin'], true); }
+
+function a_roles(): array {
+  $u = requireUser(); need(canSeeRoles($u));
+  $map = permMap(); $def = permDefaults();
+  $perms = [];
+  foreach (PERM_INFO as $k => [$en, $ar, $grp]) {
+    $cells = [];
+    foreach (ROLES as $r) $cells[$r] = ['on' => in_array($r, $map[$k] ?? [], true), 'default' => in_array($r, $def[$k] ?? [], true), 'locked' => permLocked($k, $r)];
+    $perms[] = ['key' => $k, 'label' => $en, 'label_ar' => $ar, 'group' => $grp, 'cells' => $cells];
+  }
+  $people = all("SELECT id, code, name, name_ar, title, role FROM employees WHERE status != 'left' ORDER BY code");
+  $roles = [];
+  foreach (ROLES as $r) $roles[] = ['key' => $r, 'label' => ROLE_INFO[$r][0], 'label_ar' => ROLE_INFO[$r][1], 'about' => ROLE_INFO[$r][2],
+    'privileged' => in_array($r, PRIVILEGED_ROLES, true), 'people' => array_values(array_filter($people, fn($p) => $p['role'] === $r))];
+  return ['roles' => $roles, 'perms' => $perms, 'fixed' => FIXED_RULES, 'can_edit' => $u['role'] === 'ceo',
+    'can_assign' => can($u, 'people.edit'), 'changed' => (bool) (setting('perm_overrides') ?: [])];
+}
+
+/** CEO only: switch one power on or off for one role, or reset everything to the company default. */
+function a_rolesSave(): array {
+  $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
+  if (arg('reset')) { setSetting('perm_overrides', []); audit('roles_reset'); return a_roles(); }
+  $perm = str('perm', 40); $role = str('role', 30); $on = (bool) arg('on');
+  if (!isset(PERM_INFO[$perm]) || !in_array($role, ROLES, true)) fail('bad_input');
+  if (permLocked($perm, $role)) fail('locked_rule');
+  $ov = setting('perm_overrides') ?: [];
+  $cur = permMap()[$perm];
+  $cur = $on ? array_values(array_unique([...$cur, $role])) : array_values(array_diff($cur, [$role]));
+  $ov[$perm] = $cur;
+  setSetting('perm_overrides', $ov);
+  permMap(true);
+  audit('role_power_changed', $role, ['perm' => $perm, 'on' => $on]);
+  return a_roles();
+}
+
+/** Change one person's role from the roles page. Same rules as the employee form. */
+function a_roleSet(): array {
+  $u = requireUser(); need(can($u, 'people.edit'));
+  $e = employeeRow((int) arg('id')); $to = str('role', 30);
+  if (!in_array($to, ROLES, true)) fail('bad_role');
+  if ((int) $e['id'] === (int) $u['id']) fail('not_self');
+  if ($e['role'] === $to) return a_roles();
+  if (($e['role'] === 'ceo' || $to === 'ceo') && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  if ((in_array($to, PRIVILEGED_ROLES, true) || in_array($e['role'], PRIVILEGED_ROLES, true)) && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  update('employees', (int) $e['id'], ['role' => $to]);
+  audit('employee_updated', $e['code'], ['role' => [$e['role'], $to]]);
+  notify((int) $e['id'], 'دورك في النظام اتغير', ROLE_INFO[$to][1] . ' · ' . ROLE_INFO[$to][0], '#/home');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', 'تغيير دور: ' . ($e['name_ar'] ?: $e['name']), ROLE_INFO[$e['role']][0] . ' → ' . ROLE_INFO[$to][0], '#/roles');
+  return a_roles();
+}

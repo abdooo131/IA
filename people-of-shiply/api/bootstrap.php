@@ -93,9 +93,11 @@ function requireUser(): array { $u = me(); if (!$u) fail('login_required', 401);
 /* Roles: employee, hr, finance, sales, sales_manager, ceo, admin. Manager = anyone with direct reports. */
 function isManager(array $u): bool { return (bool) val('SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status != ?', [$u['id'], 'left']); }
 function hasRole(array $u, string ...$roles): bool { return in_array($u['role'], $roles, true); }
-function can(array $u, string $perm): bool {
-  $r = $u['role'];
-  $map = [
+const ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'ceo'];
+const PRIVILEGED_ROLES = ['hr', 'finance', 'admin', 'ceo'];
+/** The company default: who can do what. The CEO can change it on the Roles and access page (stored as perm_overrides). */
+function permDefaults(): array {
+  return [
     'people.view'      => ['hr', 'ceo', 'admin', 'finance'],
     'people.edit'      => ['hr', 'admin', 'ceo'],
     'pay.view'         => ['hr', 'finance', 'ceo'],
@@ -115,7 +117,30 @@ function can(array $u, string $perm): bool {
     'kpi.manage'       => ['hr', 'finance', 'ceo', 'admin'],             // upload monthly KPI numbers and targets
     'pay.run'          => ['finance'],                                   // prepare payroll; the CEO approves it
   ];
-  return in_array($r, $map[$perm] ?? [], true);
+}
+/** Cells nobody can change: payroll is prepared by finance and approved by the CEO (four eyes),
+    and the CEO never loses a power so nobody can be locked out. */
+function permLocked(string $perm, string $role): bool {
+  if ($perm === 'pay.run') return true;
+  if ($role === 'ceo') return in_array('ceo', permDefaults()[$perm] ?? [], true); // the CEO can be given more, never less
+  if ($perm === 'audit.view' && $role === 'admin') return true;
+  return false;
+}
+function permMap(bool $fresh = false): array {
+  static $m = null;
+  if ($m !== null && !$fresh) return $m;
+  $m = permDefaults();
+  $ov = setting('perm_overrides') ?: [];
+  foreach ($m as $perm => $roles) {
+    if (!isset($ov[$perm]) || !is_array($ov[$perm])) continue;
+    $want = array_values(array_intersect($ov[$perm], ROLES));
+    foreach (ROLES as $r) if (permLocked($perm, $r)) { $want = array_values(array_diff($want, [$r])); if (in_array($r, $roles, true)) $want[] = $r; }
+    $m[$perm] = $want;
+  }
+  return $m;
+}
+function can(array $u, string $perm): bool {
+  return in_array($u['role'], permMap()[$perm] ?? [], true);
 }
 /** Is $u allowed to see employee $e (self, line above, HR/CEO/admin/finance) */
 function canSeeEmployee(array $u, array $e): bool {

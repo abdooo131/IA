@@ -22,6 +22,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Only the CEO changes a CEO account, resets HR, finance or admin access, or gives those powers.
 * 🟦 A reset signs the person out everywhere; access ends on the last working day.
 * 🟦 Refuses to start on a real server without its own config.php.
+* 🟦 Roles and access page: what each of the 8 roles can see and do, who holds each role, the fixed safety rules. The CEO switches powers on or off per role (CEO powers can be added, never removed; payroll stays finance then CEO). HR changes a person's role there; HR, finance, admin and CEO roles only by the CEO. Every change is in the audit log.
+* 🟦 A page outside a person's work opens a kind "not part of your work" note instead of the page (tested as all 10 demo employees).
 * 🟨 Password reset by the employee themselves: today HR makes a new activation code. Needs reset by SMS or email.
 * 🟨 Two step sign in for CEO, finance and HR: not built.
 * 🟨 Login lockout works per code and IP; one office IP can lock a colleague out. Needs per account lockout with unlock.
@@ -132,6 +134,13 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Offer and contract builder (public tool and inside the system), approvals outside standard prices.
 * 🟦 Leads from the public join page, pipeline to signed contract, won merchants in the portfolio with owner and account manager.
 * 🟦 Sales person cannot confirm their own deal.
+* 🟦 Duplicate check: same mobile or same company name warns before adding (can still add on purpose); a repeat from the website form goes to the existing lead and tells its owner.
+* 🟦 Follow ups list: late, today, this week, and leads with no next step.
+* 🟦 Drag a lead between New, Contacted and Qualified on the board.
+* 🟦 Sales report for the sales manager and CEO: funnel, win rate, days to sign, sources, why we lose, per person numbers, last 6 months.
+* 🟦 Import leads from a CSV file (Excel or Google Sheets), duplicates skipped, owner by employee code.
+* 🟦 Client page for each signed merchant: contacts, shipments each month, health (healthy, slowing, needs attention), activity and complaints, next step with reminder.
+* ⬜ Several contacts per client, client documents, and a contract renewal date.
 * 🟨 Join page has no spam check, no duplicate check by phone, no consent checkbox.
 * 🟨 The standard price card file is public; should be behind sign in.
 * ⬜ Commission clawback when a merchant leaves or does not pay.
@@ -160,6 +169,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-15: Walked the whole system as each of the 10 demo employees: no errors; pages outside a role now show a kind note. Added the Roles and access page (section 1) and the full CRM pieces (section 11). Full regression passed.
+* 2026-12-15: Modern redesign and jump to search added (section 2). Full regression passed.
 * 2026-12-15: Fixed: the activation code window for a new employee closed before HR could read it. Full regression passed (cases, work, pay, deals, CRM API tests; e2e, e2e6, flows, pay, sales, CRM screen tests).
 * 2026-12-15: Shiply brand look and real wordmark; English default; penalties regulation built; 69 point gap review done and the serious ones fixed (four eyes rules, account takeover, pay safety, privacy, fair attendance, request checks); policies per person with kept versions; "checks in with the app" switch added to the employee form; this checklist created.
-* 2026-12-15: Modern redesign and jump to search added (section 2). Full regression passed.

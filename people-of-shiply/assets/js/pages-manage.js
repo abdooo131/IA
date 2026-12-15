@@ -300,3 +300,49 @@ App.pages.audit = async (el) => {
     ${j.rows.map(r => `<tr><td class="small num">${esc(r.at)}</td><td>${esc(r.actor || L('النظام', 'System'))} <span class="muted small num">${esc(r.actor_code || '')}</span></td><td><span class="chip">${esc(r.action)}</span></td><td class="num">${esc(r.target || '')}</td><td class="small muted" style="max-width:340px;word-break:break-word">${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
   $('#aq').onchange = e => location.hash = '#/audit/q=' + encodeURIComponent(e.target.value);
 };
+
+/* ---------- roles and access: who can see and do what ---------- */
+App.pages.roles = async (el) => {
+  setTitle(t('m_roles'));
+  let j = await get('roles');
+  const GL = { People: ['الموظفين', 'People'], Pay: ['المرتبات', 'Pay'], Sales: ['المبيعات', 'Sales'], Company: ['الشركة', 'Company'] };
+  const draw = () => {
+    const groups = [...new Set(j.perms.map(p => p.group))];
+    const cell = (p, r) => {
+      const c = p.cells[r.key];
+      const diff = c.on !== c.default ? ' class="diff"' : '';
+      if (c.locked) return `<td${diff} style="text-align:center"><span class="lockcell" title="${L('قاعدة ثابتة', 'Fixed rule')}">${c.on ? '✓' : '—'}<small>🔒</small></span></td>`;
+      if (j.can_edit) return `<td${diff} style="text-align:center"><input type="checkbox" data-perm="${p.key}" data-role="${r.key}" ${c.on ? 'checked' : ''}></td>`;
+      return `<td${diff} style="text-align:center">${c.on ? '<b class="txt-good">✓</b>' : '<span class="muted">—</span>'}</td>`;
+    };
+    const personRow = (p, r) => `<div class="row sb small rl-person"><a href="#/people/${p.id}"><bdi>${esc(nm(p))}</bdi></a>${j.can_assign && p.id !== App.me.id
+      ? `<select class="i sm" data-person="${p.id}" style="width:auto">${j.roles.map(o => `<option value="${o.key}" ${o.key === r.key ? 'selected' : ''}>${esc(L(o.label_ar, o.label))}</option>`).join('')}</select>`
+      : `<span class="muted num">${esc(p.code)}</span>`}</div>`;
+    el.innerHTML = `<div style="margin-bottom:12px"><h1 style="margin:0;font-size:24px">${t('m_roles')}</h1><div class="muted">${L('مين يشوف إيه ويعمل إيه', 'Who sees what and who does what')}</div></div>
+      <div class="note" style="margin-bottom:14px">${j.can_edit
+        ? L('تقدر تفتح أو تقفل أي صلاحية لأي دور. القفل 🔒 معناه قاعدة ثابتة لحماية الكل. كل تغيير بيتسجل في سجل العمليات.', 'You can switch any power on or off for any role. A lock 🔒 is a fixed safety rule. Every change is written to the audit log.')
+        : L('دي صفحة للعرض. المدير التنفيذي بس هو اللي بيغير الصلاحيات.', 'This page is for reading. Only the CEO changes powers.')}</div>
+      <div class="rl-grid">${j.roles.map(r => `<div class="card"><div class="row sb"><b>${esc(L(r.label_ar, r.label))}</b><span class="chip num">${r.people.length}</span></div>
+        <div class="muted small" style="margin:6px 0 10px">${esc(r.about)}</div>
+        ${r.people.map(p => personRow(p, r)).join('') || `<div class="muted small">${L('محدش لسه', 'Nobody yet')}</div>`}</div>`).join('')}</div>
+      <div class="card" style="margin-top:16px"><div class="row sb"><h3>${L('الصلاحيات حسب الدور', 'Powers by role')}</h3>${j.can_edit && j.changed ? `<button class="btn ghost sm" id="reset">${L('رجع الافتراضي', 'Back to the company default')}</button>` : ''}</div>
+        <div class="tablewrap"><table class="tbl matrix"><thead><tr><th></th>${j.roles.map(r => `<th style="text-align:center">${esc(L(r.label_ar, r.label))}</th>`).join('')}</tr></thead><tbody>
+        ${groups.map(g => `<tr class="grp-row"><td colspan="${j.roles.length + 1}">${L(...GL[g])}</td></tr>` + j.perms.filter(p => p.group === g).map(p => `<tr><td>${esc(L(p.label_ar, p.label))}</td>${j.roles.map(r => cell(p, r)).join('')}</tr>`).join('')).join('')}
+        </tbody></table></div>
+        ${j.changed ? `<div class="muted small" style="margin-top:8px">${L('الخانات الملونة مختلفة عن الافتراضي بتاع الشركة.', 'Shaded cells differ from the company default.')}</div>` : ''}
+      </div>
+      <div class="card" style="margin-top:14px"><h3>${L('قواعد ثابتة لحماية الكل', 'Fixed rules that protect everyone')}</h3>
+        ${j.fixed.map(([en, ar]) => `<div class="li"><span class="ic">🔒</span><div class="grow">${esc(L(ar, en))}</div></div>`).join('')}
+        <div class="muted small" style="margin-top:8px">${L('وكمان: المدير المباشر بيوافق على طلبات فريقه وبيشوف ملفاتهم من غير أي دور خاص.', 'Also: a line manager approves their team\'s requests and sees their files without any special role.')}</div></div>`;
+    $$('[data-perm]', el).forEach(c => c.onchange = async () => {
+      try { j = await api('rolesSave', { perm: c.dataset.perm, role: c.dataset.role, on: c.checked ? 1 : 0 }); toast(L('اتحفظ', 'Saved')); draw(); } catch (e) { fail(e); c.checked = !c.checked; }
+    });
+    $$('[data-person]', el).forEach(s => s.onchange = async () => {
+      if (!await confirmBox(L('دور الشخص ده هيتغير والصفحات اللي بيشوفها هتتغير معاه. هيوصله إشعار.', 'This person\'s role changes, and so do the pages they see. They will get a notification.'))) return draw();
+      try { j = await api('roleSet', { id: s.dataset.person, role: s.value }); toast(L('اتغير', 'Changed')); draw(); } catch (e) { fail(e); draw(); }
+    });
+    const rs = $('#reset');
+    if (rs) rs.onclick = async () => { if (!await confirmBox(L('كل الصلاحيات هترجع للافتراضي.', 'All powers go back to the company default.'))) return; try { j = await api('rolesSave', { reset: 1 }); draw(); } catch (e) { fail(e); } };
+  };
+  draw();
+};

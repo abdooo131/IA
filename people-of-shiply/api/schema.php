@@ -48,6 +48,7 @@ function migrate(): void {
     "payroll_runs (id $pk, month VARCHAR(7) NOT NULL UNIQUE, status VARCHAR(20) DEFAULT 'draft', request_id INT, totals $txt, created_by INT, created_at VARCHAR(20),
       approved_by INT, approved_at VARCHAR(20), paid_at VARCHAR(20), updated_at VARCHAR(20))",
     "payroll_lines (id $pk, run_id INT NOT NULL, employee_id INT NOT NULL, data $txt, adjustments $txt)",
+    "client_activities (id $pk, deal_id INT NOT NULL, kind VARCHAR(20) DEFAULT 'note', body $txt, actor_id INT, at VARCHAR(20))",
     "merchant_months (id $pk, month VARCHAR(7) NOT NULL, deal_id INT NOT NULL, shipments INT DEFAULT 0, revenue DOUBLE DEFAULT 0, uploaded_by INT, at VARCHAR(20))",
     "warnings (id $pk, employee_id INT NOT NULL, step VARCHAR(20) NOT NULL, reason $txt, issued_by INT, issued_at VARCHAR(20), acked_at VARCHAR(20), expires_on VARCHAR(10), status VARCHAR(20) DEFAULT 'active')",
     // a case for every disciplinary matter: report, the employee's response, the decision and the appeal, all with one number
@@ -63,7 +64,10 @@ function migrate(): void {
   addColumn('employees', 'slack_id', 'VARCHAR(40)');
   addColumn('employees', 'level', 'VARCHAR(10)');
   addColumn('deals', 'lead_id', 'INT');
-  addColumn('deals', 'am_id', 'INT');                 // account manager who looks after the merchant
+  addColumn('deals', 'am_id', 'INT');
+  addColumn('deals', 'next_action', 'VARCHAR(300)');
+  addColumn('deals', 'next_action_at', 'VARCHAR(10)');
+  addColumn('deals', 'next_reminded', 'VARCHAR(10)');                 // account manager who looks after the merchant
   addColumn('employees', 'job_key', 'VARCHAR(40)');
   addColumn('employees', 'track_attendance', 'INT DEFAULT 1'); // 0: not expected to check in (CEO, people the system cannot follow)
   addColumn('policies', 'audience', 'TEXT');                  // who a policy is for; empty means everyone   // job title from the catalogue (sets the grade)
