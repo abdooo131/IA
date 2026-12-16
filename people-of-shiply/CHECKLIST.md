@@ -2,7 +2,7 @@
 
 This is the single list of every part of the system and where it stands. It is part of the system design: nothing ships unless this file says so, and every change updates it in the same commit.
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## What the marks mean
 
@@ -181,7 +181,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 In app notifications and badges.
 * 🟦 Slack messages (needs the Slack token in config.php on the server).
 * 🟦 Email for important notifications, chosen by each person (needs SMTP or PHP mail in config.php).
-* ⬜ Phone push notifications: being built.
+* 🟦 Phone alerts (web push): every in app notification also goes to the person's phones and computers, even when the app is closed. Standard Web Push built in plain PHP (encrypted end to end, signed with the company's own key), queued and sent after the answer goes out so nobody waits, retried when the push service is busy, and a phone that is gone is removed. A kind card on Home and My file: Turn on, Send a test, Pause on all my devices, Off. On iPhone it explains Add to Home Screen first (iOS 16.4 or newer). Money amounts never show on a lock screen. Settings shows how many people have alerts on (a count only). Tested: the encryption matches the official example byte for byte and an independent program decrypts it; Turn on in Chrome made a real subscription, Google's push service accepted the alerts, and the queue, pause, off and gone device paths work; no console errors on any page for S-001 and S-007.
+* 🟨 Phone alerts on a real phone: not seen yet on an actual Android phone or iPhone, because the keys are not on the live server. Needs the CEO (or IT) to make the keys with php api/tools/vapid_keys.php, paste them into config.php, run the site on HTTPS, then turn alerts on from a phone and press Send a test.
 
 ## 13. Reports and records
 
@@ -203,6 +204,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Phone alerts (web push) built and tested (section 12), on the CEO's request that staff get alerts on the phones they install the app on. Seeing it on a real phone waits for the keys on the live server.
 * 2026-12-16: Contracts and renewal, custody register, performance reviews, training records, hiring board, end of service calculator, template editor, client contacts, documents and renewal, and commission clawback (off by default) built and tested (sections 3, 7, 11).
 * 2026-12-16: Sign in and data safety built and tested (sections 1, 9, 11, 13): per account lockout with unlock, password rules, activation codes expire after 7 days, two step sign in, forgot password by Slack, security headers, encrypted national ID and bank account, duplicate lead force for the sales manager only, the whole deal compared with the standard, join page spam and consent checks, private price card, audit filters and salary view record, Speak up daily digest.
 * 2026-12-16: Request attachments, approval reminders, escalation and delegation, profile self service, email notices, server cron, backup and restore, server check and the deploy guide built and tested (sections 3, 5, 6, 12, 14); leave form defaults from the user test.

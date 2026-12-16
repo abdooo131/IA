@@ -78,10 +78,12 @@ $ROUTES = [
   'clientContactSave' => ['a_clientContactSave', true, true], 'clientContactDelete' => ['a_clientContactDelete', true, true], 'clientDocUpload' => ['a_clientDocUpload', true, true],
   'clientDocFile' => ['a_clientDocFile', true, false], 'clientDocDelete' => ['a_clientDocDelete', true, true], 'clientRenewalSave' => ['a_clientRenewalSave', true, true],
   'clientMark' => ['a_clientMark', true, true], 'clawbackSetting' => ['a_clawbackSetting', true, true],
+  'pushKey' => ['a_pushKey', true, false], 'pushSubscribe' => ['a_pushSubscribe', true, true], 'pushUnsubscribe' => ['a_pushUnsubscribe', true, true],
+  'pushTest' => ['a_pushTest', true, true], 'pushStats' => ['a_pushStats', true, false],
 ];
 
 try {
-  $schemaV = 15;
+  $schemaV = 16;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();

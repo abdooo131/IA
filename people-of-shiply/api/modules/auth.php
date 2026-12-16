@@ -338,6 +338,7 @@ function tick(): void {
   try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
+  if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }
 function a_cron(): array {
   $key = cfg('cron_key');

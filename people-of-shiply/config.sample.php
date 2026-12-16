@@ -20,5 +20,10 @@ return [
   // copy_to examples: ['type' => 'folder', 'path' => '/home/u123/backups-people']
   //                   ['type' => 'ftp', 'host' => '...', 'user' => '...', 'pass' => '...', 'path' => '/people', 'ssl' => true]
   //                   ['type' => 'sftp', 'host' => '...', 'port' => 22, 'user' => '...', 'pass' => '...', 'path' => '/backups/people'] (needs the ssh2 extension)
+  // Phone alerts (Web Push). Needs HTTPS. Make the keys once with: php api/tools/vapid_keys.php mailto:you@shiply-eg.com
+  // and paste the three lines here. The private key is a secret: keep it only in config.php on the server.
+  // 'vapid_subject' => 'mailto:hr@shiply-eg.com',
+  // 'vapid_public' => '',
+  // 'vapid_private_pem' => '',
   'debug' => false,
 ];

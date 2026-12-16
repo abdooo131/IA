@@ -252,9 +252,10 @@ function audit(string $action, string $target = '', $detail = null): void {
     'ip' => $_SERVER['REMOTE_ADDR'] ?? '']);
 }
 function notify(int $empId, string $title, string $body = '', string $link = ''): void {
-  insert('notifications', ['employee_id' => $empId, 'title' => $title, 'body' => $body, 'link' => $link, 'created_at' => now()]);
+  $nid = insert('notifications', ['employee_id' => $empId, 'title' => $title, 'body' => $body, 'link' => $link, 'created_at' => now()]);
   slackQueue($empId, $title, $body, $link);
   if (function_exists('mailQueue')) mailQueue($empId, $title, $body, $link); // email, only for people who chose it (profile.php)
+  if (function_exists('pushQueue')) pushQueue($empId, $title, $body, $link, 'pos-n' . $nid); // phone alerts, sent after the answer goes out
 }
 
 /* ---------- Slack: every in app notification also goes to the person as a direct message ----------

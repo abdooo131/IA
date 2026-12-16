@@ -349,7 +349,7 @@ App.render = function () {
   $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
-  $('#outBtn').onclick = async () => { await api('logout').catch(() => {}); App.me = null; location.hash = ''; App.render(); };
+  $('#outBtn').onclick = async () => { if (window.pushForget) await window.pushForget(); await api('logout').catch(() => {}); App.me = null; location.hash = ''; App.render(); };
   $('#bellBtn').onclick = openNotifications;
   bindJump();
   App.go();
@@ -448,7 +448,7 @@ App.start = async function () {
   try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; setRef(j); if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
   App.render();
   setInterval(() => App.me && App.refreshBadges(), 60000);
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
 };
 
 /* rows and cards that open a page: data-href instead of inline onclick (inline handlers are blocked by the Content Security Policy) */
