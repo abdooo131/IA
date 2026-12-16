@@ -1,0 +1,436 @@
+[Wed Dec 16 18:23:59 2026] PHP 8.3.6 Development Server (http://127.0.0.1:8201) started
+[Wed Dec 16 18:24:00 2026] 127.0.0.1:33350 Accepted
+[Wed Dec 16 18:24:00 2026] 127.0.0.1:33350 [200]: GET /api/?a=load
+[Wed Dec 16 18:24:00 2026] 127.0.0.1:33350 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33356 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33356 [200]: GET /
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33356 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33368 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33374 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33390 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33398 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33368 [200]: GET /assets/app.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33374 [200]: GET /assets/hub.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33390 [200]: GET /assets/builder.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33368 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33374 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33390 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33398 [200]: GET /assets/js/core.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33398 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33400 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33400 [200]: GET /assets/js/pages-me.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33400 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33408 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33408 [200]: GET /assets/js/pages-manage.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33408 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33422 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33422 [200]: GET /assets/js/pages-sales.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33422 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33430 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33430 [200]: GET /assets/js/pages-builder.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33430 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33434 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33434 [200]: GET /assets/js/pages-crm.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33434 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33450 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33450 [200]: GET /assets/js/pages-pay.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33450 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33452 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33452 [200]: GET /assets/js/pages-mine.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33452 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33454 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33454 [200]: GET /assets/js/pages-cases.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33454 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33462 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33462 [200]: GET /assets/js/pages-speakup.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33462 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33464 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33464 [200]: GET /assets/js/pages-papers.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33464 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33468 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33468 [200]: GET /assets/js/pages-reports.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33468 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33484 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33484 [200]: GET /assets/js/pages-ops.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33484 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33488 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33488 [200]: GET /assets/js/pages-security.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33488 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33492 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33492 [200]: GET /assets/js/pages-hrplus.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33492 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33498 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33498 [200]: GET /assets/js/pages-hub.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33498 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33510 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33510 [200]: GET /assets/js/pages-daily.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33510 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33524 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33524 [200]: GET /assets/js/push.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33524 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33526 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33526 [200]: GET /assets/js/pages-setup.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33526 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33540 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33540 [200]: GET /assets/js/pages-legal.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33540 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33544 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33544 [200]: GET /assets/js/pages-apps.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33544 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33554 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33554 [200]: GET /assets/js/start.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33554 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33564 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33564 [200]: GET /api/?a=load
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33564 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33576 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33588 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33592 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33594 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33576 [200]: GET /assets/brand/logo-white.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33588 [200]: GET /assets/brand/truck.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33576 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33592 [200]: GET /assets/brand/box.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33594 [200]: GET /assets/brand/pin.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33588 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33592 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33594 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33596 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33602 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33596 [200]: GET /assets/brand/route.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33602 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33596 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33602 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33618 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33618 [200]: GET /sw.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33618 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33624 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33632 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33624 [200]: GET /index.html
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33636 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33632 [200]: GET /
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33636 [200]: GET /assets/app.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33624 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33632 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33636 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33648 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33658 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33648 [200]: GET /assets/js/core.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33648 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33674 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33658 [200]: GET /assets/js/pages-me.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33674 [200]: GET /assets/js/pages-manage.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33658 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33674 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33680 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33688 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33680 [200]: GET /assets/js/pages-sales.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33688 [200]: GET /assets/js/pages-crm.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33680 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33688 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33696 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33702 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33696 [200]: GET /assets/js/pages-pay.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33696 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33718 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33702 [200]: GET /assets/js/pages-mine.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33702 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33718 [200]: GET /assets/js/pages-cases.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33718 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33724 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33724 [200]: GET /assets/js/pages-papers.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33724 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33736 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33736 [200]: GET /assets/js/pages-ops.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33736 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33750 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33750 [200]: GET /assets/icon-192.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33750 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33756 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33770 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33756 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33770 [200]: GET /assets/brand/logo-on-navy.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33756 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33770 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33784 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33784 [200]: GET /assets/brand/logo-white.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33784 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33800 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33800 [200]: GET /manifest.webmanifest
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33800 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33816 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33816 [200]: GET /assets/js/pages-security.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33816 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33832 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33832 [200]: GET /assets/js/pages-hrplus.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33832 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33848 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33860 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33848 [200]: GET /assets/js/pages-reports.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33860 [200]: GET /assets/js/start.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33848 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33860 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33862 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33862 [200]: GET /assets/js/push.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33862 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33870 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33886 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33870 [200]: GET /assets/js/pages-daily.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33886 [200]: GET /assets/js/pages-speakup.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33870 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33886 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33898 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33906 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33898 [200]: GET /assets/js/pages-setup.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33906 [200]: GET /assets/js/pages-builder.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33898 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33906 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33908 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33908 [200]: GET /assets/js/pages-legal.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33908 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33922 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33926 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33932 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33922 [200]: GET /assets/builder-slides.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33922 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33926 [200]: GET /assets/builder.css
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33926 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33932 [200]: GET /assets/js/pages-apps.js
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33932 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33940 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33940 [200]: POST /api/?a=login
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33940 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33950 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33952 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33950 [200]: GET /api/?a=apps
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33950 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33962 Accepted
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33952 [200]: GET /api/?a=setup
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33952 Closing
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33962 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:01 2026] 127.0.0.1:33962 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33976 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33976 [200]: GET /
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33976 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33990 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34006 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34016 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34028 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33990 [200]: GET /assets/app.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:33990 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34006 [200]: GET /assets/hub.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34016 [200]: GET /assets/builder.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34028 [200]: GET /assets/js/core.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34006 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34016 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34028 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34038 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34038 [200]: GET /assets/js/pages-me.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34038 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34044 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34044 [200]: GET /assets/js/pages-manage.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34044 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34054 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34054 [200]: GET /assets/js/pages-sales.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34054 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34060 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34060 [200]: GET /assets/js/pages-builder.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34060 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34062 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34062 [200]: GET /assets/js/pages-crm.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34062 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34064 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34064 [200]: GET /assets/js/pages-pay.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34064 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34078 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34078 [200]: GET /assets/js/pages-mine.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34078 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34092 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34092 [200]: GET /assets/js/pages-cases.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34092 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34096 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34096 [200]: GET /assets/js/pages-speakup.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34096 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34110 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34110 [200]: GET /assets/js/pages-papers.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34110 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34124 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34124 [200]: GET /assets/js/pages-reports.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34124 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34132 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34132 [200]: GET /assets/js/pages-ops.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34132 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34144 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34144 [200]: GET /assets/js/pages-security.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34144 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34146 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34146 [200]: GET /assets/js/pages-hrplus.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34146 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34150 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34150 [200]: GET /assets/js/pages-hub.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34150 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34166 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34166 [200]: GET /assets/js/pages-daily.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34166 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34178 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34178 [200]: GET /assets/js/push.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34178 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34182 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34182 [200]: GET /assets/js/pages-setup.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34182 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34188 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34188 [200]: GET /assets/js/pages-legal.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34188 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34190 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34190 [200]: GET /assets/js/pages-apps.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34190 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34194 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34194 [200]: GET /assets/js/start.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34194 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34206 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34206 [200]: GET /api/?a=load
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34206 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34222 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34224 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34238 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34248 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34260 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34222 [200]: GET /assets/brand/logo-white.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34222 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34266 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34224 [200]: GET /assets/brand/truck.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34224 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34238 [200]: GET /assets/brand/box.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34238 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34248 [200]: GET /assets/brand/pin.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34248 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34260 [200]: GET /assets/brand/route.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34260 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34266 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34266 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34268 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34268 [200]: GET /sw.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34268 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34272 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34276 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34272 [200]: GET /
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34272 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34286 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34276 [200]: GET /index.html
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34276 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34286 [200]: GET /assets/app.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34286 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34288 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34288 [200]: GET /assets/js/core.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34288 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34300 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34314 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34300 [200]: GET /assets/js/pages-me.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34314 [200]: GET /assets/js/pages-manage.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34300 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34314 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34328 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34328 [200]: GET /assets/js/pages-sales.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34328 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34334 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34342 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34334 [200]: GET /assets/js/pages-crm.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34356 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34342 [200]: GET /assets/js/pages-pay.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34356 [200]: GET /assets/js/pages-mine.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34334 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34342 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34356 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34358 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34366 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34358 [200]: GET /assets/js/pages-cases.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34366 [200]: GET /assets/js/pages-papers.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34358 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34366 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34376 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34382 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34376 [200]: GET /assets/js/pages-ops.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34376 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34382 [200]: GET /assets/icon-192.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34382 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34388 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34398 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34402 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34388 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34388 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34398 [200]: GET /assets/brand/logo-on-navy.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34398 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34402 [200]: GET /assets/brand/logo-white.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34402 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34410 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34412 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34410 [200]: GET /manifest.webmanifest
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34412 [200]: GET /assets/js/pages-security.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34410 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34412 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34418 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34418 [200]: GET /assets/js/pages-hrplus.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34418 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34430 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34442 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34430 [200]: GET /assets/js/pages-reports.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34442 [200]: GET /assets/js/start.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34430 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34442 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34450 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34450 [200]: GET /assets/js/push.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34450 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34466 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34466 [200]: GET /assets/js/pages-daily.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34480 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34466 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34480 [200]: GET /assets/js/pages-speakup.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34480 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34488 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34488 [200]: GET /assets/js/pages-setup.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34488 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34504 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34518 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34504 [200]: GET /assets/js/pages-builder.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34518 [200]: GET /assets/js/pages-legal.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34504 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34518 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34530 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34536 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34530 [200]: GET /assets/builder.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34550 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34536 [200]: GET /assets/builder-slides.css
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34550 [200]: GET /assets/js/pages-apps.js
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34530 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34536 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34550 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34564 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34564 [200]: POST /api/?a=login
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34564 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34578 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34580 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34588 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34578 [200]: GET /api/?a=apps
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34578 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34580 [200]: GET /api/?a=setup
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34580 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34588 [200]: GET /assets/brand/logo.png
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34588 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34592 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34592 [200]: GET /api/?a=employee&id=1
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34592 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34598 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34602 Accepted
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34598 [200]: GET /api/?a=notifyPrefs
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34598 Closing
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34602 [200]: GET /api/?a=mailRules
+[Wed Dec 16 18:24:07 2026] 127.0.0.1:34602 Closing
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34608 Accepted
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34618 Accepted
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34622 Accepted
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34608 [200]: GET /api/?a=profileChanges
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34608 Closing
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34618 [200]: GET /api/?a=pushKey
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34618 Closing
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34622 [200]: GET /api/?a=myContracts
+[Wed Dec 16 18:24:08 2026] 127.0.0.1:34622 Closing

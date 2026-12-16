@@ -11,9 +11,8 @@ const DICT = {
   setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (8 حروف أو أرقام على الأقل، من غير كودك ومن غير كلمة سهلة زي shiply)', 'New password (at least 8 characters, not your code and not an easy word like shiply)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
   save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
   approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
-  // menu
-  g_me: ['مساحتي', 'My space'], g_team: ['الفريق', 'Team'], g_sales: ['المبيعات', 'Sales'], g_people: ['الموظفين', 'People'], g_admin: ['الإدارة', 'Admin'],
-  m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
+  // pages
+  m_today: ['يومي', 'My day'], m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
   m_pol: ['السياسات', 'Policies'], m_appr: ['الموافقات', 'Approvals'], m_team: ['فريقي', 'My team'], m_offers: ['العروض والعقود', 'Offers & contracts'],
   m_crm: ['العملاء المحتملين', 'Leads & pipeline'], m_slips: ['قسائم المرتب', 'Payslips'],
   pr_draft: ['مسودة', 'Draft'], pr_submitted: ['مستنية الاعتماد', 'Waiting for approval'], pr_approved: ['اتعتمدت', 'Approved'], pr_paid: ['اتحولت', 'Paid'], rt_payroll: ['اعتماد المرتبات', 'Payroll approval'],
@@ -224,7 +223,6 @@ function formData(root) {
 }
 function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '…'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 
-/* ---------- menu ---------- */
 /* ---------- icons (stroke svg) ---------- */
 const ICONS = {
   home:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
@@ -265,138 +263,162 @@ const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 
 function menuItems() {
   const me = App.me, p = me.perms || [], r = me.role;
   const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
-  // the lawyer: policies, contracts, contract files and templates only (the server refuses everything else too)
-  if (r === 'legal') return [{ g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol' }, { g: 'g_me', k: 'hub', ic: 'compass', l: 'm_hub' },
-    { g: 'g_people', k: 'register', ic: 'file', l: 'm_register' }, { g: 'g_people', k: 'cfiles', ic: 'folder', l: 'm_cfiles' }, { g: 'g_people', k: 'ctemplates', ic: 'edit', l: 'm_ctemplates' }];
+  // the lawyer: an overview, policies, contracts, contract files and templates only (the server refuses everything else too)
+  if (r === 'legal') return [{ k: 'today', ic: 'home', l: 'm_today' }, { k: 'policies', ic: 'book', l: 'm_pol' }, { k: 'hub', ic: 'compass', l: 'm_hub' },
+    { k: 'register', ic: 'file', l: 'm_register' }, { k: 'cfiles', ic: 'folder', l: 'm_cfiles' }, { k: 'ctemplates', ic: 'edit', l: 'm_ctemplates' }];
   return [
-    { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
-    { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
-    { g: 'g_me', k: 'hub', ic: 'compass', l: 'm_hub' }, { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'papers', ic: 'folder', l: 'm_papers' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
-    { g: 'g_me', k: 'reviews', ic: 'star', l: 'm_reviews' }, { g: 'g_me', k: 'training', ic: 'book', l: 'm_training' }, { g: 'g_me', k: 'assets', ic: 'brief', l: ['admin', 'hr', 'ceo'].includes(r) ? 'm_assets' : 'm_custody' }, // HR plus
-    { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
-    { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
-    { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
-    { g: 'g_sales', k: 'deals', ic: 'brief', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
-    { g: 'g_sales', k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
-    { g: 'g_sales', k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
-    { g: 'g_people', k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: 'org', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: 'ladder', l: 'm_ladder' },
-    { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
-    { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
-    { g: 'g_people', k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
-    { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
-    { g: 'g_people', k: 'register', ic: 'file', l: 'm_register', show: p.includes('contracts.view') }, { g: 'g_people', k: 'cfiles', ic: 'folder', l: 'm_cfiles', show: p.includes('contracts.view') },
-    { g: 'g_people', k: 'ctemplates', ic: 'edit', l: 'm_ctemplates', show: p.includes('docs.issue') || r === 'ceo' },
-    { g: 'g_people', k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
-    { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
-    { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
-    { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
-    { g: 'g_admin', k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: ['ceo', 'admin'].includes(r) },
+    { k: 'today', ic: 'home', l: 'm_today' }, { k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { k: 'attendance', ic: 'clock', l: 'm_att' }, { k: 'requests', ic: 'edit', l: 'm_req' },
+    { k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs' },
+    { k: 'hub', ic: 'compass', l: 'm_hub' }, { k: 'policies', ic: 'book', l: 'm_pol' }, { k: 'kpis', ic: 'chart', l: 'm_kpi' }, { k: 'payslips', ic: 'wallet', l: 'm_slips' }, { k: 'cases', ic: 'shield', l: 'm_cases' }, { k: 'me', ic: 'user', l: 'm_file' }, { k: 'papers', ic: 'folder', l: 'm_papers' }, { k: 'speakup', ic: 'mega', l: 'm_speakup' },
+    { k: 'reviews', ic: 'star', l: 'm_reviews' }, { k: 'training', ic: 'book', l: 'm_training' }, { k: 'assets', ic: 'brief', l: ['admin', 'hr', 'ceo'].includes(r) ? 'm_assets' : 'm_custody' }, // HR plus
+    { k: 'approvals', ic: 'check', l: 'm_appr', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
+    { k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
+    { k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
+    { k: 'deals', ic: 'brief', l: 'm_offers', show: p.includes('deals.use') || p.includes('deals.all') },
+    { k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
+    { k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
+    { k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { k: 'org', ic: 'org', l: 'm_org' }, { k: 'ladder', ic: 'ladder', l: 'm_ladder' },
+    { k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
+    { k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
+    { k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
+    { k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
+    { k: 'register', ic: 'file', l: 'm_register', show: p.includes('contracts.view') }, { k: 'cfiles', ic: 'folder', l: 'm_cfiles', show: p.includes('contracts.view') },
+    { k: 'ctemplates', ic: 'edit', l: 'm_ctemplates', show: p.includes('docs.issue') || r === 'ceo' },
+    { k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
+    { k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
+    { k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
+    { k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
+    { k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: ['ceo', 'admin'].includes(r) },
   ];
 }
-/** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
+/** Pages a person may open: the ones in their apps. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
 function pageAllowed(name, arg) {
-  if (name === 'apps') return true; // the Apps grid only ever shows the pages below (pages-apps.js)
+  if (['home', 'apps'].includes(name)) return true; // the tiles only ever show the pages below
   const it = menuItems().find(i => i.k === name);
-  if (App.me && App.me.role === 'legal') return !!it; // the lawyer opens only the pages in their menu
+  if (App.me && App.me.role === 'legal') return !!it; // the lawyer opens only the pages in their apps
   if (!it || it.show === undefined || it.show) return true;
   if (arg && ['people', 'deals', 'crm'].includes(name)) return true;
   return false;
 }
-function menu() {
-  const items = menuItems().filter(i => i.show === undefined || i.show);
-  let html = '', g = '';
-  for (const i of items) {
-    if (i.g !== g) { g = i.g; html += `<div class="grp">${t(g)}</div>`; }
-    const b = i.badge && App.badges[i.badge] ? `<span class="badge">${App.badges[i.badge]}</span>` : '';
-    const soon = i.soon ? `<span class="soon-tag">${t('soon')}</span>` : '';
-    const href = i.href || '#/' + i.k;
-    html += `<a class="item ${App.route === i.k ? 'on' : ''} ${i.soon ? 'soon' : ''}" href="${href}" ${i.href ? 'target="_blank" rel="noopener"' : ''} data-soon="${i.soon || ''}"><span class="ic">${icon(i.ic)}</span><span>${t(i.l || 'm_' + i.k)}</span>${b}${soon}</a>`;
-  }
-  return html;
+
+/* ---------- apps: the tiles on Home, each a group of pages shown as small tiles and as tabs in the top bar ---------- */
+const NAV_GROUPS = [
+  { k: 'time', ic: 'clock', l: ['الحضور والوقت', 'Attendance and time'], pages: ['today', 'attendance', 'requests', 'approvals', 'company-attendance', 'restdays', 'sites'] },
+  { k: 'work', ic: 'star', l: ['الشغل والمرتب', 'Work and pay'], pages: ['mymonth', 'kpis', 'reviews', 'training', 'commission', 'payslips', 'payroll', 'settlement'] },
+  { k: 'people', ic: 'users', l: ['الناس', 'People'], pages: ['people', 'team', 'org', 'ladder', 'hiring'] },
+  { k: 'docs', ic: 'folder', l: ['المستندات والعقود', 'Documents and contracts'], pages: ['documents', 'papers', 'assets', 'me', 'contracts', 'register', 'cfiles', 'ctemplates', 'templates'] },
+  { k: 'sales', ic: 'target', l: ['المبيعات', 'Sales'], pages: ['crm', 'deals', 'portfolio'] },
+  { k: 'company', ic: 'book', l: ['الشركة', 'Company'], pages: ['policies', 'hub', 'announcements', 'cases', 'speakup', 'reports'] },
+  { k: 'settings', ic: 'gear', l: ['الإعدادات', 'Settings'], pages: ['settings', 'roles', 'audit', 'servercheck'] },
+];
+/** Pages that open from inside another page (a lead, the people import) show that page's app. */
+const NAV_PARENT = { client: 'crm', import: 'people' };
+/** The apps this person sees, in the order they use them, each with only the pages they may open. */
+function navGroups() {
+  if (!App.me) return [];
+  const me = App.me, r = me.role, vis = {};
+  for (const i of menuItems()) if (i.show === undefined || i.show) vis[i.k] = i;
+  const approver = me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r);
+  const order = r === 'legal' ? ['docs', 'company'] : ['sales', 'sales_manager', 'account_manager'].includes(r) ? ['time', 'sales', 'work', 'docs', 'company', 'people', 'settings']
+    : r === 'finance' ? ['time', 'work', 'people', 'docs', 'company', 'sales', 'settings'] : approver ? ['time', 'people', 'work', 'docs', 'company', 'sales', 'settings']
+    : ['time', 'work', 'docs', 'company', 'people', 'sales', 'settings'];
+  return order.map(k => NAV_GROUPS.find(g => g.k === k)).map(g => {
+    let pages = g.pages.slice();
+    if (r === 'legal' && g.k === 'docs') pages.unshift('today'); // the lawyer's overview sits with the contracts
+    if (approver && g.k === 'time') pages = ['today', 'approvals', ...pages.filter(k => !['today', 'approvals'].includes(k))]; // approvals first for the people who approve
+    return { k: g.k, ic: g.ic, label: L(g.l[0], g.l[1]), pages: pages.filter(k => vis[k]).map(k => ({ k, ic: vis[k].ic, label: t(vis[k].l || 'm_' + k) })) };
+  }).filter(g => g.pages.length);
+}
+/** The app a route belongs to (null on Home and pages outside any app). */
+function navGroupOf(name, arg) {
+  const gs = navGroups();
+  if (name === 'apps') return gs.find(g => g.k === arg) || null;
+  const k = NAV_PARENT[name] || name;
+  return gs.find(g => g.pages.some(p => p.k === k)) || null;
+}
+/** What waits behind each page (api/modules/apps.php). */
+async function navLoad() { try { App.navCounts = (await get('apps')).counts || {}; } catch (e) { App.navCounts = App.navCounts || {}; } return App.navCounts; }
+const navCount = k => +((App.navCounts || {})[k]) || 0;
+const navGroupCount = g => g.pages.reduce((s, p) => s + navCount(p.k), 0);
+/** The top bar: home, the app's name, its pages as tabs. */
+function drawNav(name, arg) {
+  const left = $('#navLeft'), tabs = $('#navTabs'); if (!left || !tabs) return;
+  const g = navGroupOf(name, arg), k = NAV_PARENT[name] || name;
+  left.innerHTML = g ? `<a class="nb-app" id="navApp" href="#/apps/${g.k}">${esc(g.label)}</a>` : `<a class="nb-brand" href="#/home">${logoHTML(false)}</a>`;
+  tabs.innerHTML = g ? g.pages.map(p => `<a href="#/${p.k}" data-k="${p.k}" class="${name !== 'apps' && p.k === k ? 'on' : ''}"${name !== 'apps' && p.k === k ? ' aria-current="page"' : ''}>${esc(p.label)}</a>`).join('') : '';
+  tabs.classList.toggle('hidden', !g);
+  const on = $('a.on', tabs);
+  if (on) { const r = on.getBoundingClientRect(), b = tabs.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) tabs.scrollLeft += (r.left + r.width / 2) - (b.left + b.width / 2); }
 }
 
-/* ---------- jump to: type to find a page or a colleague ---------- */
+/* ---------- jump to: Ctrl K finds a page or a colleague ---------- */
 let jumpPeople = null;
-function bindJump() {
-  const inp = $('#jumpIn'), res = $('#jumpRes'); if (!inp) return;
-  let sel = 0, items = [];
-  const pages = () => [...document.querySelectorAll('#nav a.item')].map(a => ({ label: a.textContent.trim(), href: a.getAttribute('href'), ic: a.querySelector('.ic').innerHTML }));
+function openJump() {
+  if ($('#jumpIn')) return $('#jumpIn').focus();
+  const { el, close } = modal({ title: L('روح لـ…', 'Jump to…'), body: `<div class="jump">${icon('search')}<input id="jumpIn" class="i" placeholder="${L('دور على صفحة أو زميل…', 'Find a page or a colleague…')}" autocomplete="off"></div><div class="jump-res" id="jumpRes"></div>` });
+  const inp = $('#jumpIn', el), res = $('#jumpRes', el);
+  const pages = navGroups().flatMap(g => g.pages.map(p => ({ label: p.label, sub: g.label, href: '#/' + p.k, ic: icon(p.ic) })));
+  let sel = 0;
   const draw = async () => {
     const q = inp.value.trim().toLowerCase();
-    if (!q) { res.classList.add('hidden'); return; }
-    items = pages().filter(p => p.label.toLowerCase().includes(q)).slice(0, 6);
-    if ((App.me.perms || []).includes('people.view') || App.me.is_manager) {
+    let items = pages.filter(p => !q || (p.label + ' ' + p.sub).toLowerCase().includes(q)).slice(0, q ? 8 : 6);
+    if (q && ((App.me.perms || []).includes('people.view') || App.me.is_manager)) {
       if (!jumpPeople) jumpPeople = (await get('people').catch(() => ({}))).employees || (await get('team').catch(() => ({}))).people || [];
-      items = items.concat(jumpPeople.filter(p => [p.name, p.name_ar, p.code, p.title].join(' ').toLowerCase().includes(q)).slice(0, 6).map(p => ({ label: nm(p) + ' · ' + (p.code || ''), href: '#/people/' + p.id, ic: icon('user') })));
+      items = items.concat(jumpPeople.filter(p => [p.name, p.name_ar, p.code, p.title].join(' ').toLowerCase().includes(q)).slice(0, 6).map(p => ({ label: nm(p) + ' · ' + (p.code || ''), sub: '', href: '#/people/' + p.id, ic: icon('user') })));
     }
     sel = 0;
-    res.innerHTML = items.length ? items.map((x, i) => `<a href="${x.href}" class="${i === sel ? 'on' : ''}">${x.ic}<span>${esc(x.label)}</span></a>`).join('') : `<div class="hint">${L('ملقيناش حاجة بالاسم ده', 'Nothing found')}</div>`;
-    res.classList.remove('hidden');
+    res.innerHTML = items.length ? items.map((x, i) => `<a href="${x.href}" class="${i === sel ? 'on' : ''}">${x.ic}<span class="grow">${esc(x.label)}</span>${x.sub ? `<span class="muted small">${esc(x.sub)}</span>` : ''}</a>`).join('') : `<div class="hint">${L('ملقيناش حاجة بالاسم ده', 'Nothing found')}</div>`;
   };
   inp.oninput = draw;
   inp.onkeydown = e => {
     const links = [...res.querySelectorAll('a')];
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % Math.max(links.length, 1); links.forEach((a, i) => a.classList.toggle('on', i === sel)); }
-    if (e.key === 'Enter' && links[sel]) { location.hash = links[sel].getAttribute('href'); inp.value = ''; res.classList.add('hidden'); inp.blur(); }
-    if (e.key === 'Escape') { inp.value = ''; res.classList.add('hidden'); inp.blur(); }
+    if (e.key === 'Enter' && links[sel]) { close(); location.hash = links[sel].getAttribute('href'); }
   };
-  res.onclick = () => { inp.value = ''; res.classList.add('hidden'); };
-  inp.onblur = () => setTimeout(() => res.classList.add('hidden'), 150);
+  draw(); setTimeout(() => inp.focus(), 0);
 }
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && $('#jumpIn')) { e.preventDefault(); $('#jumpIn').focus(); } });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && App.me && $('#topbar')) { e.preventDefault(); openJump(); } });
 
 /* ---------- render ---------- */
 App.render = function () {
   document.documentElement.lang = App.lang; document.body.dir = App.lang === 'en' ? 'ltr' : 'rtl'; document.documentElement.dir = document.body.dir;
   const root = $('#root');
   if (!App.me) { root.innerHTML = loginView(); bindLogin(); return; }
-  root.innerHTML = `<div class="app">
-    <aside class="side" id="side"><div class="top">${logoHTML('navy')}<div class="sub">People</div></div>
-      <nav id="nav">${menu()}</nav>
-      <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></a>
-    </aside>
-    <div class="main"><header class="topbar">
-      <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="jump" id="jump">${icon('search')}<input id="jumpIn" placeholder="${L('دور على صفحة أو زميل…', 'Jump to a page or a colleague…')}" autocomplete="off"><kbd>Ctrl K</kbd><div class="jump-res hidden" id="jumpRes"></div></div>
-      <a class="iconbtn" id="appsBtn" href="#/apps" title="${L('التطبيقات', 'Apps')}" aria-label="${L('التطبيقات', 'Apps')}">${icon('grid')}</a>
-      <button class="iconbtn" id="langBtn">${icon('globe')}<span class="hide-sm">${App.lang === 'en' ? 'عربي' : 'English'}</span></button>
-      <button class="iconbtn" id="bellBtn" title="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
-      <button class="iconbtn" id="outBtn" title="${t('logout')}">${icon('logout')}</button>
-    </header><section class="content" id="page"></section></div>
-    <nav class="bottombar" id="bottombar">${bottomItems().map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#/apps" id="moreBtn" data-k="apps">${icon('grid')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
-  $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
-  $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
+  const legal = App.me.role === 'legal';
+  root.innerHTML = `<div class="app"><header class="topbar" id="topbar">
+      <a class="iconbtn nb-home" id="homeBtn" href="#/home" title="${L('كل التطبيقات', 'All apps')}" aria-label="${L('كل التطبيقات', 'All apps')}">${icon('grid')}</a>
+      <div class="nb-left" id="navLeft"></div><nav class="nb-tabs hidden" id="navTabs" aria-label="${L('الصفحات', 'Pages')}"></nav>
+      <div class="nb-end">
+        <button class="iconbtn" id="bellBtn" title="${t('notifications')}" aria-label="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
+        <button class="iconbtn nb-lang" id="langBtn">${App.lang === 'en' ? 'عربي' : 'English'}</button>
+        <div class="nb-me"><button class="nb-avatar" id="meBtn" aria-haspopup="true" aria-expanded="false" title="${esc(nm(App.me))}"><span class="avatar">${esc(initials(App.me))}</span></button>
+          <div class="nb-menu hidden" id="meMenu" role="menu"><div class="nb-who"><b>${esc(nm(App.me))}</b><span class="muted small">${esc(App.me.code)} · ${t('role_' + App.me.role)}</span></div>
+            ${legal ? '' : `<a href="#/me" role="menuitem">${icon('user')}<span>${t('m_file')}</span></a>`}
+            <button id="outBtn" role="menuitem">${icon('logout')}<span>${t('logout')}</span></button></div></div>
+      </div></header><section class="content" id="page"></section></div>`;
+  const menuEl = $('#meMenu'), meBtn = $('#meBtn');
+  const setMenu = on => { menuEl.classList.toggle('hidden', !on); meBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
+  meBtn.onclick = e => { e.stopPropagation(); setMenu(menuEl.classList.contains('hidden')); };
+  document.addEventListener('click', e => { if (!e.target.closest('.nb-me')) setMenu(false); });
+  menuEl.addEventListener('click', e => { if (e.target.closest('a')) setMenu(false); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
   $('#outBtn').onclick = async () => { if (window.pushForget) await window.pushForget(); await api('logout').catch(() => {}); App.me = null; localStorage.removeItem('pos_me'); location.hash = ''; App.render(); };
   $('#bellBtn').onclick = openNotifications;
-  bindJump();
   App.go();
 };
-/** The phone bottom bar: the four pages this role opens most, then More. */
-function bottomItems() {
-  const me = App.me, r = me.role, p = me.perms || [], tracks = me.track_attendance === undefined || +me.track_attendance === 1;
-  const it = { home: ['home', 'home', L('الرئيسية', 'Home')], attendance: ['attendance', 'clock', L('الحضور', 'Attendance')], requests: ['requests', 'edit', L('الطلبات', 'Requests')],
-    mymonth: ['mymonth', 'star', L('شغلي', 'My work')], approvals: ['approvals', 'check', L('الموافقات', 'Approvals')], people: ['people', 'users', L('الموظفين', 'People')],
-    reports: ['reports', 'chart', L('التقارير', 'Reports')], crm: ['crm', 'target', L('العملاء', 'Leads')], payroll: ['payroll', 'money', L('المرتبات', 'Payroll')],
-    'company-attendance': ['company-attendance', 'calendar', L('الحضور', 'Attendance')], settings: ['settings', 'gear', L('الإعدادات', 'Settings')], team: ['team', 'users', L('فريقي', 'My team')] };
-  const own = tracks ? 'attendance' : 'requests';
-  it.register = ['register', 'file', L('العقود', 'Contracts')]; it.ctemplates = ['ctemplates', 'edit', L('القوالب', 'Templates')];
-  const plan = r === 'legal' ? ['home', 'policies', 'register', 'ctemplates'] : r === 'ceo' ? ['home', 'approvals', 'people', 'reports'] : r === 'hr' ? ['home', 'approvals', 'people', 'company-attendance']
-    : r === 'finance' ? ['home', 'payroll', 'approvals', own] : r === 'admin' ? ['home', 'people', own, 'settings']
-    : r === 'sales_manager' ? ['home', 'crm', 'approvals', own] : ['sales', 'account_manager'].includes(r) ? ['home', own, 'crm', 'mymonth']
-    : me.is_manager ? ['home', own, 'team', 'approvals'] : ['home', own, tracks ? 'requests' : 'policies', 'mymonth'];
-  it.policies = ['policies', 'book', L('السياسات', 'Policies')];
-  return plan.filter(k => it[k] && (k === 'home' || pageAllowed(k))).map(k => it[k]);
-}
 App.refreshBadges = async function () {
-  try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = icon('bell') + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
+  try {
+    const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies };
+    const b = $('#bellBtn'); if (b) b.innerHTML = icon('bell') + (j.unread ? `<span class="dot">${j.unread}</span>` : '');
+    if (['home', 'apps'].includes(App.route) && typeof navPaint === 'function') { await navLoad(); navPaint(); }
+  } catch { }
 };
 App.go = async function () {
   const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
   // a message from the last page does not follow you to the next one (a refresh of the same page keeps it, e.g. "Checked in")
   if (App.lastHash !== undefined && App.lastHash !== location.hash) $$('.toast').forEach(x => x.remove());
   App.lastHash = location.hash; App.route = name;
-  const nav = $('#nav'); if (nav) nav.innerHTML = menu();
-  document.querySelectorAll('#bottombar a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === name));
+  drawNav(name, decodeURIComponent(arg || ''));
   const page = App.pages[name] || App.pages.home;
   const el = $('#page'); if (!el) return;
   if (!pageAllowed(name, arg)) {
@@ -412,7 +434,7 @@ function setRef(j) { App.levels = j.levels || []; App.jobs = j.job_titles || [];
 const gradeOf = c => (App.levels || []).find(l => l.code === c);
 const jobOf = k => (App.jobs || []).find(x => x.key === k);
 const trackOf = k => (App.tracks || []).find(x => x.key === k);
-function setTitle(s) { const el = $('#pageTitle'); if (el) el.textContent = s; document.title = s + ' · People of Shiply'; }
+function setTitle(s) { document.title = s + ' · People of Shiply'; }
 
 /* ---------- login ---------- */
 function loginView() {

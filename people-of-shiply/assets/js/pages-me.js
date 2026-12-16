@@ -5,9 +5,9 @@ const REQ_META = { leave: ['calendar', 'إجازة سنوية أو مرضي أو
 /** Overtime is never asked for: a line that says how it works for this person (their contract decides). */
 const otNote = () => +(App.me || {}).overtime_eligible ? `<div class="note" style="margin-top:12px">${icon('clock')} ${L('الوقت الإضافي جزء من عقدك: لما تسجل انصراف بعد آخر الشيفت بيتسجل لوحده ومديرك بيأكده. مش محتاج تطلبه.', 'Overtime is part of your contract: when you check out after your shift it is recorded by itself and your manager confirms it. No need to ask for it.')}</div>` : '';
 const reqTiles = keys => `<div class="rtiles">${keys.map(k => { const m = REQ_META[k] || ['edit', '', '']; return `<button class="rtile" data-new="${k}"><span class="si">${icon(m[0])}</span><b>${t('rt_' + k)}</b><span>${L(m[1], m[2])}</span></button>`; }).join('')}</div>`;
-/* ---------- home ---------- */
-App.pages.home = async (el) => {
-  setTitle(t('m_home'));
+/* ---------- My day: today's attendance, what waits for you, announcements and quick requests (Home is the app tiles, pages-apps.js) ---------- */
+App.pages.today = async (el) => {
+  setTitle(t('m_today'));
   const me = App.me, ceo = me.role === 'ceo';
   const [j, todo, pulse] = await Promise.all([get('home'), get('todo').catch(() => ({ items: [] })), ceo ? get('pulse').catch(() => null) : null]);
   const td = j.today; const rec = td.record; const tracks = +me.track_attendance !== 0;

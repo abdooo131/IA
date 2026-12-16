@@ -1,5 +1,5 @@
 /* People of Shiply · the first days of a real company:
-   the "Getting started" list on the home page of the setup account, the CEO and HR (each step ticks itself from real data),
+   the "Getting started" list (its own page #/start, linked from a slim line above the Home tiles) for the setup account, the CEO and HR (each step ticks itself from real data),
    the welcome message that hands a new person their codes (copy, share, print, Slack, email),
    and links that open the right part of Settings or People. */
 'use strict';
@@ -30,25 +30,11 @@ async function setupCard(el) {
   $('#suDone', card) && ($('#suDone', card).onclick = () => $('#suDoneList', card).classList.toggle('hidden'));
   $$('[data-ok]', card).forEach(b => b.onclick = async () => { busy(b, true); try { await api('setupMark', { key: b.dataset.ok }); card.remove(); setupCard(el); } catch (e) { fail(e); busy(b, false); } });
   $('#suHide', card) && ($('#suHide', card).onclick = async () => {
-    if (!await confirmBox(L('القايمة هتختفي من صفحتك. الخطوات نفسها لسه موجودة في صفحاتها.', 'The list will disappear from your home page. The steps themselves stay on their pages.'), L('اخفيها', 'Hide it'))) return;
+    if (!await confirmBox(L('القايمة هتختفي من الرئيسية. الخطوات نفسها لسه موجودة في صفحاتها.', 'The list will disappear from Home. The steps themselves stay on their pages.'), L('اخفيها', 'Hide it'))) return;
     try { await api('setupMark', { dismiss: 1 }); card.remove(); } catch (e) { fail(e); }
   });
   return j;
 }
-{
-  const home = App.pages.home;
-  App.pages.home = async (el, arg) => {
-    await home(el, arg);
-    if (!['ceo', 'hr', 'admin'].includes(App.me.role)) return;
-    const j = await setupCard(el);
-    // the setup account is not a person: its home is only the setup steps
-    if (j && j.setup_account) {
-      [...el.children].forEach(c => { if (!c.classList.contains('hello') && c.id !== 'setupCard') c.remove(); });
-      const tc = $('.hello .today', el); if (tc) tc.remove();
-    }
-  };
-}
-
 /* ---------- Settings and People open at the right place ---------- */
 const SETTINGS_CARDS = { company: ['بيانات الشركة', 'Company'], patterns: ['أنظمة العمل', 'Work patterns'], leave: ['الإجازات', 'Leave'], holidays: ['الإجازات الرسمية', 'Public holidays'], approvals: ['مسارات الموافقة', 'Approval chains'], attendance: ['الحضور', 'Attendance'] };
 {
@@ -166,8 +152,4 @@ async function firstWeekCard(el) {
     <div style="margin-top:6px"><button class="btn ghost sm" id="fwHide">${L('اخفيها', 'Hide this')}</button> <a class="btn ghost sm" href="#/hub">${L('دليلك في شيبلي', 'Help and resources')}</a></div>`;
   const hello = $('.hello', el); if (hello) hello.after(card); else el.prepend(card);
   $('#fwHide', card).onclick = () => { localStorage.setItem('pos_fw_hide_' + App.me.code, '1'); card.remove(); };
-}
-{
-  const home = App.pages.home;
-  App.pages.home = async (el, arg) => { await home(el, arg); if (App.me.role !== 'ceo') await firstWeekCard(el); };
 }

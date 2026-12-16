@@ -141,8 +141,8 @@ async function pushAdminCard(el) {
 
 /* hook into the existing pages without changing them */
 (() => {
-  const home = App.pages.home, me = App.pages.me, settings = App.pages.settings, render = App.render;
-  App.pages.home = async (el, arg) => { await home(el, arg); pushCard(el, 'home').catch(() => {}); };
+  const home = App.pages.today, me = App.pages.me, settings = App.pages.settings, render = App.render;
+  App.pages.today = async (el, arg) => { await home(el, arg); pushCard(el, 'home').catch(() => {}); };
   App.pages.me = async (el, arg) => { await me(el, arg); pushCard(el, 'me').catch(() => {}); };
   if (settings) App.pages.settings = async (el, arg) => { await settings(el, arg); pushAdminCard(el); };
   App.render = function () { render.apply(this, arguments); if (App.me) Push.sync(); };

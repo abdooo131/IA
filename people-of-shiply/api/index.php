@@ -102,8 +102,8 @@ $ROUTES = [
   'ctplBatch' => ['a_ctplBatch', true, true], 'myContracts' => ['a_myContracts', true, false], 'legalHome' => ['a_legalHome', true, false],
   'legalAdd' => ['a_legalAdd', true, true], 'legalRemove' => ['a_legalRemove', true, true],
   'setup' => ['a_setup', true, false], 'setupMark' => ['a_setupMark', true, true], 'welcomeInfo' => ['a_welcomeInfo', true, false], 'welcomeSend' => ['a_welcomeSend', true, true], 'firstWeek' => ['a_firstWeek', true, false],
-  // the Apps home (modules/apps.php): what waits behind each tile, what Home shows, pinned tiles
-  'apps' => ['a_apps', true, false], 'appsPrefs' => ['a_appsPrefs', true, true],
+  // the app tiles on Home (modules/apps.php): what waits behind each tile
+  'apps' => ['a_apps', true, false],
 ];
 
 try {

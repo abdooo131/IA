@@ -23,7 +23,7 @@ const CFILE_TYPES = ['signed', 'insurance', 'license', 'annex', 'other'];
 const LEGAL_ACTIONS = ['load', 'login', 'activate', 'logout', 'changePin', 'setLang', 'home', 'notifications', 'notifRead', 'notifyPrefs', 'notifyPrefsSave',
   'twoStepBegin', 'twoStepConfirm', 'twoStepLogin', 'twoStepOff', 'resetStart', 'resetFinish', 'pushKey', 'pushSubscribe', 'pushUnsubscribe',
   'policies', 'policyBoard', 'policyGet', 'hub', 'hubArticles', 'announcements',
-  'creg', 'cregGet', 'cregFile', 'cregFiles', 'legalComments', 'legalComment', 'ctpl', 'ctplGet', 'ctplStatus', 'myContracts', 'legalHome', 'apps', 'appsPrefs'];
+  'creg', 'cregGet', 'cregFile', 'cregFiles', 'legalComments', 'legalComment', 'ctpl', 'ctplGet', 'ctplStatus', 'myContracts', 'legalHome', 'apps'];
 
 /* ================= tables and settings ================= */
 function legalMigrate(): void {

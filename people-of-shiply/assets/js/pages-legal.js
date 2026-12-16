@@ -409,12 +409,12 @@ async function lgTemplate(el, id, lib) {
   });
 }
 
-/* =================== the lawyer's home, My contracts, the lawyer on the Roles page, comments on policies =================== */
+/* =================== the lawyer's overview (My day), My contracts, the lawyer on the Roles page, comments on policies =================== */
 (function () {
-  const home = App.pages.home;
-  App.pages.home = async (el, arg) => {
+  const home = App.pages.today;
+  App.pages.today = async (el, arg) => {
     if (!App.me || App.me.role !== 'legal') return home(el, arg);
-    setTitle(t('m_home'));
+    setTitle(t('m_today'));
     const j = await get('legalHome');
     el.innerHTML = `<div class="lg-top"><div><h2>${L('أهلا', 'Welcome')} ${esc(nm(App.me))}</h2><div class="muted small">${L('انت شايف كل السياسات (حتى المسودات)، وكل العقود وملفاتها، ومكتبة القوالب. تقدر تكتب ملاحظات، لكن النشر والاعتماد والتوقيع مش من دورك. كل فتح لعقد أو ملف بيتسجل.', 'You see every policy (drafts too), every contract with its files, and the template library. You can comment; publishing, approving and signing are not part of your role. Every contract or file you open is logged.')}</div></div></div>
       <div class="lg-stats"><a class="lg-stat" href="#/ctemplates"><b class="num">${j.templates_review.length}</b><span class="small">${L('قوالب مستنية مراجعتك', 'Templates waiting for your review')}</span></a>
