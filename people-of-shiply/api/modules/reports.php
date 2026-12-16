@@ -63,7 +63,7 @@ function rp_employedIn(array $e, string $from, string $to): bool {
 function rp_people(string $from, string $to): array {
   // only the columns a people report needs: never basic, allowances, insured wage, bank account or plan
   $emps = all('SELECT e.id, e.code, e.name, e.name_ar, e.title, e.status, e.department_id, e.hire_date, e.left_at, e.probation_end, e.contract_signed,
-    d.name AS dept, d.name_ar AS dept_ar FROM employees e LEFT JOIN departments d ON d.id = e.department_id ORDER BY e.code');
+    d.name AS dept, d.name_ar AS dept_ar FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.role != \'legal\' ORDER BY e.code');
   $depts = []; $statuses = [];
   foreach ($emps as $e) {
     // in the company at the end of the period
@@ -95,7 +95,7 @@ function rp_people(string $from, string $to): array {
   $papers = null;
   if (function_exists('papersOf') && function_exists('papersSummary')) {
     $papers = [];
-    foreach (all("SELECT * FROM employees WHERE status != 'left' ORDER BY code") as $e) {
+    foreach (all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code") as $e) {
       $list = papersOf($e); $s = papersSummary($list);
       $soon = count(array_filter($list, fn($x) => !empty($x['expires_soon'])));
       $notReceived = $s['total'] - $s['received'];
@@ -114,7 +114,7 @@ function rp_attendance(array $u, string $scope, string $from, string $to): array
   $tiers = penalties()['late_tiers'];
   $tierOf = function (int $min) use ($tiers): int { foreach ($tiers as $i => $t) if ($t[0] === null || $min <= (int) $t[0]) return $i; return count($tiers) - 1; };
   $team = $scope === 'team' ? array_flip(rp_teamIds($u)) : null;
-  $emps = all("SELECT id, code, name, name_ar, department_id, status, hire_date, left_at, track_attendance FROM employees WHERE role != 'admin' OR role IS NULL ORDER BY code");
+  $emps = all("SELECT id, code, name, name_ar, department_id, status, hire_date, left_at, track_attendance FROM employees WHERE (role NOT IN ('admin','legal') OR role IS NULL) ORDER BY code");
   $deptNames = []; foreach (all('SELECT id, name, name_ar FROM departments') as $d) $deptNames[(int) $d['id']] = $d;
   // no show cases are the formal record (opened once the work rules are published); cancelled or dropped ones do not count
   $noShow = [];

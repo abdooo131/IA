@@ -208,7 +208,10 @@ function a_docReject(): array {
   audit('document_rejected', $d['number'], $reason);
   // A corrected revision is issued under the same number when the template still exists
   $newId = null;
-  if (arg('reissue', true) && $d['tkey'] && val('SELECT COUNT(*) FROM doc_templates WHERE tkey = ? AND active = 1', [$d['tkey']])) {
+  if (arg('reissue', true) && !empty($d['template_version_id']) && function_exists('libraryReissue')) { // made from the contract template library: same text and terms again
+    update('documents', (int) $d['id'], ['status' => 'voided']);
+    $newId = libraryReissue($d, (int) $u['id']);
+  } elseif (arg('reissue', true) && $d['tkey'] && val('SELECT COUNT(*) FROM doc_templates WHERE tkey = ? AND active = 1', [$d['tkey']])) {
     update('documents', (int) $d['id'], ['status' => 'voided']);
     $newId = issueDocument($d['tkey'], (int) $d['employee_id'], json_decode((string) $d['meta'], true) ?: [], $d['request_id'] ? (int) $d['request_id'] : null, (int) $u['id'], $d['number'], (int) $d['revision'] + 1);
   }

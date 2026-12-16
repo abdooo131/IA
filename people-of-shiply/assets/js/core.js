@@ -39,7 +39,7 @@ const DICT = {
   lt_bereavement: ['وفاة', 'Bereavement'], lt_hajj: ['حج', 'Hajj'], lt_exams: ['امتحانات', 'Exams'], lt_childbirth: ['وضع', 'Childbirth'],
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
   lr_embassy: ['خطاب سفارة', 'Embassy letter'], lr_insurance_statement: ['بيان تأميني', 'Insurance statement'],
-  role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'], role_account_manager: ['مدير حسابات', 'Account manager'],
+  role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'], role_account_manager: ['مدير حسابات', 'Account manager'], role_legal: ['المحامي', 'Lawyer'],
   m_mymonth: ['شغلي', 'My work'], m_restdays: ['أيام الراحة', 'Rest days'], m_import: ['استيراد موظفين', 'Import people'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'], m_cases: ['القضايا والجزاءات', 'Cases and penalties'],
   ws_verbal: ['لفت نظر شفهي', 'Verbal warning'], ws_written_1: ['إنذار كتابي أول', 'First written warning'], ws_written_2: ['إنذار كتابي تاني', 'Second written warning'], ws_final: ['إنذار نهائي', 'Final warning'], ws_termination: ['إنهاء خدمة', 'Termination'],
   ph_new: ['عميل جديد', 'New merchant'], ph_portfolio: ['محفظة', 'Portfolio'], ph_ended: ['خلصت المدة', 'Window over'], ph_not_shipping: ['لسه مبدأش يشحن', 'Not shipping yet'],
@@ -265,6 +265,9 @@ const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 
 function menuItems() {
   const me = App.me, p = me.perms || [], r = me.role;
   const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
+  // the lawyer: policies, contracts, contract files and templates only (the server refuses everything else too)
+  if (r === 'legal') return [{ g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol' }, { g: 'g_me', k: 'hub', ic: 'compass', l: 'm_hub' },
+    { g: 'g_people', k: 'register', ic: 'file', l: 'm_register' }, { g: 'g_people', k: 'cfiles', ic: 'folder', l: 'm_cfiles' }, { g: 'g_people', k: 'ctemplates', ic: 'edit', l: 'm_ctemplates' }];
   return [
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
@@ -281,7 +284,9 @@ function menuItems() {
     { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
     { g: 'g_people', k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
-    { g: 'g_people', k: 'contracts', ic: 'file', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
+    { g: 'g_people', k: 'register', ic: 'file', l: 'm_register', show: p.includes('contracts.view') }, { g: 'g_people', k: 'cfiles', ic: 'folder', l: 'm_cfiles', show: p.includes('contracts.view') },
+    { g: 'g_people', k: 'ctemplates', ic: 'edit', l: 'm_ctemplates', show: p.includes('docs.issue') || r === 'ceo' },
+    { g: 'g_people', k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
     { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
@@ -291,6 +296,7 @@ function menuItems() {
 /** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
 function pageAllowed(name, arg) {
   const it = menuItems().find(i => i.k === name);
+  if (App.me && App.me.role === 'legal') return !!it; // the lawyer opens only the pages in their menu
   if (!it || it.show === undefined || it.show) return true;
   if (arg && ['people', 'deals', 'crm'].includes(name)) return true;
   return false;
@@ -372,7 +378,8 @@ function bottomItems() {
     reports: ['reports', 'chart', L('التقارير', 'Reports')], crm: ['crm', 'target', L('العملاء', 'Leads')], payroll: ['payroll', 'money', L('المرتبات', 'Payroll')],
     'company-attendance': ['company-attendance', 'calendar', L('الحضور', 'Attendance')], settings: ['settings', 'gear', L('الإعدادات', 'Settings')], team: ['team', 'users', L('فريقي', 'My team')] };
   const own = tracks ? 'attendance' : 'requests';
-  const plan = r === 'ceo' ? ['home', 'approvals', 'people', 'reports'] : r === 'hr' ? ['home', 'approvals', 'people', 'company-attendance']
+  it.register = ['register', 'file', L('العقود', 'Contracts')]; it.ctemplates = ['ctemplates', 'edit', L('القوالب', 'Templates')];
+  const plan = r === 'legal' ? ['home', 'policies', 'register', 'ctemplates'] : r === 'ceo' ? ['home', 'approvals', 'people', 'reports'] : r === 'hr' ? ['home', 'approvals', 'people', 'company-attendance']
     : r === 'finance' ? ['home', 'payroll', 'approvals', own] : r === 'admin' ? ['home', 'people', own, 'settings']
     : r === 'sales_manager' ? ['home', 'crm', 'approvals', own] : ['sales', 'account_manager'].includes(r) ? ['home', own, 'crm', 'mymonth']
     : me.is_manager ? ['home', own, 'team', 'approvals'] : ['home', own, tracks ? 'requests' : 'policies', 'mymonth'];

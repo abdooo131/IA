@@ -50,7 +50,7 @@ function update(string $table, int $id, array $row): void {
    The national ID and the bank account are stored encrypted (libsodium secretbox) with the key in config.php ('data_key').
    insert() and update() encrypt them; one(), all() and val() give them back as plain text, so the rest of the code reads them as usual.
    Raw SQL that copies the column (payroll freezing the bank account) copies the encrypted text, which is fine. */
-const ENCRYPTED_FIELDS = ['employees' => ['national_id', 'bank_account', 'totp_secret'], 'payroll_lines' => ['bank_account']];
+const ENCRYPTED_FIELDS = ['employees' => ['national_id', 'bank_account', 'totp_secret', 'insurance_no'], 'payroll_lines' => ['bank_account']];
 const ENC_PREFIX = 'enc1:';
 function dataKey(): string {
   static $k = null;
@@ -185,8 +185,9 @@ function requireUser(): array { $u = me(); if (!$u) fail('login_required', 401);
 /* Roles: employee, hr, finance, sales, sales_manager, ceo, admin. Manager = anyone with direct reports. */
 function isManager(array $u): bool { return (bool) val('SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status != ?', [$u['id'], 'left']); }
 function hasRole(array $u, string ...$roles): bool { return in_array($u['role'], $roles, true); }
-const ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'ceo'];
-const PRIVILEGED_ROLES = ['hr', 'finance', 'admin', 'ceo'];
+const ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'legal', 'ceo'];
+/** Roles only the CEO gives or removes. The lawyer (legal) can be an outside person: not on payroll, attendance, papers or headcount. */
+const PRIVILEGED_ROLES = ['hr', 'finance', 'admin', 'legal', 'ceo'];
 /** The company default: who can do what. The CEO can change it on the Roles and access page (stored as perm_overrides). */
 function permDefaults(): array {
   return [
@@ -210,12 +211,16 @@ function permDefaults(): array {
     'crm.all'          => ['sales_manager', 'ceo'],             // every lead, assign owners
     'kpi.manage'       => ['hr', 'finance', 'ceo'],             // upload monthly KPI numbers and targets
     'pay.run'          => ['finance'],                                   // prepare payroll; the CEO approves it
+    'contracts.view'   => ['hr', 'finance', 'legal', 'ceo'],    // the contracts register and its files (each kind still checked: employee, client, outside)
+    'contracts.manage' => ['hr', 'ceo'],                        // add and change outside contracts, upload signed scans, run the template library
+    'policies.review'  => ['legal'],                            // read every policy, drafts and reviews included, and comment on them (never publish)
   ];
 }
 /** Cells nobody can change: payroll is prepared by finance and approved by the CEO (four eyes),
     and the CEO never loses a power so nobody can be locked out. */
 function permLocked(string $perm, string $role): bool {
   if ($perm === 'pay.run') return true;
+  if ($role === 'legal') return true; // the lawyer's access is fixed: read and comment on contracts, templates and policies, nothing else
   if ($role === 'ceo') return in_array('ceo', permDefaults()[$perm] ?? [], true); // the CEO can be given more, never less
   if ($perm === 'audit.view' && $role === 'admin') return true;
   return false;
@@ -381,7 +386,7 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   if (isset($out['pay_plan']) || array_key_exists('pay_plan', $out)) $out['plan'] = employeePlan($e);
   unset($out['pay_plan']); $out['custom_plan'] = !empty($e['pay_plan']);
   if (isset($out['plan']) && !$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['plan']);
-  if (!$viewer || ($viewer['id'] != $e['id'] && !can($viewer, 'people.view'))) unset($out['national_id'], $out['birth_date'], $out['address']);
+  if (!$viewer || ($viewer['id'] != $e['id'] && !can($viewer, 'people.view'))) unset($out['national_id'], $out['birth_date'], $out['address'], $out['insurance_no'], $out['insurance_date']);
   // private details stay with the person, HR and payroll (a manager does not need them)
   if (!$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['bank_account']);
   elseif (!seesFullBank($viewer)) $out['bank_account'] = maskBank($out['bank_account'] ?? null); // the person and others with pay access see the last 4 digits only

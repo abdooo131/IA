@@ -68,7 +68,7 @@ function a_papers(): array {
 function a_papersBoard(): array {
   $u = requireUser(); need(canHandlePapers($u));
   $rows = [];
-  foreach (all("SELECT * FROM employees WHERE status != 'left' ORDER BY code") as $e) {
+  foreach (all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code") as $e) {
     $s = papersSummary(papersOf($e));
     $rows[] = ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title'], 'hire_date' => $e['hire_date']] + $s;
   }

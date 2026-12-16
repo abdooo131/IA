@@ -31,7 +31,7 @@ function audienceApplies(array $a, array $e): bool {
 function policyApplies(array $p, array $e): bool { return audienceApplies(policyAudience($p), $e); }
 function scheduleKey(array $e): string { if (!empty($e['schedule'])) return (string) $e['schedule']; $t = jobTitle($e['job_key'] ?? null); return (string) ($t['schedule'] ?? 'office'); }
 /** The people a policy applies to (not those who left). */
-function policyPeople(array $p): array { return array_values(array_filter(all("SELECT * FROM employees WHERE status != 'left'"), fn($e) => policyApplies($p, $e))); }
+function policyPeople(array $p): array { return array_values(array_filter(all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal'"), fn($e) => policyApplies($p, $e))); }
 
 /** The real state of a policy. "active" decides what staff see; the status column adds draft, in review and hidden.
     The Work rules policy is published from Settings, so its state follows "active". */
@@ -61,6 +61,7 @@ function policyOwnerName(array $p): ?string {
 }
 /** Published policies this person must still read and agree to. */
 function pendingPolicies(array $u): array {
+  if (($u['role'] ?? '') === 'legal') return []; // the outside lawyer reads and comments, never agrees as staff
   $rows = all('SELECT p.id, p.title, p.title_ar, p.version, p.category, p.audience FROM policies p WHERE p.active = 1 AND NOT EXISTS
     (SELECT 1 FROM policy_acks a WHERE a.policy_id = p.id AND a.version = p.version AND a.employee_id = ?) ORDER BY p.id', [$u['id']]);
   return array_values(array_map(fn($p) => ['id' => (int) $p['id'], 'title' => $p['title'], 'title_ar' => $p['title_ar'], 'version' => (int) $p['version'], 'category' => $p['category']],
@@ -292,23 +293,26 @@ function policyCard(array $p, array $names): array {
 }
 /** The editor's board: every policy and placeholder by category, with counts and who may edit and publish. */
 function a_policyBoard(): array {
-  $u = requireUser(); need(policyEditor($u));
+  $u = requireUser(); need(policyEditor($u) || can($u, 'policies.review')); // the lawyer reads every policy, drafts included
+  $reader = !policyEditor($u);
   $rows = all('SELECT * FROM policies ORDER BY id');
   $ids = []; foreach ($rows as $p) array_push($ids, $p['owner_id'], $p['created_by'] ?? null, $p['updated_by'] ?? null, $p['reviewed_by'] ?? null, $p['published_by'], $p['reviewer_id'] ?? null);
   $names = policyNames($ids);
   $staff = all("SELECT * FROM employees WHERE status != 'left' ORDER BY code");
+  $ackStaff = array_values(array_filter($staff, fn($e) => $e['role'] !== 'legal')); // the lawyer is not asked to agree
   $cards = [];
   foreach ($rows as $p) {
     $c = policyCard($p, $names);
     if ($c['status'] === 'published') {
-      $people = array_map(fn($e) => (int) $e['id'], array_filter($staff, fn($e) => policyApplies($p, $e)));
+      $people = array_map(fn($e) => (int) $e['id'], array_filter($ackStaff, fn($e) => policyApplies($p, $e)));
       $acked = array_map('intval', array_column(all('SELECT DISTINCT employee_id FROM policy_acks WHERE policy_id = ? AND version = ?', [$p['id'], $p['version']]), 'employee_id'));
       $c['total'] = count($people); $c['acked_count'] = count(array_intersect($people, $acked));
     }
     $cards[] = $c;
   }
   $who = fn(string $perm) => array_values(array_map(fn($e) => ['id' => (int) $e['id'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'role' => $e['role']], array_filter($staff, fn($e) => can($e, $perm))));
-  return ['policies' => $cards, 'categories' => policyCategories(), 'editors' => $who('policies.manage'), 'publishers' => $who('policies.publish'),
+  if ($reader) return ['policies' => $cards, 'categories' => policyCategories(), 'editors' => [], 'publishers' => [], 'people' => [], 'can_edit' => false, 'can_publish' => false, 'can_comment' => true];
+  return ['policies' => $cards, 'categories' => policyCategories(), 'editors' => $who('policies.manage'), 'publishers' => $who('policies.publish'), 'can_comment' => true,
     'people' => array_map(fn($e) => ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title']], $staff),
     'can_edit' => can($u, 'policies.manage'), 'can_publish' => can($u, 'policies.publish')];
 }
@@ -316,7 +320,8 @@ function a_policyBoard(): array {
 function a_policyGet(): array {
   $u = requireUser(); $p = policyRow((int) arg('id'));
   $reviewer = (int) ($p['reviewer_id'] ?? 0) === (int) $u['id'] && policyWork($p)['state'] === 'in_review';
-  need(policyEditor($u) || $reviewer);
+  need(policyEditor($u) || $reviewer || can($u, 'policies.review'));
+  if (can($u, 'policies.review') && !policyEditor($u)) audit('policy_viewed', (string) $p['id'], ['by' => 'lawyer']);
   $events = all('SELECT * FROM policy_events WHERE policy_id = ? ORDER BY id DESC', [$p['id']]);
   $versions = all('SELECT id, version, title, title_ar, body, body_ar, published_at, published_by FROM policy_versions WHERE policy_id = ? ORDER BY version DESC', [$p['id']]);
   $names = policyNames([$p['owner_id'], $p['created_by'] ?? null, $p['updated_by'] ?? null, $p['reviewed_by'] ?? null, $p['published_by'], $p['reviewer_id'] ?? null, $p['review_sent_by'] ?? null,
@@ -328,7 +333,8 @@ function a_policyGet(): array {
   return ['policy' => $card + ['body' => $p['body'], 'body_ar' => $p['body_ar'], 'summary' => $p['summary'] ?? null, 'summary_ar' => $p['summary_ar'] ?? null, 'notes' => $p['notes'] ?? null,
       'review_note' => $p['review_note'] ?? null, 'review_sent_by' => $names[(int) ($p['review_sent_by'] ?? 0)] ?? null, 'review_sent_at' => $p['review_sent_at'] ?? null],
     'work' => $w + ['audience' => policyAudience((string) ($w['audience'] ?? ''))], 'events' => $events, 'versions' => $versions,
-    'i_review' => $reviewer, 'can_edit' => can($u, 'policies.manage'), 'can_publish' => can($u, 'policies.publish'), 'categories' => policyCategories()];
+    'i_review' => $reviewer, 'can_edit' => can($u, 'policies.manage'), 'can_publish' => can($u, 'policies.publish'), 'categories' => policyCategories(),
+    'comments' => function_exists('legalCommentList') ? legalCommentList('policy', (int) $p['id']) : [], 'can_comment' => true];
 }
 /** "Applies to N people", live while the editor picks the audience. */
 function a_audienceCount(): array {

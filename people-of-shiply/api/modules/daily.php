@@ -412,7 +412,7 @@ function a_todo(): array { $u = requireUser(); return ['items' => todoFor($u)]; 
 function a_pulse(): array {
   $u = requireUser(); need(hasRole($u, 'ceo') || can($u, 'people.view'));
   $t = today(); $m = date('Y-m');
-  $staff = all("SELECT * FROM employees WHERE status != 'left' AND (left_at IS NULL OR left_at = '' OR left_at >= ?)", [$t]);
+  $staff = all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal' AND (left_at IS NULL OR left_at = '' OR left_at >= ?)", [$t]);
   $present = 0; $late = 0; $leave = 0; $expected = 0; $absent = 0;
   foreach ($staff as $e) {
     if (!(int) ($e['track_attendance'] ?? 1) || ($e['hire_date'] && $e['hire_date'] > $t)) continue;

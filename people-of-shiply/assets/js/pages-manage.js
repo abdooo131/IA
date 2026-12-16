@@ -365,7 +365,7 @@ App.pages.audit = async (el) => {
 App.pages.roles = async (el) => {
   setTitle(t('m_roles'));
   let j = await get('roles');
-  const GL = { People: ['الموظفين', 'People'], Pay: ['المرتبات', 'Pay'], Sales: ['المبيعات', 'Sales'], Company: ['الشركة', 'Company'] };
+  const GL = { People: ['الموظفين', 'People'], Pay: ['المرتبات', 'Pay'], Sales: ['المبيعات', 'Sales'], Company: ['الشركة', 'Company'], Contracts: ['العقود', 'Contracts'] };
   const draw = () => {
     const groups = [...new Set(j.perms.map(p => p.group))];
     const cell = (p, r) => {
