@@ -1,10 +1,10 @@
 <?php
-// People of Shiply: reports. One page with a tab per subject (people, attendance, leave and requests, pay, sales, discipline).
+// People of Shiply: reports. One page with a tab per subject (people, attendance, leave and requests, pay, sales, discipline, hiring).
 // Each tab is shown only to the people allowed to see it, and every tab can be downloaded as CSV.
 // Pay numbers live on the Pay tab only (CEO and finance); no other tab reads a salary, a deduction or a penalty amount.
 declare(strict_types=1);
 
-const RP_TABS = ['people', 'attendance', 'requests', 'pay', 'sales', 'discipline'];
+const RP_TABS = ['people', 'attendance', 'requests', 'pay', 'sales', 'discipline', 'hiring'];
 
 /** What this person may see on a tab: false = nothing, 'all' = the whole company, 'team' = people under them, 'own' = their own numbers. */
 function rp_scope(array $u, string $tab) {
@@ -13,6 +13,9 @@ function rp_scope(array $u, string $tab) {
     case 'attendance': return hasRole($u, 'ceo', 'hr') ? 'all' : (isManager($u) ? 'team' : false);
     case 'pay': return hasRole($u, 'ceo', 'finance') ? 'all' : false;   // never anyone else, whatever the role settings say
     case 'sales': return hasRole($u, 'ceo', 'sales_manager') ? 'all' : (hasRole($u, 'sales') ? 'own' : false);
+    case 'hiring': // a hiring manager sees their own openings only
+      if (hasRole($u, 'ceo', 'hr')) return 'all';
+      try { return val('SELECT COUNT(*) FROM job_openings WHERE hiring_manager_id = ?', [$u['id']]) ? 'own' : false; } catch (Throwable $e) { return false; }
   }
   return false;
 }
@@ -347,6 +350,79 @@ function rp_discipline(string $from, string $to): array {
     'warnings_total' => array_sum(array_column($warn, 'total')), 'late' => $late, 'open_now' => $open];
 }
 
+/* ================= 7. hiring ================= */
+function rp_median(array $v): ?float { if (!$v) return null; sort($v); $n = count($v); return round($n % 2 ? $v[intdiv($n, 2)] : ($v[$n / 2 - 1] + $v[$n / 2]) / 2, 1); }
+function rp_avg(array $v): ?float { return $v ? round(array_sum($v) / count($v), 1) : null; }
+function rp_hiring(array $u, string $scope, string $from, string $to): array {
+  $toT = "$to 23:59:59";
+  $ops = all('SELECT o.*, d.name AS department, d.name_ar AS department_ar FROM job_openings o LEFT JOIN departments d ON d.id = o.department_id' . ($scope === 'own' ? ' WHERE o.hiring_manager_id = ' . (int) $u['id'] : ''));
+  $opIds = array_map('intval', array_column($ops, 'id'));
+  if (!$opIds) $opIds = [0];
+  $in = implode(',', $opIds);
+  // open openings per department (now)
+  $depts = [];
+  foreach ($ops as $o) {
+    if ($o['status'] !== 'open') continue;
+    $k = (string) ($o['department_id'] ?? 0);
+    $depts[$k] ??= ['department' => $o['department'], 'department_ar' => $o['department_ar'], 'openings' => 0, 'hires_needed' => 0, 'hired' => 0, 'public' => 0];
+    $depts[$k]['openings']++; $depts[$k]['hires_needed'] += (int) $o['hires']; if (($o['public_state'] ?? '') === 'live') $depts[$k]['public']++;
+    $depts[$k]['hired'] += (int) val("SELECT COUNT(*) FROM candidates WHERE opening_id = ? AND (stage = 'hired' OR employee_id IS NOT NULL)", [$o['id']]);
+  }
+  // candidates who applied in the period, by where they are now
+  $applied = all("SELECT * FROM candidates WHERE opening_id IN ($in) AND created_at >= ? AND created_at <= ?", [$from, $toT]);
+  $stages = []; foreach (CAND_STAGES as $s) $stages[$s] = 0;
+  foreach ($applied as $c) $stages[$c['stage']] = ($stages[$c['stage']] ?? 0) + 1;
+  $src = function (array $c): string { $s = trim((string) ($c['source'] ?? '')) ?: 'not given'; return $s . (!empty($c['src_tag']) ? ' (' . $c['src_tag'] . ')' : ''); };
+  $sources = [];
+  foreach ($applied as $c) { $k = $src($c); $sources[$k] ??= ['source' => $k, 'candidates' => 0, 'hires' => 0]; $sources[$k]['candidates']++; }
+  // hires in the period: time to hire from applying to hired
+  $hiredAt = function (array $c): ?string {
+    if (!empty($c['hired_at'])) return (string) $c['hired_at'];
+    $n = val("SELECT MIN(at) FROM candidate_notes WHERE candidate_id = ? AND kind = 'stage' AND body = 'hired'", [$c['id']]);
+    return $n ? (string) $n : null;
+  };
+  $hires = []; $tth = [];
+  foreach (all("SELECT * FROM candidates WHERE opening_id IN ($in) AND (stage = 'hired' OR employee_id IS NOT NULL)") as $c) {
+    $h = $hiredAt($c); if (!$h || $h < $from || $h > $toT) continue;
+    $days = max(0, daysBetween(substr((string) $c['created_at'], 0, 10), substr($h, 0, 10)));
+    $tth[] = $days; $hires[] = ['id' => (int) $c['id'], 'name' => $c['name'], 'name_ar' => $c['name_ar'], 'applied' => substr((string) $c['created_at'], 0, 10), 'hired' => substr($h, 0, 10), 'days' => $days, 'source' => $src($c)];
+    $k = $src($c); $sources[$k] ??= ['source' => $k, 'candidates' => 0, 'hires' => 0]; $sources[$k]['hires']++;
+  }
+  // time to first interview, for people who applied in the period and were interviewed
+  $tfi = [];
+  foreach ($applied as $c) {
+    $f = val("SELECT MIN(starts_at) FROM interviews WHERE candidate_id = ? AND status != 'cancelled'", [$c['id']]);
+    if ($f) $tfi[] = max(0, daysBetween(substr((string) $c['created_at'], 0, 10), substr((string) $f, 0, 10)));
+  }
+  // offers made in the period (terms set), and what came of them
+  $off = ['made' => 0, 'accepted' => 0, 'declined' => 0, 'waiting' => 0, 'online_sent' => 0, 'online_expired' => 0, 'online_withdrawn' => 0];
+  foreach (all("SELECT * FROM candidates WHERE opening_id IN ($in) AND offer IS NOT NULL") as $c) {
+    $of = json_decode((string) $c['offer'], true) ?: [];
+    if (empty($of['sent_at']) || $of['sent_at'] < $from || $of['sent_at'] > $toT) continue;
+    $off['made']++;
+    if (!empty($of['accepted_at'])) $off['accepted']++; elseif (!empty($of['declined_at'])) $off['declined']++; else $off['waiting']++;
+  }
+  foreach (all("SELECT l.status, l.expires_on FROM offer_letters l JOIN candidates c ON c.id = l.candidate_id WHERE c.opening_id IN ($in) AND l.sent_at >= ? AND l.sent_at <= ?", [$from, $toT]) as $l) {
+    $off['online_sent']++;
+    if ($l['status'] === 'withdrawn') $off['online_withdrawn']++; elseif ($l['status'] === 'sent' && $l['expires_on'] < today()) $off['online_expired']++;
+  }
+  $off['acceptance_rate'] = $off['accepted'] + $off['declined'] ? round(100 * $off['accepted'] / ($off['accepted'] + $off['declined'])) : null;
+  // why people were turned down (or turned us down) in the period
+  $why = [];
+  foreach (all("SELECT reject_reason, rejected_at, updated_at FROM candidates WHERE opening_id IN ($in) AND stage = 'rejected'") as $c) {
+    $at = (string) (($c['rejected_at'] ?? '') ?: $c['updated_at']); if ($at < $from || $at > $toT) continue;
+    $r = trim((string) $c['reject_reason']); $k = str_starts_with($r, 'Declined the offer') ? 'Declined the offer' : ($r !== '' ? $r : 'not given');
+    $why[$k] = ($why[$k] ?? 0) + 1;
+  }
+  arsort($why);
+  return ['scope' => $scope, 'departments' => array_values($depts), 'open_openings' => array_sum(array_column($depts, 'openings')),
+    'stages' => array_map(fn($s, $n) => ['stage' => $s, 'count' => $n], array_keys($stages), array_values($stages)), 'applied' => count($applied),
+    'time_to_hire' => ['count' => count($tth), 'median' => rp_median($tth), 'average' => rp_avg($tth)], 'hires' => $hires,
+    'time_to_interview' => ['count' => count($tfi), 'median' => rp_median($tfi), 'average' => rp_avg($tfi)],
+    'sources' => array_values($sources), 'offers' => $off,
+    'reasons' => array_map(fn($k, $n) => ['reason' => (string) $k, 'count' => $n], array_keys($why), array_values($why))];
+}
+
 /* ================= endpoints ================= */
 function rp_build(array $u, string $tab, string $scope, string $from, string $to): array {
   switch ($tab) {
@@ -356,6 +432,7 @@ function rp_build(array $u, string $tab, string $scope, string $from, string $to
     case 'pay': return rp_pay($to);
     case 'sales': return rp_sales($u, $scope, $from, $to);
     case 'discipline': return rp_discipline($from, $to);
+    case 'hiring': return rp_hiring($u, $scope, $from, $to);
   }
   fail('not_found', 404);
 }
@@ -425,6 +502,18 @@ function rp_csvBlocks(string $tab, array $d): array {
         ['Cases by kind and status', array_merge(['kind', 'total'], $d['statuses']), array_map(fn($x) => array_merge([$x['kind'], $x['total']], array_map(fn($s) => $x['by_status'][$s] ?? 0, $d['statuses'])), $d['kinds'])],
         ['Warnings issued by step', ['step', 'total', 'active', 'expired', 'cancelled', 'signed for'], array_map(fn($x) => [$x['step'], $x['total'], $x['active'], $x['expired'], $x['cancelled'], $x['acked']], $d['warnings'])],
         ['Open cases past the response date', ['case', 'kind', 'employee', 'response due', 'days over'], array_map(fn($x) => [$x['number'], $x['kind'], rp_name($x['employee']), $x['response_due'], $x['days_over']], $d['late'])],
+      ];
+    case 'hiring':
+      return [
+        ['Open openings by department', ['department', 'open openings', 'people needed', 'hired so far', 'on the careers page'], array_map(fn($x) => [$x['department'] ?? 'No department', $x['openings'], $x['hires_needed'], $x['hired'], $x['public']], $d['departments'])],
+        ['Candidates who applied in the period, by stage now', ['stage', 'candidates'], array_map(fn($x) => [$x['stage'], $x['count']], $d['stages'])],
+        ['Time to hire (days, applied to hired)', ['hires', 'median', 'average'], [[$d['time_to_hire']['count'], $d['time_to_hire']['median'], $d['time_to_hire']['average']]]],
+        ['Hires in the period', ['candidate', 'applied', 'hired', 'days', 'source'], array_map(fn($x) => [$x['name'], $x['applied'], $x['hired'], $x['days'], $x['source']], $d['hires'])],
+        ['Time to first interview (days)', ['interviewed', 'median', 'average'], [[$d['time_to_interview']['count'], $d['time_to_interview']['median'], $d['time_to_interview']['average']]]],
+        ['Source of candidates and of hires', ['source', 'candidates', 'hires'], array_map(fn($x) => [$x['source'], $x['candidates'], $x['hires']], $d['sources'])],
+        ['Offers made in the period', ['made', 'accepted', 'declined', 'waiting', 'acceptance rate %', 'letters sent online', 'letters expired', 'letters withdrawn'],
+          [[$d['offers']['made'], $d['offers']['accepted'], $d['offers']['declined'], $d['offers']['waiting'], $d['offers']['acceptance_rate'], $d['offers']['online_sent'], $d['offers']['online_expired'], $d['offers']['online_withdrawn']]]],
+        ['Rejection reasons', ['reason', 'candidates'], array_map(fn($x) => [$x['reason'], $x['count']], $d['reasons'])],
       ];
   }
   return [];

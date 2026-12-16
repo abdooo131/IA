@@ -12,7 +12,7 @@ const DICT = {
   save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
   approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
   // pages
-  m_today: ['يومي', 'My day'], m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
+  m_today: ['يومي', 'My day'], m_contacts: ['بيانات تواصل ناقصة', 'Contacts missing'], m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
   m_pol: ['السياسات', 'Policies'], m_appr: ['الموافقات', 'Approvals'], m_team: ['فريقي', 'My team'], m_offers: ['العروض والعقود', 'Offers & contracts'],
   m_crm: ['العملاء المحتملين', 'Leads & pipeline'], m_slips: ['قسائم المرتب', 'Payslips'],
   pr_draft: ['مسودة', 'Draft'], pr_submitted: ['مستنية الاعتماد', 'Waiting for approval'], pr_approved: ['اتعتمدت', 'Approved'], pr_paid: ['اتحولت', 'Paid'], rt_payroll: ['اعتماد المرتبات', 'Payroll approval'],
@@ -271,6 +271,7 @@ function menuItems() {
     { k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs' },
     { k: 'hub', ic: 'compass', l: 'm_hub' }, { k: 'policies', ic: 'book', l: 'm_pol' }, { k: 'kpis', ic: 'chart', l: 'm_kpi' }, { k: 'payslips', ic: 'wallet', l: 'm_slips' }, { k: 'cases', ic: 'shield', l: 'm_cases' }, { k: 'me', ic: 'user', l: 'm_file' }, { k: 'papers', ic: 'folder', l: 'm_papers' }, { k: 'speakup', ic: 'mega', l: 'm_speakup' },
     { k: 'reviews', ic: 'star', l: 'm_reviews' }, { k: 'training', ic: 'book', l: 'm_training' }, { k: 'assets', ic: 'brief', l: ['admin', 'hr', 'ceo'].includes(r) ? 'm_assets' : 'm_custody' }, // HR plus
+    { k: 'interviews', ic: 'calendar', l: 'm_interviews', show: !!me.interviews }, // the interviews this person sits in (pages-hiring.js)
     { k: 'approvals', ic: 'check', l: 'm_appr', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
@@ -284,7 +285,7 @@ function menuItems() {
     { k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
     { k: 'register', ic: 'file', l: 'm_register', show: p.includes('contracts.view') }, { k: 'cfiles', ic: 'folder', l: 'm_cfiles', show: p.includes('contracts.view') },
     { k: 'ctemplates', ic: 'edit', l: 'm_ctemplates', show: p.includes('docs.issue') || r === 'ceo' },
-    { k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
+    { k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { k: 'contacts', ic: 'user', l: 'm_contacts', show: ['hr', 'ceo'].includes(r) }, { k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
     { k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
@@ -305,7 +306,7 @@ function pageAllowed(name, arg) {
 const NAV_GROUPS = [
   { k: 'time', ic: 'clock', l: ['الحضور والوقت', 'Attendance and time'], pages: ['today', 'attendance', 'requests', 'approvals', 'company-attendance', 'restdays', 'sites'] },
   { k: 'work', ic: 'star', l: ['الشغل والمرتب', 'Work and pay'], pages: ['mymonth', 'kpis', 'reviews', 'training', 'commission', 'payslips', 'payroll', 'settlement'] },
-  { k: 'people', ic: 'users', l: ['الناس', 'People'], pages: ['people', 'team', 'org', 'ladder', 'hiring'] },
+  { k: 'people', ic: 'users', l: ['الناس', 'People'], pages: ['people', 'team', 'org', 'ladder', 'hiring', 'interviews', 'contacts'] },
   { k: 'docs', ic: 'folder', l: ['المستندات والعقود', 'Documents and contracts'], pages: ['documents', 'papers', 'assets', 'me', 'contracts', 'register', 'cfiles', 'ctemplates', 'templates'] },
   { k: 'sales', ic: 'target', l: ['المبيعات', 'Sales'], pages: ['crm', 'deals', 'portfolio'] },
   { k: 'company', ic: 'book', l: ['الشركة', 'Company'], pages: ['policies', 'hub', 'announcements', 'cases', 'speakup', 'reports'] },

@@ -57,7 +57,7 @@
 const LG_KIND = { employee: ['موظف', 'Employee'], deal: ['عميل', 'Client'], outside: ['خارجي', 'Outside'] };
 const LG_TYPE = { open_ended: ['غير محدد المدة', 'Open ended'], fixed_term: ['محدد المدة', 'Fixed term'], part_time: ['دوام جزئي', 'Part time'], courier: ['مندوب توصيل', 'Courier'],
   intern: ['تدريب', 'Intern'], probation: ['تحت الاختبار', 'Probation'], freelance: ['خدمات مستقل', 'Freelance'], nda: ['عدم إفصاح', 'NDA'], client_service: ['خدمات عميل', 'Client service'],
-  supplier: ['مورد', 'Supplier'], renewal: ['تجديد', 'Renewal'], amendment: ['ملحق تعديل', 'Amendment'], lease: ['إيجار', 'Office lease'], partner: ['شريك', 'Partner'],
+  supplier: ['مورد', 'Supplier'], renewal: ['تجديد', 'Renewal'], amendment: ['ملحق تعديل', 'Amendment'], offer: ['خطاب عرض عمل', 'Offer letter'], lease: ['إيجار', 'Office lease'], partner: ['شريك', 'Partner'],
   government: ['حكومي أو ترخيص', 'Government or licence'], insurance: ['تأمين', 'Insurance'], other: ['تاني', 'Other'] };
 const LG_STATUS = { draft: ['مسودة', 'Draft', ''], waiting_signed: ['مستني النسخة الموقعة', 'Waiting for the signed copy', 'warn'], to_verify: ['مستني الاعتماد', 'Signed copy to check', 'info'],
   active: ['ساري', 'Active', 'good'], ended: ['انتهى', 'Ended', ''], terminated: ['اتفسخ', 'Terminated', 'bad'], signing: ['مستني النسخة الموقعة', 'Waiting for the signed copy', 'warn'] };

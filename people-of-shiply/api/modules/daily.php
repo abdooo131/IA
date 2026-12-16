@@ -130,7 +130,8 @@ function a_punchLate(): array {
 
 /* ================= bulk employee import ================= */
 const IMPORT_COLS = ['code', 'name', 'name_ar', 'title', 'job_key', 'department', 'manager_code', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'gender',
-  'hire_date', 'contract_type', 'probation_months', 'schedule', 'field_work', 'track_attendance', 'shift_start', 'shift_end', 'site', 'basic', 'allowances', 'insured_wage', 'bank_account'];
+  'hire_date', 'contract_type', 'probation_months', 'schedule', 'field_work', 'track_attendance', 'shift_start', 'shift_end', 'site', 'basic', 'allowances', 'insured_wage', 'bank_account',
+  'mobile2', 'personal_email', 'whatsapp', 'emergency_name', 'emergency_relation', 'emergency_phone']; // contact columns (contacts.php)
 const IMPORT_PAY = ['basic', 'allowances', 'insured_wage'];
 
 function a_importTemplate(): void {
@@ -144,7 +145,7 @@ function a_importTemplate(): void {
   $dept = (string) (val('SELECT name FROM departments ORDER BY id') ?? '');
   echo "\xEF\xBB\xBF" . implode(',', IMPORT_COLS) . "\n";
   $ex = ['EXAMPLE', 'Example row: replace it with your first person', 'سطر مثال: اكتب مكانه أول زميل', '', $job, $dept, $u['code'], 'employee', 'name@example.com', '01000000000', '', '1995-05-20', 'female',
-    date('Y-m-d'), 'full_time', '3', '', '0', '1', '09:00', '17:00', '', '', '', '', ''];
+    date('Y-m-d'), 'full_time', '3', '', '0', '1', '09:00', '17:00', '', '', '', '', '', '', 'name.home@example.com', '', 'Example Parent', 'father', '01000000001'];
   $f = fopen('php://output', 'w'); fputcsv($f, $ex); fclose($f);
 }
 /** Rows from a CSV text or an .xlsx file (first sheet), header row first. */
@@ -271,7 +272,8 @@ function importCheck(array $u, array $rows): array {
       elseif (isset($fileEmails[$em])) $e('This email is repeated in the file', 'الإيميل ده متكرر في الملف');
       else { $row['email'] = $em; $fileEmails[$em] = 1; }
     }
-    if (($r['mobile'] ?? '') !== '') { $m = cleanDigits($r['mobile']); if (!preg_match('/^\+?[0-9 ]{8,16}$/', $m)) $e('The mobile number is not right', 'رقم الموبايل مش مظبوط'); else $row['mobile'] = $m; }
+    if (($r['mobile'] ?? '') !== '') { $m = normPhone($r['mobile']); if ($m === null) $e('The mobile number is not right (an Egyptian mobile like 01012345678)', 'رقم الموبايل مش مظبوط (موبايل مصري زي 01012345678)'); else $row['mobile'] = $m; }
+    importContacts($r, $row, $e);
     if (($r['national_id'] ?? '') !== '') {
       $nid = preg_replace('/\s+/', '', cleanDigits($r['national_id']));
       if (!preg_match('/^\d{14}$/', $nid)) $e('The national ID must be 14 digits', 'الرقم القومي لازم 14 رقم');
@@ -311,7 +313,7 @@ function a_importRun(): array {
   db()->beginTransaction();
   try {
     foreach ($good as $x) {
-      $row = $x['row']; $mgr = $row['_manager'] ?? null; unset($row['_manager']);
+      $row = $x['row']; $mgr = $row['_manager'] ?? null; $em = $row['_emergency'] ?? null; unset($row['_manager'], $row['_emergency']);
       if (val('SELECT COUNT(*) FROM employees WHERE UPPER(code) = ?', [$row['code']])) fail('code_taken'); // someone added it since the preview
       $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
       $row['status'] = 'probation';
@@ -319,6 +321,7 @@ function a_importRun(): array {
       $row['activation_code'] = newActivationCode(); $row['activation_at'] = now(); $row['created_at'] = now();
       $id = insert('employees', $row);
       if ($mgr) $managers[$id] = $mgr;
+      importContactsSave($id, $em);
       recordScheduleChange(null, employeeRow($id), (int) $u['id']);
       createChecklist('onboarding', $id, $row['hire_date']);
       $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? ''];
@@ -387,8 +390,11 @@ function todoFor(array $u): array {
   }
   foreach (all('SELECT c.id, c.out_on, a.name, a.type, a.tag FROM asset_custody c JOIN assets a ON a.id = c.asset_id WHERE c.employee_id = ? AND c.ack_at IS NULL AND c.back_on IS NULL', [$u['id']]) as $c)
     $add('custody', tx('Confirm you received: ' . ($c['name'] ?: $c['type']), 'أكد إنك استلمت: ' . ($c['name'] ?: $c['type'])), date('Y-m-d', strtotime($c['out_on'] . ' +3 days')), '#/assets', 4, (string) $c['tag']);
+  if (function_exists('contactsTodo')) contactsTodo($u, $add);  // HR: people with no mobile or no emergency contact
+  if (function_exists('custodyTodo')) custodyTodo($u, $add);    // HR and admin: signed custody papers to collect; the CEO: damage costs to decide
   foreach (all("SELECT id, step, issued_at FROM warnings WHERE employee_id = ? AND acked_at IS NULL AND status = 'active'", [$u['id']]) as $w)
     $add('warning', tx('Read and confirm you received: ' . warningLabelEn($w['step']), 'اقرا وأكد الاستلام: ' . warningLabelAr($w['step'])), date('Y-m-d', strtotime(substr((string) $w['issued_at'], 0, 10) . ' +3 days')), '#/mymonth', 3);
+  if (function_exists('recruitTodo')) foreach (recruitTodo($u) as [$k, $ti, $du, $li, $w, $no]) $add($k, $ti, $du, $li, $w, $no); // interviews today, scores owed, careers page approvals
   if (function_exists('pushReady') && pushReady() && !(int) val('SELECT COUNT(*) FROM push_subscriptions WHERE employee_id = ?', [$u['id']]))
     $add('alerts', tx('Turn on phone alerts so nothing waits for you', 'شغل تنبيهات التليفون علشان محدش يستناك'), null, '#/me', 8);
   if (can($u, 'attendance.all') || isManager($u)) {

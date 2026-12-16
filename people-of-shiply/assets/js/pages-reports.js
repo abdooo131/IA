@@ -17,7 +17,7 @@ ERR.range_too_long = ERR.range_too_long || ['الفترة أطول من سنة. 
 
 const RP_TAB = {
   people: ['الموظفين', 'People'], attendance: ['الحضور', 'Attendance'], requests: ['الإجازات والطلبات', 'Leave and requests'],
-  pay: ['المرتبات', 'Pay'], sales: ['المبيعات', 'Sales'], discipline: ['الانضباط', 'Discipline'],
+  pay: ['المرتبات', 'Pay'], sales: ['المبيعات', 'Sales'], discipline: ['الانضباط', 'Discipline'], hiring: ['التعيينات', 'Hiring'],
 };
 const rpState = { from: null, to: null, mode: 'month' };
 const rpN = v => v === null || v === undefined ? '—' : Number(v).toLocaleString(App.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 1 });
@@ -81,7 +81,7 @@ function rpMonthEnd(m) { const [y, mo] = m.split('-').map(Number); const d = new
 function rpPeriodTxt(j) { return j.tab === 'pay' ? '' : `<div class="muted small" style="margin-bottom:10px">${L('الفترة', 'Period')}: <span class="num">${fmtDate(j.from)}</span> ← <span class="num">${fmtDate(j.to)}</span></div>`.replace('←', App.lang === 'en' ? '→' : '←'); }
 function rpRender(j) {
   const d = j.data;
-  const f = { people: rpPeople, attendance: rpAttendance, requests: rpRequests, pay: rpPay, sales: rpSales, discipline: rpDiscipline }[j.tab];
+  const f = { people: rpPeople, attendance: rpAttendance, requests: rpRequests, pay: rpPay, sales: rpSales, discipline: rpDiscipline, hiring: rpHiring }[j.tab];
   return rpPeriodTxt(j) + (f ? f(d, j) : '');
 }
 
@@ -187,5 +187,35 @@ function rpDiscipline(d) {
         d.warnings.map(x => `<tr><td>${rpStep(x.step)}</td><td class="num"><b>${rpN(x.total)}</b></td><td class="num">${rpN(x.active)}</td><td class="num">${rpN(x.expired)}</td><td class="num">${rpN(x.cancelled)}</td><td class="num">${rpN(x.acked)}</td></tr>`))}</div>
       <div class="card"><h3>${L('عدى ميعاد الرد ولسه مفتوحة', 'Open past the response date')}</h3>${rpTable([L('القضية', 'Case'), L('الموظف', 'Employee'), L('ميعاد الرد', 'Response due'), L('متأخرة', 'Days over')],
         d.late.map(x => `<tr class="click" data-href="#/cases/${x.id}"><td><b class="num">${esc(x.number)}</b><div class="small muted">${rpKind(x.kind)}</div></td><td>${rpWho(x.employee)}</td><td class="num">${fmtDate(x.response_due)}</td><td class="num txt-bad"><b>${rpN(x.days_over)}</b></td></tr>`), L('مفيش قضايا متأخرة', 'Nothing is overdue'))}</div>
+    </div>`;
+}
+
+/* ---------- 7. hiring ---------- */
+const RP_CST = { applied: ['قدّم', 'Applied'], screening: ['فرز', 'Screening'], interview: ['مقابلة', 'Interview'], offer: ['عرض', 'Offer'], hired: ['اتعين', 'Hired'], rejected: ['اترفض', 'Rejected'] };
+function rpHiring(d) {
+  const T = d.time_to_hire, I = d.time_to_interview, O = d.offers;
+  const days = v => v === null || v === undefined ? '—' : L(`${rpN(v)} يوم`, `${rpN(v)} days`);
+  const src = s => { const m = { 'careers page': ['صفحة الوظايف', 'Careers page'], 'referral': ['ترشيح', 'Referral'], 'not given': ['مش مكتوب', 'Not given'] }; const [a, b] = s.split(' ('); const x = m[a]; return esc((x ? L(x[0], x[1]) : a) + (b ? ' (' + b : '')); };
+  const why = r => r === 'Declined the offer' ? L('رفض العرض', 'Declined the offer') : r === 'not given' ? L('مش مكتوب', 'Not given') : esc(r);
+  return `${d.scope === 'own' ? `<div class="note" style="margin-bottom:12px">${L('انت شايف الوظايف اللي انت مدير التعيين فيها بس.', 'You see the openings you are the hiring manager for only.')}</div>` : ''}
+    <div class="stats">${rpStat(rpN(d.open_openings), L('وظايف مفتوحة دلوقتي', 'Open openings now'))}${rpStat(rpN(d.applied), L('قدموا في الفترة', 'Applied in the period'))}
+      ${rpStat(days(T.median), L('متوسط وقت التعيين (الوسيط)', 'Time to hire (median)'))}${rpStat(rpPct(O.acceptance_rate), L('نسبة قبول العروض', 'Offer acceptance rate'))}</div>
+    ${rpCard(L('الوظايف المفتوحة حسب القسم', 'Open openings by department'), rpTable([L('القسم', 'Department'), L('وظايف', 'Openings'), L('مطلوب', 'People needed'), L('اتعين لحد دلوقتي', 'Hired so far'), L('على صفحة الوظايف', 'On the careers page')],
+      d.departments.map(x => `<tr><td>${rpDept(x)}</td><td class="num"><b>${rpN(x.openings)}</b></td><td class="num">${rpN(x.hires_needed)}</td><td class="num">${rpN(x.hired)}</td><td class="num">${rpN(x.public)}</td></tr>`), L('مفيش وظايف مفتوحة', 'No open openings')))}
+    <div class="rp-grid">
+      <div class="card"><h3>${L('اللي قدموا في الفترة حسب مرحلتهم دلوقتي', 'Applied in the period, by stage now')}</h3>${rpTable([L('المرحلة', 'Stage'), L('مرشحين', 'Candidates')], d.applied ? d.stages.map(x => `<tr><td>${esc(L(...(RP_CST[x.stage] || [x.stage, x.stage])))}</td><td class="num"><b>${rpN(x.count)}</b></td></tr>`) : [])}</div>
+      <div class="card"><h3>${L('الوقت', 'Time')}</h3>${rpTable([L('من', 'From'), L('العدد', 'Count'), L('الوسيط', 'Median'), L('المتوسط', 'Average')],
+        [`<tr><td>${L('التقديم للتعيين', 'Applied to hired')}</td><td class="num">${rpN(T.count)}</td><td class="num"><b>${days(T.median)}</b></td><td class="num">${days(T.average)}</td></tr>`,
+         `<tr><td>${L('التقديم لأول مقابلة', 'Applied to first interview')}</td><td class="num">${rpN(I.count)}</td><td class="num"><b>${days(I.median)}</b></td><td class="num">${days(I.average)}</td></tr>`])}</div>
+    </div>
+    <div class="rp-grid">
+      <div class="card"><h3>${L('المرشحين جم منين', 'Where candidates and hires came from')}</h3>${rpTable([L('المصدر', 'Source'), L('مرشحين', 'Candidates'), L('اتعينوا', 'Hires')], d.sources.map(x => `<tr><td>${src(x.source)}</td><td class="num">${rpN(x.candidates)}</td><td class="num"><b>${rpN(x.hires)}</b></td></tr>`))}</div>
+      <div class="card"><h3>${L('العروض في الفترة', 'Offers in the period')}</h3>${rpTable([L('اتعمل', 'Made'), L('اتقبل', 'Accepted'), L('اترفض', 'Declined'), L('مستني', 'Waiting'), L('نسبة القبول', 'Acceptance rate')],
+        [`<tr><td class="num">${rpN(O.made)}</td><td class="num txt-good">${rpN(O.accepted)}</td><td class="num">${rpN(O.declined)}</td><td class="num">${rpN(O.waiting)}</td><td class="num"><b>${rpPct(O.acceptance_rate)}</b></td></tr>`])}
+        <p class="muted small rp-note">${L(`خطابات اتبعتت أونلاين: ${O.online_sent} · انتهت من غير رد: ${O.online_expired} · اتسحبت: ${O.online_withdrawn}. النسبة = اللي اتقبل ÷ (اللي اتقبل + اللي اترفض).`, `Letters sent online: ${O.online_sent} · expired with no answer: ${O.online_expired} · withdrawn: ${O.online_withdrawn}. Rate = accepted ÷ (accepted + declined).`)}</p></div>
+    </div>
+    <div class="rp-grid">
+      <div class="card"><h3>${L('اتعينوا في الفترة', 'Hired in the period')}</h3>${rpTable([L('الاسم', 'Name'), L('قدّم', 'Applied'), L('اتعين', 'Hired'), L('أيام', 'Days')], d.hires.map(x => `<tr><td><b>${esc(L(x.name_ar || x.name, x.name))}</b><div class="muted small">${src(x.source)}</div></td><td class="num">${fmtDate(x.applied)}</td><td class="num">${fmtDate(x.hired)}</td><td class="num"><b>${rpN(x.days)}</b></td></tr>`))}</div>
+      <div class="card"><h3>${L('أسباب الرفض', 'Rejection reasons')}</h3>${rpTable([L('السبب', 'Reason'), L('مرشحين', 'Candidates')], d.reasons.map(x => `<tr><td class="wrap">${why(x.reason)}</td><td class="num"><b>${rpN(x.count)}</b></td></tr>`))}</div>
     </div>`;
 }

@@ -2,3 +2,4 @@ config.php
 data/*
 !data/.htaccess
 signed.pdf
+php.log

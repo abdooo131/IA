@@ -159,6 +159,29 @@ function ctNda(): array {
 }
 
 /** The starter list. Audience keys: departments (ids), jobs (job title keys), grades, people (ids), schedules, employment (full_time, part_time, fixed_term), on_call, field, managers. */
+/** The job offer letter a candidate reads and accepts online (hiring). A short letter, not the contract: the contract is signed on the first day. */
+function ctOffer(): array {
+  $ar = '<h1>خطاب عرض عمل</h1><p>التاريخ: {{today}}</p><p>السيد/ة {{name_ar}}،</p>'
+    . '<p>يسعد {{company_name_ar}} أن تعرض عليك الانضمام لفريقها بالشروط التالية:</p>'
+    . '<table class="kv"><tr><th>الوظيفة</th><td>{{title}}</td></tr><tr><th>القسم</th><td>{{department_ar}}</td></tr><tr><th>المدير المباشر</th><td>{{manager_name_ar}}</td></tr>'
+    . '<tr><th>تاريخ بداية العمل</th><td>{{start_date}}</td></tr><tr><th>الأجر الأساسي الشهري</th><td>{{basic}} جنيه</td></tr><tr><th>البدلات الشهرية</th><td>{{allowances}} جنيه</td></tr>'
+    . '<tr><th>إجمالي الأجر الشهري</th><td>{{total}} جنيه</td></tr><tr><th>فترة الاختبار</th><td>{{probation_months}} شهور</td></tr><tr><th>نهاية العقد (لو محدد المدة)</th><td>{{contract_end}}</td></tr></table>'
+    . '<p>{{offer_notes}}</p>'
+    . '<p>الأجر بيخضع للتأمينات الاجتماعية وضريبة كسب العمل حسب القانون. العرض ده بيتأكد بعقد العمل اللي بيتوقع أول يوم، بعد تسليم الأوراق المطلوبة.</p>'
+    . '<p class="lawyer-note">[للمراجعة القانونية / Lawyer to review]</p>'
+    . '<p>العرض ده ساري لحد <b>{{offer_expires}}</b>. لو موافق اكتب اسمك بالكامل ودوس موافق.</p><p>مع حبنا، عيلة {{company_name_ar}}</p>';
+  $en = '<h1>Job offer letter</h1><p>Date: {{today}}</p><p>Dear {{name}},</p>'
+    . '<p>{{company_name}} is happy to offer you a place in the team on these terms:</p>'
+    . '<table class="kv"><tr><th>Job title</th><td>{{title}}</td></tr><tr><th>Department</th><td>{{department}}</td></tr><tr><th>Line manager</th><td>{{manager_name}}</td></tr>'
+    . '<tr><th>Start date</th><td>{{start_date}}</td></tr><tr><th>Monthly basic pay</th><td>{{basic}} EGP</td></tr><tr><th>Monthly allowances</th><td>{{allowances}} EGP</td></tr>'
+    . '<tr><th>Total monthly pay</th><td>{{total}} EGP</td></tr><tr><th>Probation</th><td>{{probation_months}} months</td></tr><tr><th>Contract end (if fixed term)</th><td>{{contract_end}}</td></tr></table>'
+    . '<p>{{offer_notes}}</p>'
+    . '<p>Pay is subject to social insurance and income tax by law. This offer is confirmed by the employment contract signed on the first day, once the required papers are handed in.</p>'
+    . '<p class="lawyer-note">[للمراجعة القانونية / Lawyer to review]</p>'
+    . '<p>This offer is open until <b>{{offer_expires}}</b>. If you agree, type your full name and press Accept.</p><p>With care, the {{company_name}} family</p>';
+  return [$ar, $en];
+}
+
 function ctplStarterList(): array {
   $s = [];
   $mk = function (string $key, string $type, string $en, string $ar, string $about, string $aboutAr, array $aud, array $bodies) use (&$s) {
@@ -187,6 +210,7 @@ function ctplStarterList(): array {
     ['employment' => ['fixed_term']], ctBuild(['fixed' => true, 'kind_ar' => 'محدد المدة', 'kind_en' => 'fixed term', 'title_ar' => 'عقد عمل محدد المدة', 'title_en' => 'Fixed term employment contract']));
   $mk('client_service', 'client_service', 'Client shipping service agreement', 'اتفاقية خدمات شحن للعملاء', 'Service levels, COD remittance, liability, returns, payment terms, price annex from the deal.', 'مستوى الخدمة، توريد التحصيل، المسؤولية، المرتجعات، الدفع، ملحق الأسعار من العرض.', [], ctClient());
   $mk('supplier', 'supplier', 'Supplier agreement', 'عقد توريد', 'With insurance certificate and licence expiry.', 'مع شهادة التأمين وانتهاء الترخيص.', [], ctSupplier());
+  $mk('offer', 'offer', 'Job offer letter', 'خطاب عرض عمل', 'Sent to a candidate from the hiring board and accepted online. Draft until the lawyer and the CEO review it.', 'بيتبعت للمرشح من لوحة التعيين ويوافق عليه أونلاين. مسودة لحد ما المحامي والرئيس التنفيذي يراجعوه.', [], ctOffer());
   $mk('nda', 'nda', 'Mutual NDA', 'اتفاقية عدم إفصاح متبادلة', 'Two way confidentiality.', 'سرية في الاتجاهين.', [], ctNda());
   return $s;
 }

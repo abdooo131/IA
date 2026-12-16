@@ -16,7 +16,7 @@
 declare(strict_types=1);
 
 const OUTSIDE_TYPES = ['supplier', 'lease', 'partner', 'nda', 'government', 'insurance', 'other'];
-const CTPL_TYPES = ['open_ended', 'fixed_term', 'part_time', 'courier', 'intern', 'probation', 'freelance', 'nda', 'client_service', 'supplier', 'renewal', 'amendment'];
+const CTPL_TYPES = ['open_ended', 'fixed_term', 'part_time', 'courier', 'intern', 'probation', 'freelance', 'nda', 'client_service', 'supplier', 'renewal', 'amendment', 'offer'];
 const CTPL_EMPLOYEE_TYPES = ['open_ended', 'fixed_term', 'part_time', 'courier', 'intern', 'probation', 'freelance'];
 const CFILE_TYPES = ['signed', 'insurance', 'license', 'annex', 'other'];
 /** Every API action the lawyer may call. Anything else answers not_allowed, whatever the permission table says. */
@@ -492,7 +492,7 @@ function ctplPlaceholders(): array {
   return array_values(array_unique(array_merge(templatePlaceholders(), ['contract_start', 'grade', 'grade_title', 'work_pattern', 'work_pattern_ar', 'weekly_hours', 'rest_days', 'rest_days_ar', 'site_name', 'manager_name', 'manager_name_ar',
     'annual_leave_days', 'notice_days', 'overtime_rate', 'overtime_rate_night', 'pay_day', 'pay_day_ar', 'transport_allowance', 'phone_allowance', 'meal_allowance', 'other_allowance', 'gross', 'insurance_deduction',
     'tax_estimate', 'net_estimate', 'insurance_no', 'insurance_date', 'on_call_day', 'on_call_day_ar', 'end_date', 'retention_years',
-    'pay_table', 'overtime_clause', 'kpi_annex', 'commission_annex', 'custody_list', 'policies_list', 'papers_list', 'price_annex', 'client_name', 'party_name'])));
+    'pay_table', 'overtime_clause', 'kpi_annex', 'commission_annex', 'custody_list', 'policies_list', 'papers_list', 'price_annex', 'client_name', 'party_name', 'start_date', 'offer_expires', 'offer_notes'])));
 }
 /** Save the text: a new template, or a new draft version (an approved version is never changed; a new one waits for the CEO again). */
 function a_ctplSave(): array {

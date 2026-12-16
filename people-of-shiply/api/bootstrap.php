@@ -50,7 +50,8 @@ function update(string $table, int $id, array $row): void {
    The national ID and the bank account are stored encrypted (libsodium secretbox) with the key in config.php ('data_key').
    insert() and update() encrypt them; one(), all() and val() give them back as plain text, so the rest of the code reads them as usual.
    Raw SQL that copies the column (payroll freezing the bank account) copies the encrypted text, which is fine. */
-const ENCRYPTED_FIELDS = ['employees' => ['national_id', 'bank_account', 'totp_secret', 'insurance_no'], 'payroll_lines' => ['bank_account']];
+const ENCRYPTED_FIELDS = ['employees' => ['national_id', 'bank_account', 'totp_secret', 'insurance_no', 'mobile2', 'personal_email'], 'payroll_lines' => ['bank_account'],
+  'emergency_contacts' => ['phone', 'phone2']]; // personal numbers other than the primary mobile (contacts.php)
 const ENC_PREFIX = 'enc1:';
 function dataKey(): string {
   static $k = null;
@@ -395,5 +396,6 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   if (!$own && (!$viewer || !in_array($viewer['role'], ['hr', 'ceo'], true))) unset($out['disability']);
   if (!$own && (!$viewer || !can($viewer, 'people.view'))) unset($out['emergency_contact']);
   $out['has_pin'] = !empty($e['pin_hash']);
+  if (function_exists('contactsFilter')) $out = contactsFilter($out, $e, $viewer); // personal numbers for the person, HR, the CEO (and the managers above, emergency only); the company phone for all
   return $out;
 }

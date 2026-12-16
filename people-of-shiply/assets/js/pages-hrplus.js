@@ -94,86 +94,7 @@ App.pages.contracts = async (el) => {
   });
 };
 
-/* =================== 2. assets and custody =================== */
-const ASSET_T = { laptop: ['لابتوب', 'Laptop'], phone: ['موبايل', 'Phone'], sim: ['خط', 'SIM'], keys: ['مفاتيح', 'Keys'], vehicle: ['عربية أو موتوسيكل', 'Vehicle'], other: ['حاجة تانية', 'Other'] };
-const ASSET_S = { available: ['متاح', 'Available', 'good'], assigned: ['مع موظف', 'Handed over', 'info'], retired: ['خرج من الخدمة', 'Retired', ''], lost: ['ضايع', 'Lost', 'bad'] };
-const assetType = k => L(...(ASSET_T[k] || [k, k]));
-const assetChip = s => { const x = ASSET_S[s] || [s, s, '']; return `<span class="chip sm ${x[2]}">${L(x[0], x[1])}</span>`; };
-function custodyRowHTML(c, opts = {}) {
-  return `<div class="hp-row"><div class="grow"><b>${esc(assetType(c.type))} · ${esc(c.name || '')}</b> <span class="muted small num">${esc(c.tag || c.serial || '')}</span>
-    <div class="hp-f">${L('استلمه', 'Received')} <span class="num">${esc(c.out_on)}</span> · ${L('الحالة', 'Condition')}: ${esc(c.out_condition || '')}</div>
-    ${c.back_on ? `<div class="hp-f">${L('رجعه', 'Returned')} <span class="num">${esc(c.back_on)}</span> · ${esc(c.back_condition || '')}</div>` : ''}
-    <div class="hp-chips">${c.back_on ? `<span class="chip sm">${L('اترجع', 'Returned')}</span>` : c.ack_at ? `<span class="chip sm good">${L('اتأكد الاستلام', 'Acknowledged')} ${fmtDT(c.ack_at)}</span>` : `<span class="chip sm warn">${L('مستني تأكيد الاستلام', 'Waiting for acknowledgement')}</span>`}</div></div>
-    <div class="hp-acts">${opts.mine && !c.back_on && !c.ack_at ? `<button class="btn sm pri" data-ack="${c.id}">${L('أؤكد إني استلمته', 'I confirm I have it')}</button>` : ''}${opts.manage && !c.back_on ? `<button class="btn sm ghost" data-ret="${c.id}">${L('استلام الرجوع', 'Record return')}</button>` : ''}</div></div>`;
-}
-function bindCustody(el, again) {
-  $$('[data-ack]', el).forEach(b => b.onclick = e => hpSend(e.target, 'assetAck', { custody_id: +b.dataset.ack }, () => { toast(L('شكرا! اتسجل', 'Thank you, recorded')); again(); }));
-  $$('[data-ret]', el).forEach(b => b.onclick = () => {
-    const { el: m, close } = modal({ title: L('رجوع العهدة', 'Return'), body: `<div class="form">${hpField('date', L('تاريخ الرجوع', 'Return date'), 'date', todayISO())}${hpArea('condition', L('الحالة وقت الرجوع', 'Condition on return'), '', 2)}
-      <label class="f">${L('الأصل بعد كده', 'The asset is now')}<select class="i" name="status"><option value="available">${L('متاح لحد تاني', 'Available again')}</option><option value="retired">${L('خرج من الخدمة', 'Retired')}</option><option value="lost">${L('ضايع', 'Lost')}</option></select></label></div>`,
-      foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
-    $('[data-go]', m).onclick = e => hpSend(e.target, 'assetReturn', { custody_id: +b.dataset.ret, ...formData(m) }, r => { close(); toast(r.outstanding ? L('اتسجل', 'Recorded') : L('اتسجل. مفيش عهدة تانية عنده', 'Recorded. Nothing else is outstanding')); again(); });
-  });
-}
-App.pages.assets = async (el, arg) => {
-  if (arg && arg.startsWith('emp/')) return assetsPerson(el, +arg.slice(4));
-  const j = await get('assets');
-  setTitle(j.view_all ? t('m_assets') : t('m_custody'));
-  const mineOpen = j.mine.filter(c => !c.back_on);
-  let html = `<div class="card" style="margin-bottom:14px"><h3>${L('اللي معايا من عهدة الشركة', 'Company items I hold')}</h3>
-    ${j.mine.length ? `<p class="muted small" style="margin:0 0 4px">${L('أكد استلام كل حاجة معاك. لما تسيب الشغل لازم ترجعها كلها.', 'Confirm each item you hold. When you leave, everything comes back.')}</p>${j.mine.map(c => custodyRowHTML(c, { mine: true })).join('')}` : `<div class="muted small">${L('مفيش عهدة مسجلة عليك.', 'Nothing is recorded in your name.')}</div>`}</div>`;
-  if (j.view_all) {
-    const cnt = s => j.assets.filter(a => a.status === s).length, unack = j.assets.filter(a => a.custody_id && !a.ack_at).length;
-    const out = j.leavers.filter(x => x.outstanding.length);
-    html += `<div class="stats" style="margin-bottom:14px">${[[j.assets.length, L('كل الأصول', 'All assets')], [cnt('assigned'), L('مع موظفين', 'Handed over')], [cnt('available'), L('متاحة', 'Available')], [unack, L('مستنية تأكيد', 'Not acknowledged')]].map(([v, l]) => `<div class="stat"><div class="v num">${v}</div><div class="l">${l}</div></div>`).join('')}</div>
-    <div class="card" style="margin-bottom:14px"><h3>${L('اللي سايبين الشغل: لازم يرجعوا', 'Leavers: what must come back')}</h3>
-      ${out.length ? out.map(x => `<div class="hp-row"><div class="grow"><b>${esc(nm(x))}</b> <span class="muted small num">${esc(x.code)}</span> ${x.left_at ? `<span class="muted small">· ${L('آخر يوم', 'Last day')} <span class="num">${esc(x.left_at)}</span></span>` : ''}
-        <div class="hp-f">${x.outstanding.map(c => esc(assetType(c.type)) + ' <span class="num">' + esc(c.tag || c.serial || '') + '</span>').join(' · ')} · ${L('القيمة', 'Value')} <span class="num">${money(x.value)}</span></div></div>
-        <div class="hp-acts"><a class="btn sm ghost" href="#/assets/emp/${x.id}">${L('افتح', 'Open')}</a></div></div>`).join('') : `<div class="muted small">${L('مفيش حد سايب ومعاه عهدة.', 'No leaver holds anything.')}</div>`}</div>
-    <div class="card"><div class="row sb" style="margin-bottom:10px"><h3 style="margin:0">${L('سجل الأصول', 'Asset register')}</h3>${j.manage ? `<button class="btn pri sm" id="aAdd">${L('أصل جديد', 'New asset')}</button>` : ''}</div>
-      <div class="row" style="margin-bottom:10px"><input class="i" id="aq" placeholder="${t('search')}" style="max-width:240px"><select class="i" id="at" style="max-width:180px"><option value="">${t('all')}</option>${Object.keys(ASSET_T).map(k => `<option value="${k}">${esc(assetType(k))}</option>`).join('')}</select></div>
-      <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('النوع', 'Type')}</th><th>${L('الرقم', 'Tag')}</th><th>${L('الوصف', 'Description')}</th><th>${L('القيمة', 'Value')}</th><th>${L('الحالة', 'Status')}</th><th>${L('مع مين', 'Held by')}</th><th></th></tr></thead><tbody>
-      ${j.assets.map(a => `<tr data-t="${a.type}" data-q="${esc([a.tag, a.serial, a.name, a.holder, a.holder_ar, a.code].join(' ').toLowerCase())}"><td>${esc(assetType(a.type))}</td><td class="num">${esc(a.tag || '')}<div class="muted small">${esc(a.serial || '')}</div></td><td>${esc(a.name || '')}</td><td class="num">${money(a.value)}</td><td>${assetChip(a.status)}</td>
-        <td>${a.employee_id ? `<a href="#/assets/emp/${a.employee_id}">${esc(L(a.holder_ar, a.holder))}</a><div class="muted small">${a.ack_at ? L('أكد الاستلام', 'Acknowledged') : L('لسه مأكدش', 'Not acknowledged yet')}</div>` : ''}</td>
-        <td><div class="hp-acts">${j.manage && a.status === 'available' ? `<button class="btn sm pri" data-give="${a.id}">${L('تسليم', 'Hand over')}</button>` : ''}${j.manage && a.custody_id ? `<button class="btn sm ghost" data-ret="${a.custody_id}">${L('رجوع', 'Return')}</button>` : ''}${j.manage ? `<button class="btn sm ghost" data-ed="${a.id}">${t('edit')}</button>` : ''}</div></td></tr>`).join('') || `<tr><td colspan="7" class="empty">${L('مفيش أصول متسجلة', 'No assets yet')}</td></tr>`}</tbody></table></div></div>`;
-  }
-  el.innerHTML = html;
-  const again = () => App.pages.assets(el, arg);
-  bindCustody(el, again);
-  if (!j.view_all) return;
-  const filt = () => { const q = $('#aq').value.trim().toLowerCase(), ty = $('#at').value; $$('tr[data-q]', el).forEach(r => r.hidden = (q && !r.dataset.q.includes(q)) || (ty && r.dataset.t !== ty)); };
-  $('#aq').oninput = filt; $('#at').onchange = filt;
-  const assetDialog = a => {
-    a = a || {};
-    const { el: m, close } = modal({ title: a.id ? L('تعديل أصل', 'Edit asset') : L('أصل جديد', 'New asset'), body: `<div class="form two">
-      <label class="f">${L('النوع', 'Type')}<select class="i" name="type">${Object.keys(ASSET_T).map(k => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${esc(assetType(k))}</option>`).join('')}</select></label>
-      ${hpField('tag', L('رقم الأصل', 'Asset tag'), 'text', a.tag)}${hpField('serial', L('السيريال أو IMEI', 'Serial or IMEI'), 'text', a.serial)}${hpField('value', L('القيمة (جنيه)', 'Value (EGP)'), 'number', a.value || 0, 'min="0"')}
-      <div class="full">${hpField('name', L('الوصف', 'Description'), 'text', a.name)}</div>
-      ${a.id && a.status !== 'assigned' ? `<label class="f">${L('الحالة', 'Status')}<select class="i" name="status">${['available', 'retired', 'lost'].map(s => `<option value="${s}" ${a.status === s ? 'selected' : ''}>${L(ASSET_S[s][0], ASSET_S[s][1])}</option>`).join('')}</select></label>` : ''}
-      <div class="full">${hpArea('notes', L('ملاحظات', 'Notes'), a.notes, 2)}</div></div>`,
-      foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
-    $('[data-go]', m).onclick = e => hpSend(e.target, 'assetSave', { id: a.id || 0, ...formData(m) }, () => { close(); toast(L('اتحفظ', 'Saved')); again(); });
-  };
-  $('#aAdd') && ($('#aAdd').onclick = () => assetDialog());
-  $$('[data-ed]', el).forEach(b => b.onclick = () => assetDialog(j.assets.find(a => a.id == b.dataset.ed)));
-  $$('[data-give]', el).forEach(b => b.onclick = () => {
-    const a = j.assets.find(x => x.id == b.dataset.give);
-    const { el: m, close } = modal({ title: L('تسليم', 'Hand over') + ' · ' + esc(a.tag || a.serial), body: `<div class="form">
-      <label class="f">${L('الموظف', 'Employee')}<select class="i" name="employee_id">${j.people.filter(p => p.id != App.me.id).map(p => `<option value="${p.id}">${esc(nm(p))} · ${esc(p.code)}</option>`).join('')}</select></label>
-      ${hpField('date', L('تاريخ التسليم', 'Date'), 'date', todayISO())}${hpArea('condition', L('الحالة وقت التسليم', 'Condition when handed over'), '', 2)}
-      <p class="muted small">${L('الموظف هيوصله إشعار يأكد الاستلام من التطبيق.', 'The person gets a notification to acknowledge it in the app.')}</p></div>`,
-      foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${L('سلّم', 'Hand over')}</button>` });
-    $('[data-go]', m).onclick = e => hpSend(e.target, 'assetHandOver', { asset_id: a.id, ...formData(m) }, () => { close(); toast(L('اتسلم', 'Handed over')); again(); });
-  });
-};
-async function assetsPerson(el, id) {
-  const j = await get('assetPerson', { employee_id: id }); const acc = await hpAccess();
-  setTitle(t('m_assets'));
-  el.innerHTML = `<div class="row" style="margin-bottom:12px"><a class="btn ghost sm" href="#/assets">← ${t('back')}</a></div><div class="card"><h3>${esc(nm(j.employee))} <span class="muted small num">${esc(j.employee.code)}</span></h3>
-    <div class="muted small">${j.outstanding ? L(`لسه معاه ${j.outstanding} حاجة`, `${j.outstanding} item(s) still held`) : L('مفيش حاجة معاه دلوقتي', 'Holds nothing now')}${j.employee.left_at ? ' · ' + L('آخر يوم', 'Last day') + ' <span class="num">' + esc(j.employee.left_at) + '</span>' : ''}</div>
-    ${j.custody.map(c => custodyRowHTML(c, { mine: j.employee.id == App.me.id, manage: acc.assets_manage && j.employee.id != App.me.id })).join('') || `<div class="empty">${L('مفيش سجل', 'No records')}</div>`}</div>`;
-  bindCustody(el, () => assetsPerson(el, id));
-}
+/* =================== 2. assets and custody: pages-custody.js (register, hand over by serial, receipts, signed scans, issues) =================== */
 
 /* =================== 3. performance reviews =================== */
 const REV_KIND = { yearly: ['سنوي', 'Yearly'], probation: ['نهاية فترة الاختبار', 'End of probation'], mid_year: ['نص السنة', 'Mid year'], other: ['تاني', 'Other'] };
@@ -273,7 +194,10 @@ App.pages.training = async (el, arg) => {
       <div class="full">${hpField('name', L('اسم التدريب', 'Training name'), 'text', x.name)}</div>${hpField('provider', L('الجهة', 'Provider'), 'text', x.provider)}${hpField('hours', L('عدد الساعات', 'Hours'), 'number', x.hours || '', 'min="0" step="0.5"')}
       ${hpField('start_on', L('من', 'From'), 'date', x.start_on)}${hpField('end_on', L('لحد', 'To'), 'date', x.end_on)}${hpField('cert_expiry', L('الشهادة تنتهي في (لو ليها انتهاء)', 'Certificate expires on (if it does)'), 'date', x.cert_expiry)}
       <label class="f">${L('الشهادة (صورة أو PDF، لحد 10 ميجا)', 'Certificate (photo or PDF, up to 10 MB)')}<input class="i" type="file" name="file" accept="image/*,application/pdf"></label>
-      <div class="full">${hpArea('notes', L('ملاحظات', 'Notes'), x.notes, 2)}</div></div>`,
+      ${hpField('location', L('مكان الشغل', 'Work place'), 'text', x.location)}
+      <div class="full">${hpArea('notes', L('ملاحظات (داخلية)', 'Notes (internal)'), x.notes, 2)}</div>
+      <div class="full">${hpArea('about', L('عن الوظيفة بالإنجليزي (بيظهر في صفحة الوظايف)', 'About the job in English (shown on the careers page)'), x.about, 3)}</div>
+      <div class="full">${hpArea('about_ar', L('عن الوظيفة بالعربي (بيظهر في صفحة الوظايف)', 'About the job in Arabic (shown on the careers page)'), x.about_ar, 3)}</div></div>`,
       foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
     $('[data-go]', m).onclick = e => { const fd = hpForm(m); if (x.id) fd.append('id', x.id); hpSend(e.target, 'trainingSave', fd, () => { close(); toast(L('اتحفظ', 'Saved')); again(); }); };
   };
@@ -289,14 +213,15 @@ App.pages.hiring = async (el, arg) => {
   setTitle(t('m_hiring'));
   if (arg && arg.startsWith('c/')) return candidateView(el, +arg.slice(2));
   if (arg && arg.startsWith('offer/')) return offerLetter(el, +arg.slice(6));
+  if (arg && arg.startsWith('letter/') && typeof hiringLetterPage === 'function') return hiringLetterPage(el, +arg.slice(7));
   const j = await get('hiring');
   const sel = +(arg || 0) || (j.openings[0] || {}).id;
   const o = j.openings.find(x => x.id == sel);
-  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('الوظايف المطلوبة', 'Job openings')}</h3>${j.hr ? `<button class="btn sm pri" id="oNew">${L('وظيفة جديدة', 'New opening')}</button>` : ''}</div>
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('الوظايف المطلوبة', 'Job openings')}</h3>${j.hr ? `<div class="row" style="gap:6px">${typeof hiringSettingsDlg === 'function' ? `<button class="btn sm ghost" id="hSet">${L('إعدادات التعيين', 'Hiring settings')}</button>` : ''}<button class="btn sm pri" id="oNew">${L('وظيفة جديدة', 'New opening')}</button></div>` : ''}</div>
     <p class="muted small">${L('بيانات المرشحين بيشوفها الموارد البشرية والرئيس التنفيذي ومدير التعيين بس.', 'Candidate details are seen only by HR, the CEO and the hiring manager.')}</p>
     <div class="hp-tabs">${j.openings.map(x => `<a class="btn sm ${x.id == sel ? 'pri' : 'ghost'}" href="#/hiring/${x.id}">${esc(x.title)} <span class="num">${x.hired}/${x.hires}</span>${x.status !== 'open' ? ` · ${x.status === 'filled' ? L('اكتملت', 'Filled') : L('مقفولة', 'Closed')}` : ''}</a>`).join('') || `<span class="muted small">${L('مفيش وظايف ليك هنا.', 'No openings for you here.')}</span>`}</div></div>
     ${o ? `<div class="card" style="margin-bottom:14px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><div><b>${esc(o.title)}</b><div class="muted small">${esc(L(o.dept_ar, o.dept) || '')} · ${L('مدير التعيين', 'Hiring manager')}: ${esc(L(o.manager_name_ar, o.manager_name) || '—')} · ${L('مطلوب', 'Hires')} <span class="num">${o.hires}</span></div>${o.notes ? `<div class="hp-f">${esc(o.notes)}</div>` : ''}</div>
-      <div class="row">${j.hr ? `<button class="btn sm ghost" id="oEd">${t('edit')}</button>` : ''}<button class="btn sm pri" id="cNew">${L('مرشح جديد', 'Add candidate')}</button></div></div></div>
+      <div class="row">${j.hr ? `<button class="btn sm ghost" id="oEd">${t('edit')}</button>` : ''}<button class="btn sm pri" id="cNew">${L('مرشح جديد', 'Add candidate')}</button></div></div>${typeof hiringOpeningBlock === 'function' ? hiringOpeningBlock(o, j) : ''}</div>
       <div class="board">${j.stages.map(s => { const cs = o.candidates.filter(c => c.stage === s); return `<div class="col ${cs.length ? '' : 'is-empty'}"><div class="colh"><span class="colh-name"><span class="dot ${STAGE_T[s][2] === 'yel' ? 'yel' : STAGE_T[s][2]}"></span>${stageName(s)}</span><span class="colh-n">${cs.length}</span></div>
         <div class="col-cards">${cs.map(c => `<div class="hp-card" data-c="${c.id}"><b>${esc(L(c.name_ar, c.name))}</b><div class="s">${esc(c.source || '')}${c.score ? ` · ★ <span class="num">${c.score}</span>` : ''}${c.has_cv ? ' · CV' : ''}${c.employee_id ? ' · ' + L('موظف', 'Employee') : ''}</div></div>`).join('')}<div class="empty-col">${L('مفيش', 'None')}</div></div></div>`; }).join('')}</div>` : ''}`;
   $$('[data-c]', el).forEach(c => c.onclick = () => location.hash = '#/hiring/c/' + c.dataset.c);
@@ -304,7 +229,7 @@ App.pages.hiring = async (el, arg) => {
     x = x || {};
     const { el: m, close } = modal({ title: x.id ? L('تعديل الوظيفة', 'Edit opening') : L('وظيفة جديدة', 'New opening'), body: `<div class="form two">
       <label class="f">${L('من سلم الوظايف', 'From the job ladder')}<select class="i" name="job_key"><option value="">—</option>${j.jobs.map(k => `<option value="${k.key}" ${x.job_key === k.key ? 'selected' : ''}>${esc(L(k.title_ar, k.title))}</option>`).join('')}</select></label>
-      ${hpField('title', L('المسمى (لو مختلف)', 'Title (if different)'), 'text', x.title)}
+      ${hpField('title', L('المسمى (لو مختلف)', 'Title (if different)'), 'text', x.title)}${hpField('title_ar', L('المسمى بالعربي (لصفحة الوظايف)', 'Title in Arabic (careers page)'), 'text', x.title_ar)}
       <label class="f">${L('القسم', 'Department')}<select class="i" name="department_id"><option value="">—</option>${j.departments.map(d => `<option value="${d.id}" ${x.department_id == d.id ? 'selected' : ''}>${esc(L(d.name_ar, d.name))}</option>`).join('')}</select></label>
       ${hpField('hires', L('العدد المطلوب', 'Number of hires'), 'number', x.hires || 1, 'min="1"')}
       <label class="f">${L('مدير التعيين', 'Hiring manager')}<select class="i" name="hiring_manager_id"><option value="">—</option>${j.managers.map(p => `<option value="${p.id}" ${x.hiring_manager_id == p.id ? 'selected' : ''}>${esc(nm(p))} · ${esc(p.code)}</option>`).join('')}</select></label>
@@ -316,12 +241,14 @@ App.pages.hiring = async (el, arg) => {
   $('#oNew') && ($('#oNew').onclick = () => openingDlg());
   $('#oEd') && ($('#oEd').onclick = () => openingDlg(o));
   $('#cNew') && ($('#cNew').onclick = () => candidateDlg({ opening_id: o.id }, () => App.go()));
+  $('#hSet') && ($('#hSet').onclick = () => hiringSettingsDlg());
+  if (o && typeof hiringOpeningBind === 'function') hiringOpeningBind(el, o, j);
 };
 function candidateDlg(c, done) {
   const { el: m, close } = modal({ title: c.id ? L('تعديل المرشح', 'Edit candidate') : L('مرشح جديد', 'Add candidate'), body: `<div class="form two">
     ${hpField('name', L('الاسم بالإنجليزي', 'Name in English'), 'text', c.name)}${hpField('name_ar', L('الاسم بالعربي', 'Name in Arabic'), 'text', c.name_ar)}
     ${hpField('phone', L('الموبايل', 'Mobile'), 'tel', c.phone, 'dir="ltr"')}${hpField('email', L('الإيميل', 'Email'), 'email', c.email, 'dir="ltr"')}
-    ${hpField('source', L('جه منين؟', 'Source'), 'text', c.source)}<label class="f">${L('السيرة الذاتية (PDF أو صورة، لحد 10 ميجا)', 'CV (PDF or photo, up to 10 MB)')}<input class="i" type="file" name="file" accept="image/*,application/pdf"></label></div>`,
+    ${hpField('source', L('جه منين؟', 'Source'), 'text', c.source)}<label class="f">${L('لغة الرسايل', 'Language for messages')}<select class="i" name="lang"><option value="en" ${c.lang !== 'ar' ? 'selected' : ''}>English</option><option value="ar" ${c.lang === 'ar' ? 'selected' : ''}>عربي</option></select></label><label class="f">${L('السيرة الذاتية (PDF أو صورة، لحد 10 ميجا)', 'CV (PDF or photo, up to 10 MB)')}<input class="i" type="file" name="file" accept="image/*,application/pdf"></label></div>`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
   $('[data-go]', m).onclick = e => { const fd = hpForm(m); fd.append(c.id ? 'id' : 'opening_id', c.id || c.opening_id); hpSend(e.target, 'candidateSave', fd, () => { close(); toast(L('اتحفظ', 'Saved')); done(); }); };
 }
@@ -340,24 +267,29 @@ async function candidateView(el, id) {
       <div class="card"><h3>${L('المقابلات والملاحظات', 'Interviews and notes')}</h3>
         <div class="form"><div class="row"><select class="i" id="nk" style="max-width:180px"><option value="interview">${L('مقابلة', 'Interview')}</option><option value="note">${L('ملاحظة', 'Note')}</option></select><select class="i" id="ns" style="max-width:150px"><option value="">${L('من غير درجة', 'No score')}</option>${[1, 2, 3, 4, 5].map(v => `<option value="${v}">${v}/5</option>`).join('')}</select></div>
         <textarea class="i" id="nb" rows="3" placeholder="${L('قال إيه؟ إيه رأيك؟', 'What did they say? What do you think?')}"></textarea><div><button class="btn pri sm" id="nAdd">${t('save')}</button></div></div>
-        ${j.notes.map(n => `<div class="li"><span class="ic">${n.kind === 'interview' ? '◎' : n.kind === 'stage' ? '→' : '✎'}</span><div class="grow"><div class="t">${n.kind === 'stage' ? L('المرحلة', 'Stage') + ': ' + esc(STAGE_T[n.body.split(':')[0]] ? stageName(n.body.split(':')[0]) + (n.body.includes(':') ? ':' + n.body.split(':').slice(1).join(':') : '') : n.body) : esc(n.body)}${n.score ? ` <span class="chip sm">★ <span class="num">${n.score}</span></span>` : ''}</div><div class="s">${esc(L(n.author_ar, n.author) || '')} · ${fmtDT(n.at)}</div></div></div>`).join('')}</div>
+        ${j.notes.map(n => `<div class="li"><span class="ic">${n.kind === 'interview' ? '◎' : n.kind === 'stage' ? '→' : n.kind === 'message' ? '✉' : n.kind === 'schedule' ? '◷' : n.kind === 'offer' ? '✦' : '✎'}</span><div class="grow"><div class="t">${typeof hiringNoteText === 'function' && ['message', 'schedule', 'offer'].includes(n.kind) ? hiringNoteText(n) : n.kind === 'stage' ? L('المرحلة', 'Stage') + ': ' + esc(STAGE_T[n.body.split(':')[0]] ? stageName(n.body.split(':')[0]) + (n.body.includes(':') ? ':' + n.body.split(':').slice(1).join(':') : '') : n.body) : esc(n.body)}${n.score ? ` <span class="chip sm">★ <span class="num">${n.score}</span></span>` : ''}</div><div class="s">${esc(L(n.author_ar, n.author) || '') || L('المرشح أو النظام', 'The candidate or the system')} · ${fmtDT(n.at)}</div></div></div>`).join('')}</div>
+      <div id="hxL"></div>
     </div>
     <div class="stack">
       <div class="card"><h3>${L('العرض', 'Offer')}</h3>
         ${of.sent_at ? `<div class="kv"><div><span>${L('الوظيفة', 'Title')}</span><b>${esc(of.title || '')}</b></div><div><span>${L('البداية', 'Start')}</span><b class="num">${esc(of.start_date || '')}</b></div><div><span>${L('الأساسي', 'Basic')}</span><b class="num">${money(of.basic)}</b></div><div><span>${L('البدلات', 'Allowances')}</span><b class="num">${money(of.allowances)}</b></div><div><span>${L('فترة الاختبار', 'Probation')}</span><b class="num">${of.probation_months} ${L('شهور', 'months')}</b></div>${of.contract_end ? `<div><span>${L('نهاية العقد', 'Contract ends')}</span><b class="num">${esc(of.contract_end)}</b></div>` : ''}</div>
           <div class="hp-chips">${of.accepted_at ? `<span class="chip good">${L('وافق', 'Accepted')} ${fmtDate(of.accepted_at)}</span>` : of.declined_at ? `<span class="chip bad">${L('رفض', 'Declined')}</span>` : `<span class="chip warn">${L('مستني رده', 'Waiting for the answer')}</span>`}</div>
-          <div class="row" style="margin-top:10px"><a class="btn sm ghost" href="#/hiring/offer/${c.id}">${L('خطاب العرض للطباعة', 'Print the offer letter')}</a>${j.hr && !of.accepted_at && !of.declined_at && !c.employee_id ? `<button class="btn sm good" data-oa="accepted">${L('وافق', 'Accepted')}</button><button class="btn sm bad" data-oa="declined">${L('رفض', 'Declined')}</button>` : ''}</div>`
+          <div class="row" style="margin-top:10px"><a class="btn sm ghost" href="#/hiring/offer/${c.id}">${L('خطاب العرض للطباعة', 'Print the offer letter')}</a>${j.hr && !of.accepted_at && !of.declined_at && !c.employee_id ? `<button class="btn sm good" data-oa="accepted">${L('وافق على الورق', 'Accepted on paper')}</button><button class="btn sm bad" data-oa="declined">${L('رفض', 'Declined')}</button>` : ''}</div>`
         : `<div class="muted small">${j.hr ? L('حدد الشروط واطبع خطاب العرض.', 'Set the terms and print the offer letter.') : L('الموارد البشرية بتعمل العرض.', 'HR makes the offer.')}</div>`}
         ${j.hr && !c.employee_id && !of.accepted_at ? `<button class="btn sm ${of.sent_at ? 'ghost' : 'pri'}" id="oMake" style="margin-top:10px">${of.sent_at ? L('عدّل العرض', 'Change the offer') : L('اعمل عرض', 'Make an offer')}</button>` : ''}</div>
       ${j.hr && c.stage === 'hired' && !c.employee_id ? `<div class="card"><h3>${L('تحويله لموظف', 'Make them an employee')}</h3><p class="muted small">${L('هيتعمل ملف الموظف بنفس قواعد إضافة موظف (والرئيس التنفيذي بيتبلغ)، ويبدأ التعيين وقائمة الاستلام.', 'Creates the employee file with the same rules as adding a person (the CEO is told) and starts onboarding.')}</p>
         ${hpField('code', L('كود الموظف', 'Employee code'), 'text', '', 'dir="ltr" id="eCode"')}<button class="btn pri" id="conv" style="margin-top:10px">${L('اعمله موظف', 'Create the employee')}</button></div>` : ''}
+      <div id="hxR"></div>
     </div></div>`;
+  if (typeof hiringCandidateExtras === 'function') hiringCandidateExtras(el, j, again);
   $('#cEd') && ($('#cEd').onclick = () => candidateDlg(c, again));
   $$('[data-st]', el).forEach(b => b.onclick = async () => {
     const st = b.dataset.st; let reason = '';
     if (st === 'rejected') {
-      const { el: m, close } = modal({ title: L('رفض المرشح', 'Reject the candidate'), body: hpArea('reason', L('السبب (داخلي)', 'Reason (internal)'), '', 2), foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
-      $('[data-go]', m).onclick = e => hpSend(e.target, 'candidateStage', { id, stage: st, reason: $('[name=reason]', m).value }, () => { close(); again(); });
+      const { el: m, close } = modal({ title: L('رفض المرشح', 'Reject the candidate'), body: hpArea('reason', L('السبب (داخلي)', 'Reason (internal)'), '', 2)
+        + (j.hr ? `<label class="hp-check"><input type="checkbox" name="send_message"> ${L('ابعت للمرشح رسالة الاعتذار اللطيفة (إيميل، ولينك واتساب ليك)', 'Send the candidate the kind rejection message (email, and a WhatsApp link for you)')}</label><p class="muted small">${L('لو مش متعلمة مفيش حاجة بتتبعت.', 'Nothing is sent unless you tick it.')}</p>` : ''),
+        foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+      $('[data-go]', m).onclick = e => hpSend(e.target, 'candidateStage', { id, stage: st, reason: $('[name=reason]', m).value, send_message: $('[name=send_message]', m) && $('[name=send_message]', m).checked ? 1 : 0 }, r => { close(); if (r.message && typeof hiringMessageResult === 'function') hiringMessageResult(r.message); again(); });
       return;
     }
     hpSend(b, 'candidateStage', { id, stage: st, reason }, again);
@@ -373,7 +305,7 @@ async function candidateView(el, id) {
     $('[data-go]', m).onclick = e => hpSend(e.target, 'candidateOffer', { id, ...formData(m) }, () => { close(); again(); });
   });
   $('#conv') && ($('#conv').onclick = e => hpSend(e.target, 'candidateConvert', { candidate_id: id, code: $('#eCode').value }, r => {
-    modal({ title: L('الموظف اتعمل', 'Employee created'), body: `<p>${L('كود التفعيل لأول دخول (اديه للموظف):', 'First sign in activation code (give it to the person):')}</p><p class="num" style="font-size:22px;font-weight:800">${esc(r.activation_code || '')}</p>`, foot: `<a class="btn pri" href="#/people/${r.employee_id}">${L('افتح ملفه', 'Open the file')}</a>` });
+    modal({ title: L('الموظف اتعمل', 'Employee created'), body: `<p>${L('كود التفعيل لأول دخول (اديه للموظف):', 'First sign in activation code (give it to the person):')}</p><p class="num" style="font-size:22px;font-weight:800">${esc(r.activation_code || '')}</p>${r.offer_document_id ? `<p class="muted small">${L('خطاب العرض اللي وافق عليه اتحفظ في مستنداته.', 'The offer letter they accepted is now in their documents.')} <a href="#/documents/${r.offer_document_id}">${L('افتحه', 'Open it')}</a></p>` : ''}`, foot: `<a class="btn pri" href="#/people/${r.employee_id}">${L('افتح ملفه', 'Open the file')}</a>` });
     again();
   }));
 }
