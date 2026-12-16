@@ -5,44 +5,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offers and contracts · People of Shiply</title>
-<style id="pageSize">@page{size:1920px 1080px;margin:0}</style>
-<link rel="icon" href="assets/s-mark.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<!-- The offer and contract builder now lives inside the app (#/deals/ID/offer). Old links land here and move on. -->
+<script src="redirect.js"></script>
 </head>
-<body>
-<div id="app">
-  <aside id="editor">
-    <header class="ed-head">
-      <div class="brand"><a href="../#/deals" id="backLink" class="back" title="Back to deals">←</a><img src="assets/s-mark.png" alt=""><span>hiply</span><em id="dealTitle">Offers &amp; contracts</em></div>
-      <div class="ed-actions">
-        <button class="btn ghost" id="btnPresent" title="Present full screen">▶ Present</button>
-        <button class="btn primary" id="btnPdf" title="Export PDF">Export PDF</button>
-      </div>
-    </header>
-    <div class="mode-bar"><div class="seg" id="modeSeg"><button data-mode="offer" class="on">Offer builder</button><button data-mode="contract">Contract builder</button></div></div>
-    <div class="saved-bar"><span id="saveState" class="save-state"></span><span id="stdState" class="std-state"></span></div>
-    <div id="lockBar" class="lock-bar" hidden></div>
-    <fieldset id="formSet"><div id="form"></div></fieldset>
-  </aside>
-  <main id="preview">
-    <div class="pv-bar">
-      <span id="slideCount"></span>
-      <label class="zoom">Zoom <input type="range" id="zoom" min="30" max="100" value="80"></label>
-    </div>
-    <div id="deck"></div>
-  </main>
-</div>
-
-<div id="presenter" hidden>
-  <div id="pStage"></div>
-  <div class="p-nav"><button id="pPrev">‹</button><span id="pIdx"></span><button id="pNext">›</button><button id="pClose">✕</button></div>
-</div>
-
-<div id="printDeck"></div>
-<script src="contract.js"></script>
-<script src="app.js"></script>
-</body>
+<body><p><a href="../#/deals">Offers and contracts</a></p></body>
 </html>

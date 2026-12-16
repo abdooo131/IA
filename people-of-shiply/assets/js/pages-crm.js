@@ -138,7 +138,7 @@ App.pages.client = async (el, arg) => {
     </div>
     <div class="stack">
       <div class="card"><h3>${L('الخطوة الجاية', 'Next step')}</h3>${c.next_action || c.next_action_at ? `<div style="margin-top:6px"><b>${esc(c.next_action || '')}</b> ${c.next_action_at ? `<span class="${c.next_action_at < todayISO() ? 'txt-bad' : 'muted'}">${fmtDate(c.next_action_at)}</span>` : ''}</div>` : `<div class="muted small">${L('حدد خطوة جاية والنظام هيفكرك يومها.', 'Set a next step and the system reminds you on the day.')}</div>`}</div>
-      <div class="card stack"><h3>${L('العقد', 'Contract')}</h3><a class="btn pri" href="#/deals/${c.id}">${L('افتح الصفقة', 'Open the deal')}</a><a class="btn ghost" href="sales/?deal=${c.id}&mode=contract">${L('العقد', 'Contract')}</a></div>
+      <div class="card stack"><h3>${L('من أول عميل محتمل لحد عميل شغال', 'From lead to active client')}</h3>${typeof flowHtml === 'function' ? flowHtml(j.flow, true) : ''}<a class="btn ghost" href="#/deals/${c.id}">${L('افتح الصفقة والعقد', 'Open the deal and contract')}</a></div>
     </div></div>`;
   if (innerWidth < 1000) $('#cGrid').style.gridTemplateColumns = '1fr';
   if (typeof clientExtrasUI === 'function') clientExtrasUI(el, j); // contacts, documents, renewal, merchant mark (pages-hrplus.js)
@@ -317,7 +317,7 @@ function leadBoardDrag(board, j) {
       }
       const yes = await ask(L('مرحلة عرض الأسعار بتبدأ من كارت الأسعار. تعمل كارت الأسعار دلوقتي؟', 'The Offer stage starts from the price card. Build the price card now?'), L('اعمل كارت الأسعار', 'Build the price card'));
       if (!yes) return revert(st, was);
-      try { const r = await api('leadToDeal', { id: l.id }); location.href = 'sales/?deal=' + r.deal_id; } catch (e) { revert(st, was); fail(e); }
+      try { const r = await api('leadToDeal', { id: l.id }); location.hash = '#/deals/' + r.deal_id + '/offer'; } catch (e) { revert(st, was); fail(e); }
       return;
     }
     revert(st, was); toast(shutMsg(), true);
@@ -413,11 +413,12 @@ async function leadView(el, id) {
       <div class="card"><h3>${L('الخطوة الجاية', 'Next step')}</h3>
         ${l.next_action || l.next_action_at ? `<div style="margin-top:6px"><b>${esc(l.next_action || '')}</b> ${dueTxt(l)}</div>` : `<div class="muted small">${L('مفيش. حدد خطوة جاية علشان النظام يفكرك.', 'None. Set one and the system reminds you on the day.')}</div>`}
       </div>
-      <div class="card stack"><h3>${L('كارت الأسعار والعقد', 'Price card and contract')}</h3>
-        ${d ? `<div class="row sb"><span class="num">${esc(d.number)}</span>${chip(d.status)}</div>${d.contract_no ? `<div class="muted small">${L('العقد', 'Contract')} <span class="num">${esc(d.contract_no)}${d.revision > 1 ? ' R' + d.revision : ''}</span></div>` : ''}
-          <a class="btn pri" href="#/deals/${d.id}">${L('افتح الصفقة', 'Open the deal')}</a><div class="row" style="gap:6px"><a class="btn ghost sm" style="flex:1" href="sales/?deal=${d.id}&mode=offer">${L('العرض', 'Offer')}</a><a class="btn ghost sm" style="flex:1" href="sales/?deal=${d.id}&mode=contract">${L('العقد', 'Contract')}</a></div>`
-        : j.can_deal && l.stage !== 'lost' ? `<div class="muted small">${L('كارت الأسعار بيبدأ نسخة من المعيار بتاع الشركة. العرض التقديمي والعقد بيطلعوا منه.', 'The price card starts as a copy of the company standard. The offer and the contract are both drawn from it.')}</div><button class="btn pri" id="toDeal">${L('اعمل كارت الأسعار', 'Build the price card')}</button>`
-        : `<div class="muted small">${L('لسه مفيش كارت أسعار.', 'No price card yet.')}</div>`}
+      <div class="card stack"><h3>${L('من أول عميل محتمل لحد عميل شغال', 'From lead to active client')}</h3>
+        ${typeof flowHtml === 'function' ? flowHtml(j.flow, true) : ''}
+        ${d ? `${d.contract_no ? `<div class="muted small">${L('العقد', 'Contract')} <span class="num">${esc(d.contract_no)}${d.revision > 1 ? ' R' + d.revision : ''}</span></div>` : ''}
+          <a class="btn pri" href="#/deals/${d.id}">${L('افتح الصفقة', 'Open the deal')} <span class="num">${esc(d.number)}</span></a>`
+        : j.can_deal && l.stage !== 'lost' ? `<div class="muted small">${L('الصفقة بتبدأ نسخة من المعيار بتاع الشركة: الأسعار والشروط. العرض والعقد بيطلعوا منها.', 'The deal starts as a copy of the company standard: prices and terms. The offer and the contract are both drawn from it.')}</div><button class="btn pri" id="toDeal">${L('ابدأ الصفقة والعرض', 'Start the deal and offer')}</button>`
+        : `<div class="muted small">${L('لسه مفيش صفقة.', 'No deal yet.')}</div>`}
       </div>
       <div class="card stack"><h3>${L('المرحلة', 'Stage')}</h3>
         ${followsDeal ? `<div class="muted small">${L('المرحلة دلوقتي ماشية مع الصفقة: بتبقى "اتقفل" لما العقد الموقع يتعتمد.', 'The stage now follows the deal: it becomes Won when the signed contract is verified.')}</div>`
@@ -440,7 +441,7 @@ async function leadView(el, id) {
     try { await api('leadStage', { id, stage: s }); App.go(); } catch (e) { fail(e); }
   });
   $('#owner') && ($('#owner').onchange = async e => { try { await api('leadAssign', { id, owner_id: e.target.value }); toast(L('اتحول', 'Reassigned')); App.go(); } catch (er) { fail(er); } });
-  $('#toDeal') && ($('#toDeal').onclick = async ev => { busy(ev.target, true); try { const r = await api('leadToDeal', { id }); location.href = 'sales/?deal=' + r.deal_id; } catch (e) { fail(e); busy(ev.target, false); } });
+  $('#toDeal') && ($('#toDeal').onclick = async ev => { busy(ev.target, true); try { const r = await api('leadToDeal', { id }); location.hash = '#/deals/' + r.deal_id + '/offer'; } catch (e) { fail(e); busy(ev.target, false); } });
   $('#edit').onclick = () => {
     const { el: m, close } = modal({ title: L('تعديل البيانات', 'Edit details'), body: leadForm(l, j), foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
     $('[data-go]', m).onclick = async ev => { busy(ev.target, true); try { await api('leadSave', { id, ...formData(m) }); close(); App.go(); } catch (e) { fail(e); busy(ev.target, false); } };
