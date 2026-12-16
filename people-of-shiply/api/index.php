@@ -55,10 +55,15 @@ $ROUTES = [
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
   'shortageUpload' => ['a_shortageUpload', true, true], 'disciplineCheck' => ['a_disciplineCheck', true, true],
   'cron' => ['a_cron', false, false],
+  'requestAttach' => ['a_requestAttach', true, true], 'requestFile' => ['a_requestFile', true, false],
+  'delegations' => ['a_delegations', true, false], 'delegationSave' => ['a_delegationSave', true, true], 'delegationCancel' => ['a_delegationCancel', true, true],
+  'approvalRules' => ['a_approvalRules', true, false], 'approvalRulesSave' => ['a_approvalRulesSave', true, true],
+  'profileSave' => ['a_profileSave', true, true], 'profileChanges' => ['a_profileChanges', true, false], 'profileChangeDecide' => ['a_profileChangeDecide', true, true],
+  'notifyPrefs' => ['a_notifyPrefs', true, false], 'notifyPrefsSave' => ['a_notifyPrefsSave', true, true], 'serverCheck' => ['a_serverCheck', true, false],
 ];
 
 try {
-  $schemaV = 11;
+  $schemaV = 12;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

@@ -21,7 +21,7 @@ const DICT = {
   src_website: ['فورم الموقع', 'Website form'], src_referral: ['ترشيح', 'Referral'], src_cold_call: ['مكالمة مباشرة', 'Cold call'], src_social: ['سوشيال ميديا', 'Social media'], src_event: ['معرض أو فعالية', 'Event'], src_manual: ['اتضاف يدوي', 'Added by sales'], src_other: ['تاني', 'Other'],
   la_note: ['ملاحظة', 'Note'], la_call: ['مكالمة', 'Call'], la_meeting: ['اجتماع', 'Meeting'], la_email: ['إيميل', 'Email'], la_whatsapp: ['واتساب', 'WhatsApp'], la_visit: ['زيارة', 'Visit'], m_portfolio: ['محفظة التجار', 'Portfolio'], m_comm: ['العمولات', 'Commission'], m_kpi: ['مؤشرات الأداء', 'KPIs'],
   m_people: ['الموظفين', 'Employees'], m_org: ['الهيكل التنظيمي', 'Org chart'], m_alldocs: ['المستندات', 'Documents'], m_allatt: ['حضور الشركة', 'Company attendance'],
-  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_papers: ['ورقي', 'My papers'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_speakup: ['اتكلم بأمان', 'Speak up'], m_ann: ['الإعلانات', 'Announcements'],
+  m_payroll: ['المرتبات', 'Payroll'], m_sites: ['المواقع', 'Sites'], m_settings: ['الإعدادات', 'Settings'], m_audit: ['سجل العمليات', 'Audit log'], m_papers: ['ورقي', 'My papers'], m_servercheck: ['فحص السيرفر', 'Server check'], m_roles: ['الأدوار والصلاحيات', 'Roles and access'], m_speakup: ['اتكلم بأمان', 'Speak up'], m_ann: ['الإعلانات', 'Announcements'],
   soon: ['قريبا', 'Soon'], notifications: ['الإشعارات', 'Notifications'], markAll: ['تعليم الكل كمقروء', 'Mark all read'], noNotif: ['مفيش إشعارات', 'No notifications'],
   // statuses
   st_pending: ['قيد الموافقة', 'Pending'], st_approved: ['اتوافق', 'Approved'], st_rejected: ['اترفض', 'Rejected'], st_cancelled: ['اتلغى', 'Cancelled'],
@@ -48,6 +48,16 @@ const DICT = {
   days: ['يوم', 'days'], minutes: ['دقيقة', 'min'], egp: ['جنيه', 'EGP'],
 };
 const ERR = {
+  receipt_required: ['المصروفات لازم يترفق معاها الإيصال أو الفاتورة', 'An expense claim needs the receipt or invoice attached'],
+  sick_note_required: ['الإجازة المرضية دي محتاجة تقرير طبي مرفق', 'This sick leave needs a medical note attached'],
+  too_many_files: ['لحد 3 ملفات بس للطلب', 'Up to 3 files per request'],
+  bad_delegate: ['اختار حد تاني غيرك وشغال في الشركة', 'Pick someone else who still works here'],
+  delegate_role: ['خطوات الموارد البشرية والمالية والرئيس التنفيذي بتتفوض بس لحد من نفس الدور أو للرئيس التنفيذي', 'HR, finance and CEO steps can only be delegated to someone with the same role or to the CEO'],
+  nothing_to_delegate: ['مفيش موافقات عندك تتفوض', 'You have no approvals to hand over'],
+  delegation_overlap: ['عندك تفويض تاني في نفس الأيام. الغيه الأول', 'You already have a delegation on some of these days. Cancel it first'],
+  escalate_before_remind: ['التصعيد لازم يكون بعد التذكير', 'Escalation must come after the reminder'],
+  email_off: ['الإيميل مش متوصل على السيرفر', 'Email is not set up on the server'], no_email: ['ضيف إيميلك الأول', 'Add your email first'],
+  email_taken: ['الإيميل ده مستخدم لموظف تاني', 'That email is already used by someone else'], missing_mobile: ['اكتب رقم الموبايل', 'Please add a mobile number'],
   not_self: ['ده لازم حد تاني يعمله، مش صاحب الطلب نفسه. ده لحمايتك انت كمان', 'Someone else needs to do this one, not the person it is about. It protects you too'],
   ceo_only: ['الخطوة دي محتاجة موافقة المدير التنفيذي', 'This step needs the CEO'], speakup_not_found: ['الرقم أو المفتاح مش صح', 'The reference or the key is not right'], missing_outcome: ['اكتب النتيجة قبل ما تقفل البلاغ', 'Write the outcome before closing the report'], locked_rule: ['دي قاعدة ثابتة لحماية الكل ومينفعش تتغير', 'This is a fixed safety rule and cannot be changed'], duplicate_lead: ['العميل ده موجود قبل كده', 'This client is already in the CRM'],
   too_old: ['التاريخ ده عدى عليه وقت طويل. كلم الموارد البشرية وهيساعدوك', 'That date is too far back. Talk to HR and they will help'],
@@ -248,6 +258,7 @@ function menuItems() {
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
     { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
+    { g: 'g_admin', k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: ['ceo', 'admin'].includes(r) },
   ];
 }
 /** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */

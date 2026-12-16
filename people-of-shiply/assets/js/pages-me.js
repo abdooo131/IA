@@ -133,9 +133,10 @@ function calendar(days) {
 const REQ_FORMS = {
   leave: (b) => `<label class="f">${L('نوع الإجازة', 'Leave type')}<select class="i" name="leave_type">${['annual', 'casual', 'sick', 'unpaid', 'emergency', 'marriage', 'bereavement', 'hajj', 'exams', 'childbirth'].map(k => `<option value="${k}">${t('lt_' + k)}</option>`).join('')}</select></label>
     <div class="form two"><label class="f">${L('من', 'From')}<input class="i" type="date" name="from" value="${todayISO()}"></label><label class="f">${L('إلى', 'To')}<input class="i" type="date" name="to" value="${todayISO()}"></label></div>
-    ${b ? `<div class="muted small">${L('رصيدك', 'Your balance')}: <b class="num">${b.remaining}</b> ${t('days')} · ${L('عارضة', 'casual')} ${b.casual_used}/${b.casual_limit}</div>` : ''}`,
+    <div class="muted small" data-lvrule></div><div class="note" data-lvcount></div>
+    ${b ? `<div class="muted small">${L('رصيدك', 'Your balance')}: <b class="num">${b.remaining}</b> ${t('days')} · ${L('عارضة متاحة', 'casual available')} <b class="num">${casualLeft(b)}</b></div>` : ''}`,
   overtime: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('عدد الساعات', 'Hours')}<input class="i" type="number" step="0.5" min="0.5" max="4" name="hours" value="1"></label></div><label class="check"><input type="checkbox" name="night"> ${L('ساعات ليلية', 'Night hours')}</label>`,
-  advance: () => `<div class="form two"><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"></label><label class="f">${L('عدد الأقساط', 'Instalments')}<select class="i" name="instalments">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label></div>`,
+  advance: () => `<div class="form two"><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"${advCap() ? ` max="${advCap()}"` : ''}></label><label class="f">${L('عدد الأقساط', 'Instalments')}<select class="i" name="instalments">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label></div><div class="note" data-advinfo></div>`,
   letter: () => `<label class="f">${L('نوع الخطاب', 'Letter type')}<select class="i" name="letter_type">${['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'].map(k => `<option value="${k}">${t('lr_' + k)}</option>`).join('')}</select></label><label class="f">${L('موجه إلى', 'Addressed to')}<input class="i" name="addressed_to" placeholder="${L('مثلا: البنك الأهلي المصري', 'e.g. National Bank of Egypt')}"></label>`,
   correction: () => `<label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}" max="${todayISO()}"></label><div class="form two"><label class="f">${L('وقت الحضور', 'Check in time')}<input class="i" type="time" name="check_in"></label><label class="f">${L('وقت الانصراف', 'Check out time')}<input class="i" type="time" name="check_out"></label></div>`,
   wfh: () => `<label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label>`,
@@ -143,31 +144,101 @@ const REQ_FORMS = {
   expense: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"></label></div><label class="f">${L('النوع', 'Category')}<select class="i" name="category">${[['transport', 'مواصلات', 'Transport'], ['fuel', 'بنزين', 'Fuel'], ['client_meeting', 'مقابلة عميل', 'Client meeting'], ['other', 'أخرى', 'Other']].map(([k, a, e]) => `<option value="${k}">${L(a, e)}</option>`).join('')}</select></label>`,
 };
 function fitPage(wrap) { const pg = wrap && $('.page', wrap); if (!pg) return; const f = () => { if (!pg.isConnected) return removeEventListener('resize', f); pg.style.zoom = Math.min(1, (wrap.clientWidth - 40) / 794); }; f(); addEventListener('resize', f); }
+/* Leave and request form helpers (the server checks every rule again) */
+const REASON_REQUIRED = ['overtime', 'advance', 'correction', 'expense', 'early_leave'];
+const reasonRequired = (type, lt) => REASON_REQUIRED.includes(type) || (type === 'leave' && lt !== 'annual');
+const isoAdd = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const myWeekend = () => ((App.schedules || {})[App.me.schedule] || {}).weekend || [5, 6];
+const isWorkISO = (iso, hol) => !myWeekend().includes(new Date(iso + 'T00:00:00').getDay()) && !hol.has(iso);
+function workDaysISO(from, to, hol) { if (!from || !to || to < from) return 0; let n = 0; for (let d = from, g = 0; d <= to && g < 400; d = isoAdd(d, 1), g++) if (isWorkISO(d, hol)) n++; return n; }
+function firstAllowedDay(b, hol) { let d = isoAdd(todayISO(), (b && b.notice_days) || 0); for (let g = 0; g < 14 && !isWorkISO(d, hol); g++) d = isoAdd(d, 1); return d; }
+const PROBATION_TYPES = ['sick', 'emergency', 'unpaid', 'marriage', 'bereavement', 'exams', 'childbirth', 'hajj'];
+const casualLeft = b => b ? (b.in_probation ? 0 : Math.max(0, Math.min(b.casual_limit - b.casual_used, b.remaining))) : 0;
+function probationNote(b) {
+  if (!b || !b.in_probation) return '';
+  return `<div class="note warn" data-probation><b>${L('انت لسه في فترة الاختبار', 'You are still on probation')}${b.probation_end ? ' ' + L('لحد', 'until') + ' ' + fmtDate(b.probation_end) : ''}.</b> ${L('تقدر تطلب', 'You can ask for')}: ${PROBATION_TYPES.map(k => t('lt_' + k)).join(L('، ', ', '))}. ${L('الإجازة السنوية والعارضة بيبدأوا بعد فترة الاختبار.', 'Annual and casual leave start after probation.')}</div>`;
+}
 async function newRequest(type, after) {
-  let bal = null; if (type === 'leave') bal = (await get('leaveBalance')).balance;
-  const { el, close } = modal({ title: L('طلب جديد: ', 'New request: ') + t('rt_' + type), body: `<div class="form">${REQ_FORMS[type](bal)}<label class="f">${L('السبب أو ملاحظات', 'Reason or notes')}<textarea class="i" name="reason"></textarea></label></div>`,
+  const [bal, rules, hj] = await Promise.all([type === 'leave' ? get('leaveBalance').then(j => j.balance) : null,
+    get('approvalRules').then(j => j.rules).catch(() => ({ sick_note_after_days: 1, max_files: 3 })),
+    type === 'leave' ? get('holidays').catch(() => ({ holidays: [] })) : { holidays: [] }]);
+  const hol = new Set((hj.holidays || []).map(h => h.day));
+  const reqMark = `<span class="txt-bad" data-reqmark> * ${L('مطلوب', 'required')}</span>`;
+  const { el, close } = modal({ title: L('طلب جديد: ', 'New request: ') + t('rt_' + type), body: `<div class="form">${type === 'leave' ? probationNote(bal) : ''}${REQ_FORMS[type](bal)}
+      <label class="f"><span>${L('السبب أو ملاحظات', 'Reason or notes')}${reqMark}</span><textarea class="i" name="reason"></textarea></label>
+      <label class="f" data-files><span>${L('مرفقات (PDF أو صورة، لحد 3 ملفات، 10 ميجا للملف)', 'Attachments (PDF or photo, up to 3 files, 10 MB each)')}<span class="txt-bad" data-filemark></span></span><input class="i" type="file" name="files" multiple accept="image/*,application/pdf"></label>
+      <div class="muted small" data-filehint></div></div>`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-send>${t('send')}</button>` });
-  $('[data-send]', el).onclick = async (e) => {
-    const data = formData(el); busy(e.target, true);
-    try { await api('requestCreate', { type, data }); close(); toast(L('اتبعت الطلب', 'Request sent')); after && after(); } catch (er) { fail(er); busy(e.target, false); }
+  const f = n => $(`[name=${n}]`, el);
+  const needFile = () => type === 'expense' || (type === 'leave' && f('leave_type').value === 'sick' && workDaysISO(f('from').value, f('to').value, hol) > rules.sick_note_after_days);
+  const refresh = () => {
+    const lt = type === 'leave' ? f('leave_type').value : '';
+    $('[data-reqmark]', el).style.display = reasonRequired(type, lt) ? '' : 'none';
+    $('[data-filemark]', el).textContent = needFile() ? ' * ' + L('مطلوب', 'required') : '';
+    $('[data-filehint]', el).textContent = type === 'expense' ? L('لازم ترفق الفاتورة أو الإيصال.', 'Attach the receipt or invoice.')
+      : lt === 'sick' ? L(`الإجازة المرضية أكتر من ${rules.sick_note_after_days} يوم محتاجة تقرير طبي مرفق.`, `Sick leave longer than ${rules.sick_note_after_days} working day${rules.sick_note_after_days == 1 ? '' : 's'} needs a medical note attached.`) : '';
+    if (type === 'leave') {
+      const n = workDaysISO(f('from').value, f('to').value, hol);
+      const left = lt === 'annual' ? bal.remaining - n : lt === 'casual' ? Math.min(casualLeft(bal), bal.remaining) - n : null;
+      $('[data-lvcount]', el).innerHTML = `<b class="num">${n}</b> ${L('يوم عمل', n === 1 ? 'working day' : 'working days')}${left !== null ? ` · <b class="num ${left < 0 ? 'txt-bad' : ''}">${left}</b> ${L('هيفضلوا بعد الطلب ده', 'left after this')}` : ''}`;
+      const notice = bal.notice_days || 0, first = firstAllowedDay(bal, hol);
+      $('[data-lvrule]', el).innerHTML = lt === 'annual' ? L(`الإجازة السنوية بتتطلب قبلها بـ ${notice} أيام على الأقل. أول يوم تقدر تختاره: ${fmtDate(first)}.`, `Annual leave is asked for at least ${notice} days ahead. The first day you can pick is ${fmtDate(first)}.`)
+        : lt === 'casual' ? L(`العارضة لحد ${bal.casual_max_at_once} يوم في المرة، وفاضلك ${casualLeft(bal)} السنة دي.`, `Casual leave: up to ${bal.casual_max_at_once} days at a time, ${casualLeft(bal)} left this year.`)
+        : lt === 'sick' || lt === 'emergency' || lt === 'bereavement' ? L('ممكن تتطلب بعد ما تحصل (لحد 30 يوم).', 'Can be filed after the fact (up to 30 days back).') : '';
+    }
+    if (type === 'advance') {
+      const amt = +f('amount').value || 0, n = +f('instalments').value || 1;
+      $('[data-advinfo]', el).innerHTML = `${advCap() ? L('الحد الأقصى مرتب شهر', 'Up to one month of pay') + `: <b class="num">${money(advCap())}</b> ${t('egp')} · ` : ''}${L('القسط الشهري', 'Monthly instalment')}: <b class="num">${money(Math.ceil(amt / n))}</b> ${t('egp')} × <span class="num">${n}</span>${advCap() && amt > advCap() ? ` <span class="txt-bad">${L('أكتر من الحد', 'over the cap')}</span>` : ''}`;
+    }
   };
+  if (type === 'leave') {
+    const sel = f('leave_type');
+    if (bal.in_probation) { [...sel.options].forEach(o => { if (['annual', 'casual'].includes(o.value)) { o.disabled = true; o.textContent += ' ' + L('(بعد الاختبار)', '(after probation)'); } }); sel.value = 'sick'; }
+    const setDates = () => { const d = sel.value === 'annual' ? firstAllowedDay(bal, hol) : todayISO(); f('from').value = d; f('to').value = d; f('from').min = sel.value === 'annual' ? d : ''; refresh(); };
+    sel.onchange = setDates; setDates();
+    f('from').onchange = () => { if (f('to').value < f('from').value) f('to').value = f('from').value; refresh(); }; f('to').onchange = refresh;
+  }
+  $$('input,select', el).forEach(i => i.addEventListener('input', refresh));
+  refresh();
+  $('[data-send]', el).onclick = async (e) => {
+    const data = formData(el); delete data.files;
+    const files = [...f('files').files];
+    if (files.length > (rules.max_files || 3)) return toast(errMsg('too_many_files'), true);
+    if (needFile() && !files.length) return toast(errMsg(type === 'expense' ? 'receipt_required' : 'sick_note_required'), true);
+    if (reasonRequired(type, data.leave_type) && !String(data.reason || '').trim()) return toast(errMsg('missing_reason'), true);
+    busy(e.target, true);
+    let body = { type, data };
+    if (files.length) { body = new FormData(); body.append('type', type); body.append('data', JSON.stringify(data)); files.forEach(x => body.append('files[]', x)); }
+    try { await api('requestCreate', body); close(); toast(L('اتبعت الطلب', 'Request sent')); after && after(); } catch (er) { fail(er); busy(e.target, false); }
+  };
+}
+const advCap = () => (+App.me.basic || 0) + (+App.me.allowances || 0);
+/** Files on a request: links that open in a new tab (the server checks who may see them). */
+const reqFiles = r => (r.files || []).length ? `<div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${r.files.map(x => `<a class="chip info" href="api/?a=requestFile&id=${x.id}" target="_blank" rel="noopener">📎 <bdi>${esc(x.name)}</bdi></a>`).join('')}</div>` : '';
+function waitingTxt(r) {
+  if (r.status !== 'pending' || !r.waiting_on) return '';
+  const who = r.waiting_on.map(w => { const names = (w.people || []).map(nm).join(L('، ', ', ')); const dl = (w.delegates || []).length ? ` (${L('أو', 'or')} ${w.delegates.map(nm).join(L('، ', ', '))})` : ''; return (names || stepLabel(w.step)) + dl + (w.escalated ? ` <span class="chip warn sm">${L('اتصعد', 'escalated')}</span>` : ''); }).join(L(' أو ', ' or '));
+  return `<div class="small muted" style="margin-top:6px" data-waiting>${L('مستني', 'Waiting on')} ${who} ${L('من', 'since')} ${fmtDate(r.waiting_since)}</div>`;
 }
 App.pages.requests = async (el) => {
   setTitle(t('m_req'));
   const j = await get('requests'); const b = j.balance;
-  el.innerHTML = `<div class="grid g4"><div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${b.remaining}</span></div><div class="card stat"><span class="l">${L('المستخدم', 'Used')}</span><span class="v num">${b.used}</span></div><div class="card stat"><span class="l">${L('قيد الموافقة', 'Pending')}</span><span class="v num">${b.pending}</span></div><div class="card stat"><span class="l">${L('عارضة', 'Casual')}</span><span class="v num">${b.casual_used}/${b.casual_limit}</span></div></div>
+  el.innerHTML = `<div class="grid g4"><div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${b.remaining}</span></div><div class="card stat"><span class="l">${L('المستخدم', 'Used')}</span><span class="v num">${b.used}</span></div><div class="card stat"><span class="l">${L('قيد الموافقة', 'Pending')}</span><span class="v num">${b.pending}</span></div><div class="card stat" data-casual><span class="l">${L('عارضة متاحة', 'Casual available')}</span><span class="v num">${casualLeft(b)}</span><span class="muted small">${b.in_probation ? L('بعد فترة الاختبار', 'after probation') : L(`استخدمت ${b.casual_used} من ${b.casual_limit}`, `used ${b.casual_used} of ${b.casual_limit}`)}</span></div></div>
+    ${b.in_probation ? `<div style="margin-top:14px">${probationNote(b)}</div>` : ''}
     <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div>${reqTiles(Object.keys(REQ_FORMS))}
     <div class="sec"><h2>${L('طلباتي', 'My requests')}</h2></div>
     <div class="stack">${j.requests.length ? j.requests.map(r => reqCard(r, true)).join('') : `<div class="card empty">${L('مفيش طلبات لسه', 'No requests yet')}</div>`}</div>`;
   $$('[data-new]', el).forEach(x => x.onclick = () => newRequest(x.dataset.new, () => App.go()));
   $$('[data-cancel]', el).forEach(x => x.onclick = async () => { if (await confirmBox(L('تلغي الطلب ده؟', 'Cancel this request?'))) { await api('requestCancel', { id: x.dataset.cancel }).catch(fail); App.go(); } });
+  $$('[data-attach]', el).forEach(x => x.onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = 'image/*,application/pdf';
+    inp.onchange = async () => { const fd = new FormData(); fd.append('id', x.dataset.attach); [...inp.files].forEach(f => fd.append('files[]', f)); try { await api('requestAttach', fd); toast(L('اترفع', 'Attached')); App.go(); } catch (er) { fail(er); } }; inp.click(); });
 };
 function reqCard(r, mine) {
   const steps = (r.chain || []).map((s, i) => { const cls = r.status === 'rejected' && i === r.step ? 'bad' : (i < r.step || r.status === 'approved') ? 'done' : (i === r.step && r.status === 'pending' ? 'now' : ''); return `<div class="st ${cls}">${stepLabel(s)}</div>`; }).join('');
   const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || '')}: ${esc(a.note)}</div>`).join('');
   return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div>
-    <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}
-    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > new Date().toISOString().slice(0, 10))) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
+    <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}${reqFiles(r)}${mine ? waitingTxt(r) : ''}
+    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && r.status === 'pending' && (r.files || []).length < 3 ? `<button class="btn ghost sm" data-attach="${r.id}">📎 ${L('ارفع ملف', 'Attach a file')}</button>` : ''}${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > new Date().toISOString().slice(0, 10))) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
 }
 
 /* ---------- my file ---------- */

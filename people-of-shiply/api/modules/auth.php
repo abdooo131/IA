@@ -119,10 +119,12 @@ function tick(): void {
   if (time() - $last < 300) return;
   setSetting('last_tick', time());
   try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); paperReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
 }
 function a_cron(): array {
   $key = cfg('cron_key');
   if (!$key || !hash_equals((string) $key, (string) ($_GET['key'] ?? ''))) fail('not_allowed', 403);
-  setSetting('last_tick', 0); tick();
+  $GLOBALS['POS_CRON'] = true; setSetting('last_tick', 0); tick();
   return ['ran' => now()];
 }

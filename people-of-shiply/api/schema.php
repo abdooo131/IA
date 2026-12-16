@@ -82,6 +82,17 @@ function migrate(): void {
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
   addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
   addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
+  // requests: files attached, reminders and escalation of approvals left waiting, delegation, profile self service, email notices
+  addColumn('requests', 'step_at', 'VARCHAR(20)');        // when the current step started waiting
+  addColumn('requests', 'reminded_step', 'INT');          // the step whose approver was already reminded
+  addColumn('requests', 'esc', 'TEXT');                   // extra approvers for the current step after escalation (JSON list of steps)
+  addColumn('requests', 'esc_level', 'INT DEFAULT 0');
+  addColumn('request_actions', 'on_behalf', 'INT');       // a delegate acted for this approver
+  addColumn('employees', 'notify_email', 'INT DEFAULT 0'); // the person chose email for important notifications
+  foreach (["request_files (id $pk, request_id INT NOT NULL, file VARCHAR(255) NOT NULL, mime VARCHAR(80), name VARCHAR(200), size INT, uploaded_by INT, uploaded_at VARCHAR(20))",
+    "delegations (id $pk, employee_id INT NOT NULL, delegate_id INT NOT NULL, from_day VARCHAR(10) NOT NULL, to_day VARCHAR(10) NOT NULL, note VARCHAR(300), created_at VARCHAR(20), created_by INT, cancelled_at VARCHAR(20), cancelled_by INT)",
+    "profile_changes (id $pk, employee_id INT NOT NULL, field VARCHAR(40) NOT NULL, old_value VARCHAR(300), new_value VARCHAR(300), status VARCHAR(20) NOT NULL, created_at VARCHAR(20), decided_by INT, decided_at VARCHAR(20), note VARCHAR(300))",
+  ] as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
@@ -110,8 +121,10 @@ function defaultSettings(): array {
     // annual_days after probation; the legal minimums (10 years or age 50, disability) stay as a floor for the lawyer to confirm
     'leave' => ['annual_days' => 21, 'after_probation' => true, 'notice_days' => 5, 'senior_days' => 30, 'senior_years' => 10, 'senior_age' => 50, 'disability_days' => 45,
       'casual_days' => 7, 'casual_max_at_once' => 2, 'sick_certificate' => true, 'sick_days' => null, 'sick_pay' => '', 'unpaid_max_days' => null, 'emergency_max_days' => null,
-      'ceo_final' => true],
+      'ceo_final' => true, 'sick_note_after_days' => 1],
     'probation' => ['months' => 3, 'alert_days_before' => 30],
+    // approvals left waiting: a reminder to the approver, then escalation one level up (their manager, then HR, then the CEO); working days
+    'approvals' => ['remind_after_days' => 2, 'escalate_after_days' => 4],
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
     'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
     'slack' => ['enabled' => false],

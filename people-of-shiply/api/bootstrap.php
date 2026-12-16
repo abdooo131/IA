@@ -160,6 +160,7 @@ function audit(string $action, string $target = '', $detail = null): void {
 function notify(int $empId, string $title, string $body = '', string $link = ''): void {
   insert('notifications', ['employee_id' => $empId, 'title' => $title, 'body' => $body, 'link' => $link, 'created_at' => now()]);
   slackQueue($empId, $title, $body, $link);
+  if (function_exists('mailQueue')) mailQueue($empId, $title, $body, $link); // email, only for people who chose it (profile.php)
 }
 
 /* ---------- Slack: every in app notification also goes to the person as a direct message ----------

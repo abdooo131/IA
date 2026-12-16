@@ -6,8 +6,18 @@ return [
   'timezone' => 'Africa/Cairo',
   'session_idle_minutes' => 120,
   'seed_demo' => PHP_SAPI === 'cli-server', // demo people only on a developer's own laptop server; set false on a real server: an empty database then starts with no demo people
-  'cron_key' => '',             // a long random string; call api/?a=cron&key=... every 5 minutes for on time reminders
+  'cron_key' => '',             // optional: a long random string to allow api/?a=cron&key=... from the web; the server cron uses api/cron.php instead (docs/DEPLOY.md)
   'app_url' => '',              // the address people open, e.g. https://shiply-eg.com/people (used in Slack links)
   'slack_token' => '',          // optional Slack bot token (xoxb-...), scopes chat:write and users:read.email; then turn Slack on in Settings
+  // Email for important notifications (optional; each person chooses it in My file). Either PHP mail() with a sender address:
+  'mail_from' => '',            // e.g. people@shiply-eg.com (must be a mailbox on your domain)
+  // or SMTP (Hostinger: smtp.hostinger.com, port 465 'ssl' or 587 'tls'); the password goes only in config.php on the server:
+  'smtp' => null,               // ['host' => 'smtp.hostinger.com', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => '...']
+  'mail_log' => PHP_SAPI === 'cli-server', // true: write would be emails to data/mail.log instead of sending (testing); false on a real server
+  // Daily backup (tools/backup.php). keep_days: how many days of backups stay on the server. copy_to: an optional second place.
+  'backup' => ['dir' => __DIR__ . '/data/backups', 'keep_days' => 14, 'copy_to' => null],
+  // copy_to examples: ['type' => 'folder', 'path' => '/home/u123/backups-people']
+  //                   ['type' => 'ftp', 'host' => '...', 'user' => '...', 'pass' => '...', 'path' => '/people', 'ssl' => true]
+  //                   ['type' => 'sftp', 'host' => '...', 'port' => 22, 'user' => '...', 'pass' => '...', 'path' => '/backups/people'] (needs the ssh2 extension)
   'debug' => false,
 ];
