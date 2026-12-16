@@ -108,10 +108,17 @@ function migrate(): void {
   if (function_exists('hubMigrate')) hubMigrate(); // policy lifecycle, categories and the knowledge hub (modules/hub.php)
   foreach (['rotaMigrate', 'dailyMigrate'] as $fn) if (function_exists($fn)) $fn();
   if (function_exists('overtimeMigrate')) overtimeMigrate(); // overtime in the contract, recorded automatically from attendance (modules/overtime.php) // rest days and rotas (rota.php); import, field trust, email rules, offline check ins (daily.php)
-  if (!isMysql()) {
-    foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
-      'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
-  }
+  foreach (['ix_att' => ['attendance', 'employee_id, day'], 'ix_req' => ['requests', 'employee_id, status'],
+    'ix_notif' => ['notifications', 'employee_id, read_at'], 'ix_doc' => ['documents', 'employee_id, status']] as $n => [$t, $c]) addIndex($n, $t, $c);
+  // MySQL TEXT holds only 64 KB (SQLite has no limit): an issued contract with its annexes, a policy or a JSON list can pass that, so MySQL uses MEDIUMTEXT (16 MB)
+  if (isMysql()) foreach (all("SELECT table_name AS t, column_name AS c, is_nullable AS n FROM information_schema.columns WHERE table_schema = DATABASE() AND data_type = 'text'") as $r)
+    db()->exec("ALTER TABLE `{$r['t']}` MODIFY `{$r['c']}` MEDIUMTEXT" . ($r['n'] === 'NO' ? ' NOT NULL' : ''));
+}
+
+/** Add an index once. MySQL has no CREATE INDEX IF NOT EXISTS, so there it is looked up first (before v22 MySQL got no indexes at all). */
+function addIndex(string $name, string $table, string $cols, bool $unique = false): void {
+  if (isMysql() && val('SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND table_name = ? AND index_name = ?', [$table, $name])) return;
+  db()->exec('CREATE ' . ($unique ? 'UNIQUE ' : '') . 'INDEX ' . (isMysql() ? '' : 'IF NOT EXISTS ') . "$name ON $table($cols)");
 }
 
 function addColumn(string $table, string $col, string $type): void {

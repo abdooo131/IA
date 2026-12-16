@@ -222,14 +222,14 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 * 🟦 Audit log of every important action.
 * 🟦 Reports page with CSV export, each tab only for the roles that need it: People (headcount, joiners, leavers, probation, unsigned contracts, missing papers) for CEO and HR; Attendance (per person tiers, absences, no shows, leave, rate) for CEO and HR, a manager sees their team; Leave and requests (by type, time to decide, waiting over 3 days) for CEO and HR; Pay (12 months totals, change against last month, commission, KPI bonus, advances outstanding) for CEO and finance only; Sales (stages, owners, win rate, expected revenue of the pipeline, expected against actual for won clients) for CEO and sales manager, a salesperson sees only their own; Discipline for CEO and HR. Salaries never appear outside Pay. Every export is in the audit log. Tested for all 10 roles on phone and desktop in both languages.
-* 🟨 Reports: CSV column headers are English only, and leads by stage is today's snapshot. Not yet tested on MySQL.
+* 🟨 Reports: CSV column headers are English only, and leads by stage is today's snapshot. Tested on MySQL 8 on 2026-12-16: the same results as on SQLite.
 * 🟦 Audit log filters by dates, action and person. Every look at someone else's pay is recorded, and only the CEO can read those lines.
 
 ## 14. Going live
 
-* 🟨 Put on the server with its own config.php and MySQL: guide for the CEO's AWS server written in docs/DEPLOY.md (Ubuntu, Apache, MySQL, HTTPS, cron, phone alert keys, email, S3 backups); the Hostinger guide kept in docs/DEPLOY_HOSTINGER.md. Not done on the server yet.
+* 🟨 Put on the server with its own config.php and MySQL: guide for the CEO's AWS server written in docs/DEPLOY.md (Ubuntu, Apache, MySQL, HTTPS, cron, phone alert keys, email, S3 backups); the Hostinger guide kept in docs/DEPLOY_HOSTINGER.md. The whole system runs on MySQL 8: the full test suite passed on MySQL 8.0 on 2026-12-16 (fresh install, demo seed, every module, parallel check ins and payroll). Not done on the server yet.
 * 🟨 Check that /data/ cannot be opened from the web: curl checks and the Server check page built; to run on the real server.
-* 🟨 Daily backup off the server and one test restore: backup, restore and copy off the server built; restore proved on SQLite; MySQL test restore on the server still to do.
+* 🟨 Daily backup off the server and one test restore: backup, restore and copy off the server built; restore proved on SQLite and on MySQL 8 (2026-12-16: the backup zip restored into a fresh database with every table and every uploaded file the same and the encrypted fields readable; a mysqldump copy also tested); the test restore on the real server still to do.
 * ⬜ Real data: company details, sites with location, holidays, approval chains, people, bank accounts.
 * 🟦 First day on an empty system (walked 2026-12-16 on desktop and phone, English and Arabic): the server makes a one time setup account ADMIN and writes data/FIRST_LOGIN.txt; the file deletes itself once ADMIN signs in; ADMIN only sees a two step list (add the CEO, the CEO signs in) and is not counted as a person (no papers, no check in, no headcount). When the CEO signs in for the first time the setup account closes by itself and the CEO is told. Locked out later: php tools/new_code.php CODE on the server gives a new activation code.
 * 🟦 A new CEO is created active, with no probation, no attendance tracking and no onboarding checklist. The CEO can now open Sites (it was refused).
@@ -241,12 +241,14 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 A line manager who is also the only HR person approves a leave request once instead of twice. "Who to ask" shows one card when the line manager is also HR.
 * 🟦 The sales offer closing slide no longer shows the sample phone number when the owner has no mobile.
 * ⏳ Before onboarding real people the CEO fills config.php on the server: app_url (for links in welcome messages), mail_from or smtp (for welcome emails), slack_token (for Slack), mail_log false, seed_demo false, and a data_key kept safely off the server. Waiting on the CEO.
-* 🟨 Background jobs on a real schedule (cron): api/cron.php and the cron line ready; to add on the server.
+* 🟨 Background jobs on a real schedule (cron): api/cron.php and the cron line ready and run on MySQL 8 too; to add on the server.
 * 🟦 Server check page for the CEO and admin.
 
 ## Change log
 
 Every change that moves an item is written here, newest first.
+
+* 2026-12-16: Tested on MySQL 8.0 (section 14): the full test suite (35 tests) passes on MySQL with strict mode, then again on SQLite. Fixed for MySQL: no indexes were made on MySQL (now made once, also on existing databases); TEXT columns become MEDIUMTEXT on MySQL so a long contract, policy or list never hits the 64 KB limit; true and false are sent as 1 and 0 (a strict MySQL refuses false for a number column); the MySQL backup is taken from one consistent snapshot. Fixed for both databases when two requests arrive at the same moment: one person checking in from two phones made two attendance rows for one day (now one at a time per person); two people starting the same payroll month got a server error instead of "month exists"; new lead, deal and case numbers, settings, sign in counters and one time reminders no longer fail when made in parallel. The restore now prints the row counts next to the backup's; docs/DEPLOY.md has a mysqldump copy that works with the app's own database user. Backup and restore into a fresh MySQL database and the cron run tested. Database version 22.
 
 * 2026-12-16: Laptop test mode for attendance (section 3): when the app runs on a laptop with php -S, check in and check out work without being at a site and the page shows a Test mode note; it never turns on for the real server and Server check flags it if it does. Contract dates now fill themselves (section 7): contract start (hire date, or the day after the old contract ends for a renewal), end date for fixed term, intern and freelance from term lengths in settings (12, 3 and 6 months), insurance date, and start and end for outside contracts. Tested: contractsapi, contractsui, attpay, otapi, dailyapi, e2e, and a browser check in and check out with no location.
 * 2026-12-16: Merged the contracts module, automatic overtime and the in app offer builder; the policy audience counter no longer counts the lawyer as staff. Full suite passes (35 tests).

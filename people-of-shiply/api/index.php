@@ -104,7 +104,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 21;
+  $schemaV = 22;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();

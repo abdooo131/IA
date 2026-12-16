@@ -30,7 +30,8 @@ function db(): PDO {
   return $pdo;
 }
 function isMysql(): bool { return (cfg('db')['driver'] ?? 'sqlite') === 'mysql'; }
-function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
+// true and false go in as 1 and 0: PDO sends false to MySQL as '' which a strict MySQL refuses for a number column
+function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute(array_map(fn($v) => is_bool($v) ? (int) $v : $v, $p)); return $s; }
 function one(string $sql, array $p = []) { $r = q($sql, $p)->fetch(); return $r === false ? null : decRow($r); }
 function all(string $sql, array $p = []): array { return array_map('decRow', q($sql, $p)->fetchAll()); }
 function val(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : decField($r); }
@@ -108,8 +109,10 @@ function throttleGet(string $k): array {
   return $r ? ['n' => (int) $r['n'], 't' => (int) $r['t'], 'until' => (int) $r['until_t']] : ['n' => 0, 't' => 0, 'until' => 0];
 }
 function throttleSet(string $k, array $v): void {
-  if (q('SELECT COUNT(*) FROM throttle WHERE k = ?', [$k])->fetchColumn()) q('UPDATE throttle SET n = ?, t = ?, until_t = ? WHERE k = ?', [$v['n'], $v['t'], $v['until'] ?? 0, $k]);
-  else q('INSERT INTO throttle (k, n, t, until_t) VALUES (?, ?, ?, ?)', [$k, $v['n'], $v['t'], $v['until'] ?? 0]);
+  $up = fn() => q('UPDATE throttle SET n = ?, t = ?, until_t = ? WHERE k = ?', [$v['n'], $v['t'], $v['until'] ?? 0, $k]);
+  if (q('SELECT COUNT(*) FROM throttle WHERE k = ?', [$k])->fetchColumn()) { $up(); return; }
+  try { q('INSERT INTO throttle (k, n, t, until_t) VALUES (?, ?, ?, ?)', [$k, $v['n'], $v['t'], $v['until'] ?? 0]); }
+  catch (PDOException $e) { if (!isDuplicateKey($e)) throw $e; $up(); } // a parallel request added the row first
 }
 function throttleClear(string $k): void { q('DELETE FROM throttle WHERE k = ?', [$k]); }
 /** Count one more event in a sliding window; true when the limit is already reached (the event is still counted). */
@@ -144,8 +147,29 @@ function setting(string $k, $default = null) {
   return $v === null ? $default : json_decode($v, true);
 }
 function setSetting(string $k, $v): void {
-  if (val('SELECT COUNT(*) FROM settings WHERE k = ?', [$k])) q('UPDATE settings SET v = ? WHERE k = ?', [json_encode($v, JSON_UNESCAPED_UNICODE), $k]);
-  else insert('settings', ['k' => $k, 'v' => json_encode($v, JSON_UNESCAPED_UNICODE)]);
+  $j = json_encode($v, JSON_UNESCAPED_UNICODE);
+  if (val('SELECT COUNT(*) FROM settings WHERE k = ?', [$k])) { q('UPDATE settings SET v = ? WHERE k = ?', [$j, $k]); return; }
+  try { insert('settings', ['k' => $k, 'v' => $j]); }
+  catch (PDOException $e) { if (!isDuplicateKey($e)) throw $e; q('UPDATE settings SET v = ? WHERE k = ?', [$j, $k]); } // a parallel request added the key first
+}
+/** Run $fn while holding a named lock, so two requests for the same thing at the same moment take turns.
+    MySQL: GET_LOCK (works across every PHP process of the server). SQLite: a lock file in data/locks. */
+function withLock(string $name, callable $fn) {
+  if (isMysql()) {
+    $n = substr('pos_' . (cfg('db')['name'] ?? '') . '_' . $name, 0, 64);
+    if (!(int) val('SELECT GET_LOCK(?, 10)', [$n])) throw new ApiError('busy_try_again', 503);
+    try { return $fn(); } finally { q('SELECT RELEASE_LOCK(?)', [$n]); }
+  }
+  $dir = POS_ROOT . '/data/locks'; if (!is_dir($dir)) @mkdir($dir, 0770, true);
+  $fh = @fopen($dir . '/' . preg_replace('/[^A-Za-z0-9_]/', '_', $name) . '.lock', 'c');
+  if ($fh) flock($fh, LOCK_EX);
+  try { return $fn(); } finally { if ($fh) { flock($fh, LOCK_UN); fclose($fh); } }
+}
+/** A unique key refused the row (MySQL error 1062, SQLite UNIQUE constraint): another request running at the same moment wrote it first. */
+function isDuplicateKey(Throwable $e): bool { return $e instanceof PDOException && (string) $e->getCode() === '23000' && (bool) preg_match('/Duplicate entry|UNIQUE constraint/i', $e->getMessage()); }
+/** Run $fn again (at most 5 times) when it hit a unique key a parallel request took first, e.g. two new lead numbers made at the same moment. */
+function retryOnDuplicate(callable $fn) {
+  for ($i = 0; ; $i++) { try { return $fn(); } catch (PDOException $e) { if ($i >= 4 || !isDuplicateKey($e)) throw $e; usleep(random_int(5000, 50000)); } }
 }
 
 /* ---------- responses ---------- */

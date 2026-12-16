@@ -442,7 +442,8 @@ function a_payrollCreate(): array {
   $m = monthArg();
   if (val('SELECT COUNT(*) FROM payroll_runs WHERE month = ?', [$m])) fail('month_exists', 409);
   if (!payrollMonthOpen($m)) fail('month_not_ended', 409); // late absences and the merchant upload would be missed
-  $id = insert('payroll_runs', ['month' => $m, 'status' => 'draft', 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]);
+  try { $id = insert('payroll_runs', ['month' => $m, 'status' => 'draft', 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]); }
+  catch (PDOException $e) { if (isDuplicateKey($e)) fail('month_exists', 409); throw $e; } // someone started the same month at the same moment
   computeRun($id);
   audit('payroll_created', $m);
   return ['id' => $id];

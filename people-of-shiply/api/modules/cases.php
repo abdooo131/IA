@@ -57,7 +57,7 @@ function openCase(array $e, string $kind, array $f, ?int $by, bool $auto = false
     'report' => $f['report'] ?? '', 'evidence' => $f['evidence'] ?? '', 'amount' => (float) ($f['amount'] ?? 0), 'status' => 'awaiting_response', 'auto' => $auto ? 1 : 0,
     'escalated' => $prior > 0 || in_array($kind, ['gross', 'abandonment'], true) ? 1 : 0, 'response_due' => addWorkDays($e, today(), (int) $pen['response_days']),
     'opened_by' => $by, 'created_at' => now(), 'updated_at' => now()];
-  $id = insert('cases', $row); $c = one('SELECT * FROM cases WHERE id = ?', [$id]);
+  $id = retryOnDuplicate(function () use (&$row) { $row['number'] = nextCaseNumber(); return insert('cases', $row); }); $c = one('SELECT * FROM cases WHERE id = ?', [$id]);
   audit('case_opened', $row['number'], ['employee' => $e['code'], 'kind' => $kind, 'auto' => $auto, 'repeat' => $prior]);
   notify((int) $e['id'], tx('Case ' . $row['number'] . ': ' . caseTitleEn($row['title']), 'قضية ' . $row['number'] . ': ' . caseTitleAr($row['title'])), tx('Please read the report and write your side within ' . $pen['response_days'] . ' working days (by ' . $row['response_due'] . '). Your reply is heard before any decision.', 'اقرأ التقرير واكتب ردك خلال ' . $pen['response_days'] . ' أيام عمل (لحد ' . $row['response_due'] . '). ردك بيتسمع قبل أي قرار'), '#/cases/' . $id, 'case');
   if ($e['manager_id'] && (int) $e['manager_id'] !== (int) $by) notify((int) $e['manager_id'], tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), caseTitleTx($row['title']), '#/cases/' . $id);

@@ -78,7 +78,7 @@ function hpPerson(?int $id): ?array { return $id ? one('SELECT id, code, name, n
 /** Send a reminder once: the key says what and for which date. */
 function hpOnce(string $key): bool {
   if (val('SELECT COUNT(*) FROM hp_sent WHERE k = ?', [$key])) return false;
-  insert('hp_sent', ['k' => $key, 'at' => now()]);
+  try { insert('hp_sent', ['k' => $key, 'at' => now()]); } catch (PDOException $e) { if (isDuplicateKey($e)) return false; throw $e; } // a parallel run sends it
   return true;
 }
 function hpMonthAdd(string $m, int $n): string { return date('Y-m', strtotime("$m-01 " . ($n >= 0 ? '+' : '') . "$n month")); }

@@ -26,6 +26,8 @@ function dumpDatabase(string $tmp): array {
     return ['database/pos.sqlite', $out];
   }
   $out = $tmp . '/pos.sql'; $fh = fopen($out, 'w');
+  // one snapshot for every table (InnoDB), so rows written while the dump runs never leave the tables out of step with each other
+  db()->exec('SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ'); db()->exec('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY');
   fwrite($fh, "-- People of Shiply MySQL dump " . date('c') . "\nSET FOREIGN_KEY_CHECKS=0;\nSET NAMES utf8mb4;\n");
   foreach (db()->query('SHOW TABLES')->fetchAll(PDO::FETCH_COLUMN) as $t) {
     $create = db()->query("SHOW CREATE TABLE `$t`")->fetch(PDO::FETCH_NUM)[1];
@@ -38,6 +40,7 @@ function dumpDatabase(string $tmp): array {
     }
     $flush();
   }
+  db()->exec('COMMIT');
   fwrite($fh, "SET FOREIGN_KEY_CHECKS=1;\n"); fclose($fh);
   return ['database/pos.sql', $out];
 }

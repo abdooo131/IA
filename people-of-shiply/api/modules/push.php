@@ -18,11 +18,9 @@ function pushMigrate(): void {
     p256dh VARCHAR(120) NOT NULL, auth VARCHAR(40) NOT NULL, user_agent VARCHAR(200), created_at VARCHAR(20), last_ok_at VARCHAR(20), fail_count INT DEFAULT 0)$engine");
   db()->exec("CREATE TABLE IF NOT EXISTS push_queue (id $pk, employee_id INT NOT NULL, title VARCHAR(300), body VARCHAR(1000), link VARCHAR(200), tag VARCHAR(40),
     created_at VARCHAR(20), tries INT DEFAULT 0, next_try_at VARCHAR(20))$engine");
-  if (!isMysql()) {
-    db()->exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_push_endpoint ON push_subscriptions(endpoint)');
-    db()->exec('CREATE INDEX IF NOT EXISTS ix_push_emp ON push_subscriptions(employee_id)');
-    db()->exec('CREATE INDEX IF NOT EXISTS ix_pushq ON push_queue(next_try_at)');
-  }
+  if (!isMysql()) db()->exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_push_endpoint ON push_subscriptions(endpoint)');
+  addIndex('ix_push_emp', 'push_subscriptions', 'employee_id');
+  addIndex('ix_pushq', 'push_queue', 'next_try_at');
   addColumn('employees', 'push_off', 'INT DEFAULT 0'); // 1: the person paused phone alerts on all their devices
 }
 

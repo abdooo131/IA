@@ -135,11 +135,10 @@ function a_leadImport(): array {
     $src = $g('source'); $src = in_array($src, LEAD_SOURCES, true) ? $src : 'other';
     $owner = $codes[strtoupper($g('owner'))] ?? autoOwner();
     $email = $g('email'); if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) $email = '';
-    $num = nextLeadNumber();
-    $id = insert('leads', ['number' => $num, 'company' => $company, 'contact_name' => mb_substr($g('contact_name'), 0, 150), 'phone' => mb_substr($g('phone'), 0, 40), 'email' => $email,
+    $id = retryOnDuplicate(function () use (&$num, $company, $g, $email, $src, $owner, $u) { $num = nextLeadNumber(); return insert('leads', ['number' => $num, 'company' => $company, 'contact_name' => mb_substr($g('contact_name'), 0, 150), 'phone' => mb_substr($g('phone'), 0, 40), 'email' => $email,
       'city' => mb_substr($g('city'), 0, 100), 'business_type' => mb_substr($g('business_type'), 0, 100), 'monthly_volume' => $g('monthly_volume') === '' ? null : max(0, (int) $g('monthly_volume')),
       'revenue_per_shipment' => $g('revenue_per_shipment') === '' ? null : min(100000, max(0, round((float) $g('revenue_per_shipment'), 2))),
-      'stage' => 'new', 'source' => $src, 'owner_id' => $owner, 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now(), 'next_action' => 'First call', 'next_action_at' => today()]);
+      'stage' => 'new', 'source' => $src, 'owner_id' => $owner, 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now(), 'next_action' => 'First call', 'next_action_at' => today()]); });
     leadLog($id, 'stage', 'new');
     $made++;
   }
@@ -244,9 +243,8 @@ function a_leadSave(): array {
     if (!arg('force')) fail(canSeeLead($u, $dup) ? 'duplicate_lead:' . $dup['number'] . ':' . $dup['id'] . ':1' : 'duplicate_lead:::0');
   }
   $owner = can($u, 'crm.all') && (int) arg('owner_id', 0) ? (int) arg('owner_id') : (int) $u['id'];
-  $num = nextLeadNumber();
-  $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => $row['source'] ?? 'manual', 'owner_id' => $owner,
-    'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]);
+  $id = retryOnDuplicate(function () use (&$num, $row, $owner, $u) { $num = nextLeadNumber(); return insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => $row['source'] ?? 'manual', 'owner_id' => $owner,
+    'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]); });
   leadLog($id, 'stage', 'new');
   audit('lead_created', $num, ['company' => $row['company']]);
   if ($owner !== (int) $u['id']) notify($owner, tx('A new lead for you: ' . $row['company'], 'عميل محتمل جديد ليك: ' . $row['company']), $num, '#/crm/' . $id);
@@ -353,9 +351,8 @@ function a_leadPublic(): array {
     return ['received' => true];
   }
   $owner = (setting('crm')['auto_assign'] ?? true) ? autoOwner() : null;
-  $num = nextLeadNumber();
-  $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => 'website', 'owner_id' => $owner, 'message' => $msg, 'ip' => $ip, 'consent_at' => now(),
-    'next_action' => 'اتصل بالعميل', 'next_action_at' => today(), 'created_at' => now(), 'updated_at' => now()]);
+  $id = retryOnDuplicate(function () use (&$num, $row, $owner, $msg, $ip) { $num = nextLeadNumber(); return insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => 'website', 'owner_id' => $owner, 'message' => $msg, 'ip' => $ip, 'consent_at' => now(),
+    'next_action' => 'اتصل بالعميل', 'next_action_at' => today(), 'created_at' => now(), 'updated_at' => now()]); });
   leadLog($id, 'stage', 'new', 0);
   audit('lead_from_website', $num, ['company' => $row['company']]);
   $title = tx('A new lead from the website: ' . $row['company'], 'عميل محتمل جديد من الموقع: ' . $row['company']);
