@@ -163,7 +163,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * ⏳ Policy 2, personal data protection: interview not started.
 * ⏳ Policies 3 to 54: interview not started (urgent next: working hours and overtime, leave, contract and probation).
 * ⏳ Short versions (plain language summaries) for the published policies: none written yet; the hub shows a kind "being written" note until HR adds them.
-* 🟦 One Word document with all 54 policies (docs/Shiply_Company_Policies.docx): Shiply logo, status, owner, purpose, what is built, and what is missing per policy, plus a summary by who must act. Draft for CEO review. Arabic policy names need a check.
+* 🟦 One Word document with all 54 policies (docs/Shiply_Company_Policies.docx): Shiply logo, status, owner, purpose, what is built, and what is missing per policy, plus a summary by who must act. Draft for CEO review. Arabic policy names need a check. Policies 2 to 54 are now loaded into the system as drafts from this document (editor only, nothing published).
 
 ## 9. Discipline and cases
 
@@ -259,6 +259,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: The CEO asked to upload the Word policies as drafts. The 53 policies from docs/Shiply_Company_Policies.docx (2 to 54; policy 1 is Work rules, written from Settings) load once into the empty policy placeholders as drafts: purpose and what it covers as the text, and the status, owner, what is built and what is still missing as editor notes. Nothing is published, staff see none of them, and no written text is overwritten. The final wording of each still needs the CEO's decisions.
 * 2026-12-16: One command server update from the CEO's Mac (tools/update_server.sh): pull, backup on the server, copy, install, then a health check. The setup script's first visit now works after HTTPS is on.
 * 2026-12-16: Employee codes are made by the system (CEO ask): adding a person, turning a candidate into an employee and the import give the next free S number when the code is left empty; a typed code still works. Not yet run through the full tests.
 * 2026-12-16: Structured contacts and custody receipts (sections 1 and 3). New: structured contact details with visibility per viewer, emergency contacts, Contacts missing page and directory; custody receipts in Arabic and English with full national ID, multi item hand over by serial, signed scan, return receipt, equipment register with filters, totals and CSV, issues and damage log with CEO decision. Managers now see the structured emergency contacts of their team. Custody receipt marked needs edits until the lawyer and the CEO approve the terms wording. New tests contactsapi.py and custodyui.js pass; regression hrplus, hrplusui, papersapi, secapi, secure2, vis, redteam2, dailyapi and e2e pass.

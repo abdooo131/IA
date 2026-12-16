@@ -72,6 +72,27 @@ function ensurePolicySpots(): void {
   if (function_exists('ensureHubArticles')) ensureHubArticles();
 }
 
+/** One time step: the policy drafts from docs/Shiply_Company_Policies.docx (modules/hub-drafts.php). An empty placeholder
+    that was never published gets the draft text (purpose and what it covers); every matching policy gets the document's
+    open points added to its editor notes. Nothing is published and no written text is overwritten. */
+function ensurePolicyDocDrafts(): void {
+  if (setting('policy_doc_drafts_v') || !function_exists('policyDocDrafts')) return;
+  $filled = 0; $noted = 0;
+  foreach (policyDocDrafts() as $key => $d) {
+    $p = one('SELECT * FROM policies WHERE pkey = ? ORDER BY id LIMIT 1', [$key]);
+    if (!$p) continue;
+    $set = [];
+    $empty = trim(strip_tags((string) $p['body'])) === '' && trim(strip_tags((string) $p['body_ar'])) === '';
+    if ($empty && ($p['category'] ?? '') !== 'work_rules' && empty($p['published_at']) && !(int) $p['active']) { $set['body'] = cleanPolicyHTML($d['body']); $filled++; }
+    if (!str_contains((string) $p['notes'], 'From the policies document')) { $set['notes'] = trim(($p['notes'] ? $p['notes'] . "\n\n" : '') . $d['notes']); $noted++; }
+    if (!$set) continue;
+    update('policies', (int) $p['id'], $set + ['updated_at' => now()]);
+    insert('policy_events', ['policy_id' => (int) $p['id'], 'at' => now(), 'actor_id' => null, 'action' => isset($set['body']) ? 'draft_loaded' : 'notes_added', 'note' => 'From docs/Shiply_Company_Policies.docx']);
+  }
+  setSetting('policy_doc_drafts_v', 1);
+  insert('audit', ['at' => now(), 'actor_id' => null, 'action' => 'policy_doc_drafts_loaded', 'target' => (string) $filled, 'detail' => json_encode(['notes' => $noted]), 'ip' => '']);
+}
+
 /* ================= articles ================= */
 function hubArticleOut(array $a, bool $editor = false): array {
   $o = ['id' => (int) $a['id'], 'akey' => $a['akey'], 'section' => $a['section'], 'cat_key' => $a['cat_key'], 'title' => $a['title'], 'title_ar' => $a['title_ar'],

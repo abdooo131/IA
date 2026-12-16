@@ -426,7 +426,8 @@ function categoriesDialog(cats, done) {
 }
 const EV = { created: ['اتعملت', 'Created'], edited: ['اتعدلت', 'Edited'], revision_saved: ['تعديلات اتحفظت', 'Changes saved'], sent_for_review: ['اتبعتت للمراجعة', 'Sent for review'],
   review_approved: ['المراجع وافق', 'Review approved'], review_sent_back: ['رجعت بملاحظات', 'Sent back'], published: ['اتنشرت', 'Published'], hidden: ['اتخفت', 'Hidden'], unhidden: ['ظهرت تاني', 'Shown again'],
-  revision_discarded: ['التعديلات اتلغت', 'Changes discarded'], placeholder_added: ['اتضافت كمكان فاضي', 'Added as a placeholder'] };
+  revision_discarded: ['التعديلات اتلغت', 'Changes discarded'], placeholder_added: ['اتضافت كمكان فاضي', 'Added as a placeholder'],
+  draft_loaded: ['اتحطت المسودة من ملف السياسات', 'Draft loaded from the policies document'], notes_added: ['اتضافت ملاحظات من ملف السياسات', 'Notes added from the policies document'] };
 function policyPage(el, d) {
   const p = d.policy, w = d.work, st = plStatus(p);
   setTitle(tx(p, 'title'));

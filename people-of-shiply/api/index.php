@@ -142,6 +142,7 @@ try {
     }
   }
   if (function_exists('ensurePolicySpots') && !setting('policy_spots_v')) ensurePolicySpots(); // one time: policy categories, placeholders, starter hub articles
+  if (function_exists('ensurePolicyDocDrafts') && !setting('policy_doc_drafts_v')) ensurePolicyDocDrafts(); // one time: the policy drafts from the Word file, as drafts only
   startSession();
   $a = (string) ($_GET['a'] ?? '');
   if (!isset($ROUTES[$a])) fail('unknown_action', 404);
