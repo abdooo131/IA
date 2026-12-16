@@ -37,7 +37,7 @@ async function contactsCardInto(box, e, self) {
   const miss = c.missing && (c.missing.mobile || c.missing.emergency) ? `<div class="note warn" style="margin:8px 0">${[c.missing.mobile ? L('مفيش موبايل', 'No mobile yet') : '', c.missing.emergency ? L('مفيش رقم طوارئ', 'No emergency contact yet') : ''].filter(Boolean).join(' · ')}${c.is_self ? '. ' + L('ضيفهم من فضلك علشان نقدر نوصلك.', 'Please add them so we can reach you.') : ''}</div>` : '';
   box.innerHTML = `<div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('بيانات التواصل', 'Contact details')}</h3>${c.can_edit ? `<button class="btn ghost sm" id="ctEdit">${t('edit')}</button>` : ''}</div>${miss}
     ${c.duplicates && c.duplicates.length ? `<div class="note warn" style="margin:8px 0">${L('نفس الموبايل متسجل لـ', 'The same mobile is on file for')} <b class="num">${esc(c.duplicates.join(', '))}</b></div>` : ''}
-    <div class="ct-grid" style="margin-top:8px">${row(L('إيميل الشغل', 'Work email'), c.work_email ? `<span dir="ltr">${esc(c.work_email)}</span>` : '')}${row(L('موبايل الشركة', 'Company phone'), cp)}
+    <div class="ct-grid" style="margin-top:8px">${row(L('إيميل الشغل', 'Work email'), c.work_email ? `<span dir="ltr">${esc(c.work_email)}</span>` : '')}${row(L('موبايل الشركة', 'Company phone'), cp || (['hr', 'ceo', 'admin'].includes(App.me.role) && !c.is_self && e.status !== 'left' ? `<span class="muted small">${L('مفيش لسه', 'None yet')} · <a href="#/assets/emp/${e.id}">${L('سلّم موبايل أو خط من العهدة', 'Hand over a phone or SIM in Custody')}</a></span>` : ''))}
       ${row(L('الموبايل الأساسي', 'Primary mobile'), telA(c.mobile))}${row(L('الموبايل التاني', 'Second mobile'), telA(c.mobile2))}
       ${row(L('واتساب', 'WhatsApp'), c.whatsapp ? telA(c.whatsapp) + (c.whatsapp_same ? ` <span class="muted small">${L('نفس الأساسي', 'same as primary')}</span>` : '') : '')}${row(L('الإيميل الشخصي', 'Personal email'), c.personal_email ? `<span dir="ltr">${esc(c.personal_email)}</span>` : '')}
       ${row(L('العنوان', 'Address'), esc(c.address || ''))}</div>
@@ -56,7 +56,6 @@ async function contactsCardInto(box, e, self) {
   $$('[data-emd]', box).forEach(b => b.onclick = async () => { if (!await confirmBox(L('تمسح الرقم ده؟', 'Remove this contact?'))) return; try { await api('emergencyDelete', { id: +b.dataset.emd }); toast(L('اتمسح', 'Removed')); again(); } catch (er) { fail(er); } });
 }
 function contactsDialog(e, c, done) {
-  const hr = ['hr', 'ceo'].includes(App.me.role) && !c.is_self;
   const { el, close } = modal({ title: L('بيانات التواصل', 'Contact details') + (c.is_self ? '' : ' · ' + esc(nm(e))), wide: true, body: `<div class="form two">
     <label class="f">${L('الموبايل الأساسي', 'Primary mobile')}<input class="i num" dir="ltr" inputmode="tel" name="mobile" value="${esc(c.mobile || '')}" placeholder="01012345678"></label>
     <label class="f">${L('موبايل تاني (اختياري)', 'Second mobile (optional)')}<input class="i num" dir="ltr" inputmode="tel" name="mobile2" value="${esc(c.mobile2 || '')}"></label>
@@ -64,7 +63,6 @@ function contactsDialog(e, c, done) {
     <label class="f" id="waBox">${L('رقم الواتساب', 'WhatsApp number')}<input class="i num" dir="ltr" inputmode="tel" name="whatsapp" value="${esc(c.whatsapp_same === false ? c.whatsapp || '' : '')}"></label>
     <label class="f">${L('الإيميل الشخصي', 'Personal email')}<input class="i" dir="ltr" type="email" name="personal_email" value="${esc(c.personal_email || '')}"></label>
     ${workEmailField(c.pending_email || c.work_email)}
-    ${hr ? `<label class="f">${L('موبايل الشركة (لو مفيش خط متسجل في العهدة)', 'Company phone (when no SIM is tracked in custody)')}<input class="i num" dir="ltr" inputmode="tel" name="company_phone" value="${esc(c.company_phone_manual || '')}"></label>` : ''}
     <label class="f full">${L('العنوان', 'Address')}<textarea class="i" name="address" rows="2">${esc(c.address || '')}</textarea></label>
     <p class="muted small full" style="margin:0">${c.is_self ? L('الموبايل والعنوان بيتغيروا على طول. إيميل الشغل الجديد بيستنى تأكيد الموارد البشرية لأن الإشعارات بتروح عليه. أرقامك الشخصية بتشوفها انت والموارد البشرية والرئيس التنفيذي بس.', 'Mobiles and address change right away. A new work email waits for HR, because notices go there. Only you, HR and the CEO see your personal numbers.') : L('كل تغيير بيتسجل في سجل التغييرات.', 'Every change is kept in the change log.')}</p></div>`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
