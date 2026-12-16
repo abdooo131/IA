@@ -26,13 +26,22 @@ App.pages.approvals = async (el) => {
     busy(b, true);
     try { await api('requestAct', { id: card.dataset.id, action: b.dataset.act, note, decision }); toast(b.dataset.act === 'approve' ? L('اتوافق', 'Approved') : L('اترفض', 'Rejected')); App.refreshBadges(); App.go(); } catch (e) { fail(e); busy(b, false); }
   });
+  // probation: two clear buttons instead of a choice plus approve
+  $$('[data-prob]', el).forEach(b => b.onclick = async () => {
+    const card = b.closest('[data-id]'); const note = $('[data-note]', card).value.trim(); const decision = b.dataset.prob;
+    if (decision === 'end' && !note) { $('[data-note]', card).focus(); return toast(L('اكتب السبب في الملاحظة الأول', 'Please write the reason in the note first'), true); }
+    busy(b, true);
+    try { await api('requestAct', { id: card.dataset.id, action: 'approve', note, decision }); toast(decision === 'confirm' ? L('اتبعت قرار التثبيت', 'Confirmation sent on') : L('اتبعت قرار إنهاء الخدمة', 'End of employment decision sent on')); App.refreshBadges(); App.go(); } catch (e) { fail(e); busy(b, false); }
+  });
+  $$('[data-id]', el).forEach(card => { if ($('[data-prob]', card)) { const a = $('[data-act="approve"]', card); if (a) a.classList.add('hidden'); } });
   delegationBlock($('#delegBox', el)).catch(fail);
 };
 function probationBox(r) {
   const e = r.employee || {};
   if (r.step === 0) return `<div class="card" style="background:var(--soft);margin-top:8px"><b>${L('قرار نهاية فترة الاختبار', 'End of probation decision')}</b>
     <div class="muted small">${L('اتعين', 'Hired')} ${fmtDate(e.hire_date)} · ${esc(e.title || '')}</div>
-    <div class="row" style="margin-top:8px"><label class="check"><input type="radio" name="decision" value="confirm" checked> ${L('تثبيت', 'Confirm')}</label><label class="check"><input type="radio" name="decision" value="end"> ${L('إنهاء الخدمة', 'End employment')}</label></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn good" data-prob="confirm">✓ ${L('ثبته', 'Confirm and keep')}</button><button class="btn bad" data-prob="end">${L('إنهاء الخدمة', 'End employment')}</button></div>
+    <div class="muted small" style="margin-top:6px">${L('إنهاء الخدمة محتاج ملاحظة بالسبب في الخانة اللي تحت.', 'Ending employment needs a note with the reason in the box below.')}</div>
     <div class="muted small">${L('التثبيت بيطلع خطاب تثبيت لازم يتمضي ويترفع قبل ما الموظف يتنقل لحالة مثبت.', 'Confirming issues a confirmation letter that must be signed and uploaded before the employee becomes permanent.')}</div></div>`;
   return `<div class="chip ${r.data.decision === 'confirm' ? 'good' : 'bad'}" style="margin-top:8px">${L('قرار المدير', "Manager's decision")}: ${r.data.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')}${r.data.manager_note ? ' · ' + esc(r.data.manager_note) : ''}</div>`;
 }

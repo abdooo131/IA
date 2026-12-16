@@ -48,9 +48,12 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 English is the default; Arabic is one tap away and remembered per person.
 * 🟦 Modern clean look (Slack spirit): Inter font, compact navy side menu, greeting and today card on home, request tiles, icon stats, phone bottom bar. Tested in English, Arabic, desktop and phone.
 * 🟦 Jump to search (Ctrl K or the search box): finds any page or colleague.
-* 🟨 Warm family tone for every word on screen, Arabic and English: not started (next job).
-* 🟨 Rename "My month" to "My work": not started (part of the tone pass).
-* 🟨 Notifications and Slack messages are written in Arabic only on the server; English users get Arabic.
+* 🟨 Warm family tone: every new screen and every notice, email and toast written in this pass is warm and hyphen free in both languages, and names show in the reader's language. Still missing: a word by word read of the older screens (approvals, cases, payroll, CRM) by a native Arabic reader.
+* 🟦 "My month" is now "My work" (شغلي) everywhere: menu, pages, work rules text and help lines. The work rules policy text changes too, so publishing it makes a new version people agree to again.
+* 🟦 Every notice is stored in English and Arabic and each person receives it in their own language: in app, Slack, email and phone alerts (including the HR reminders for contracts, reviews, training and hiring). Policy library notices are left to the policy library work running in parallel.
+* 🟦 Phone polish: the page title shows in the top bar on phones, the bottom bar holds the 4 pages each role uses most (CEO: home, approvals, people, reports; HR: home, approvals, people, company attendance; finance: home, payroll, approvals, own attendance; sales: home, own attendance, CRM, my work), toasts clear when the page changes, the probation decision is two clear buttons, and the policy reader has a "Next policy to read" button. Walked as every role at 390 by 844 in English and Arabic with no sideways scroll.
+* 🟦 Home "For you to do": one list with due date and link for approvals, case replies and appeals with their deadline, policies to agree, documents to sign, missing papers, onboarding and offboarding tasks, reviews, custody to acknowledge, warnings and phone alerts off, sorted overdue first.
+* 🟦 CEO home: no check in card for people who are not tracked; company pulse tiles (headcount, present, late, on leave, approvals waiting and the oldest, open cases, people with missing papers, contracts ending, payroll status, pipeline and expected revenue, phone alerts adoption, flagged check ins), each opening its page.
 
 ## 3. People and structure
 
@@ -59,6 +62,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Work patterns: ground, office, flex, on call Saturday for account managers.
 * 🟦 "Checks in with the app" switch per person (off for the CEO).
 * 🟦 Onboarding and offboarding checklists.
+* 🟦 Bulk import of people from CSV or Excel (xlsx): template to download, preview of every row with the problems in both languages (missing fields, code or national ID already used or repeated, unknown department, manager or job, bad dates), valid rows added in one go with onboarding checklists, managers (even ones in the same file) linked and told, activation codes shown once in a printable list, audited and the CEO told. Pay columns are refused unless the CEO imports.
 * 🟦 Managers do not see bank account, disability or emergency contact.
 * ⏳ Ops lower levels, finance and HR ladders, pay bands. Waiting on CEO.
 * 🟦 Employees update their own mobile, address and emergency contact from My file; a new email waits for HR to confirm it; the manager is not told; HR sees a change log.
@@ -77,9 +81,10 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Leavers count only up to their last day (no absence, no no show case, no reminders); people not tracked (the CEO) get no reminders; every schedule change is dated, so past days keep the work pattern that applied then.
 * 🟦 Egypt public holidays for 2026 and 2027 seeded once (15 days a year); the Islamic dates are marked "expected date" and HR confirms them when they are announced.
 * 🟦 Office staff can check out away from the site; the check out is flagged and shown to HR in company attendance.
-* 🟨 Selfie can be faked with any image; needs camera only and a liveness check.
+* 🟨 Field check in trust: the photo comes only from the live camera inside the app (no gallery or file picker) and is stamped with the code and server time; GPS accuracy is kept; a rough reading near the site is let in and flagged, never refused; flags for outside the site, poor or missing accuracy, impossible travel, the same phone for two people in one day, no photo (camera not working, the person still checks in) and a photo not from the camera; HR, the CEO and the manager see them in company attendance and team. Still missing: a real liveness check (a browser cannot prove a live face) and a test on real phones.
 * 🟦 Night shifts that cross midnight: the shift ends the next morning, and a check out after midnight belongs to the previous day's shift (lateness and overtime counted against it). Tested at function level.
-* ⬜ Check in without signal (offline queue).
+* 🟦 Check in without signal: the check in or out is kept on the phone with the time it was taken and sent when the signal is back; it is marked sent late, flagged very late after 2 hours, and refused after 2 days (ask for a correction). The check in page opens with no signal from the last saved copy. Note: the time comes from the phone clock, so HR should look at very late ones.
+* 🟦 Rest days per person: fixed days or a rota that turns every week (week A Friday, week B Sunday, up to 4 weeks), set for ticked people or a whole department, dated so past days keep their rest days. Attendance, absences, no show cases, leave counting, overtime and rest day work pay all follow it; the person sees this week's and next week's rest days on the check in page and is told when they change.
 * 🟦 Working on an official holiday or a rest day pays one extra day per day (setting, Egyptian Labour Law double pay).
 * 🟦 Lateness and no show penalties are deducted only once the work rules are published and only from that day; a no show costs the day and the penalty whatever the deduct absence switch says.
 
@@ -144,12 +149,13 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 ## 10. Pay
 
 * 🟦 Payroll run, finance prepares, CEO approves, payslips released when paid.
+* 🟦 CEO payroll approval screen: compared with last month per person and in total, flags for joiners, leavers, basic or allowance changes, charges over a threshold (1000 EGP, not counting insurance and tax), zero pay, changes over 15% and manual adjustments, a "what changed" list, and Approve or Send back with a note that finance reads.
 * 🟦 Bank file only after approval and only when every person has a bank account.
 * 🟦 Pay never goes below zero; the rest is carried to next month and now really collected there (before this fix it was lost).
 * 🟦 A leaver whose settlement had an empty last day no longer stays on the payroll.
 * 🟦 Month end lock: a month is prepared and sent only after it ends, unless the CEO allows an early run with a reason (kept in the audit log).
 * 🟦 Unpaid leave counts only working days; overtime cannot be asked for or paid on a day on leave or with no check in, and is capped at check out minus the shift end.
-* 🟦 My month: everything that decides a person's pay, visible to them.
+* 🟦 My work (was My month): everything that decides a person's pay, visible to them.
 * 🟦 KPIs, bonus (80% gate, 120% cap), commission plans per person, monthly merchant upload.
 * ⏳ Social insurance and tax start after probation by CEO choice; the law expects insurance from day one. Waiting on lawyer and CEO.
 * 🟨 Income tax: brackets above 600,000 a year, year to date withholding and the Martyrs' Fund are missing. Needs the accountant.
@@ -181,6 +187,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 In app notifications and badges.
 * 🟦 Slack messages (needs the Slack token in config.php on the server).
 * 🟦 Email for important notifications, chosen by each person (needs SMTP or PHP mail in config.php).
+* 🟦 Automated emails: the CEO picks the notice types always emailed to everyone with an email (on by default: payslips, a contract to sign, a case or warning, approvals waiting over 2 days, password and security) and can turn on a monthly summary; a case and security notices cannot be stopped; anything else can be stopped from My file or a stop link in the email. Each email is in the reader's language. Tested with the dev mail log; real sending needs SMTP on the server.
 * 🟦 Phone alerts (web push): every in app notification also goes to the person's phones and computers, even when the app is closed. Standard Web Push built in plain PHP (encrypted end to end, signed with the company's own key), queued and sent after the answer goes out so nobody waits, retried when the push service is busy, and a phone that is gone is removed. A kind card on Home and My file: Turn on, Send a test, Pause on all my devices, Off. On iPhone it explains Add to Home Screen first (iOS 16.4 or newer). Money amounts never show on a lock screen. Settings shows how many people have alerts on (a count only). Tested: the encryption matches the official example byte for byte and an independent program decrypts it; Turn on in Chrome made a real subscription, Google's push service accepted the alerts, and the queue, pause, off and gone device paths work; no console errors on any page for S-001 and S-007.
 * 🟨 Phone alerts on a real phone: not seen yet on an actual Android phone or iPhone, because the keys are not on the live server. Needs the CEO (or IT) to make the keys with php api/tools/vapid_keys.php, paste them into config.php, run the site on HTTPS, then turn alerts on from a phone and press Send a test.
 
@@ -203,6 +210,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 ## Change log
 
 Every change that moves an item is written here, newest first.
+
+* 2026-12-16: Daily polish pass (sections 2, 3, 4, 10, 12): bulk import of people, rest days and rotas, field check in trust flags, camera only selfie, check in without signal, notices in each reader's language, automated emails with CEO rules and stop links, one "For you to do" list, CEO pulse tiles, payroll comparison and approval screen, "My work" rename and phone polish. Tested with 110 API checks and a browser walk of every role on desktop and phone in English and Arabic. Liveness and real phone tests still open.
 
 * 2026-12-16: Phone alerts (web push) built and tested (section 12), on the CEO's request that staff get alerts on the phones they install the app on. Seeing it on a real phone waits for the keys on the live server.
 * 2026-12-16: Contracts and renewal, custody register, performance reviews, training records, hiring board, end of service calculator, template editor, client contacts, documents and renewal, and commission clawback (off by default) built and tested (sections 3, 7, 11).

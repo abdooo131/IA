@@ -251,10 +251,24 @@ function audit(string $action, string $target = '', $detail = null): void {
     'detail' => $detail === null ? null : (is_string($detail) ? $detail : json_encode($detail, JSON_UNESCAPED_UNICODE)),
     'ip' => $_SERVER['REMOTE_ADDR'] ?? '']);
 }
-function notify(int $empId, string $title, string $body = '', string $link = ''): void {
+/* ---------- one text, two languages ----------
+   Every notice is written in English and Arabic and kept as "English||Arabic". The app shows the reader's language (bi() in core.js);
+   Slack, email and phone alerts pick the receiver's language (employees.lang, English by default). */
+function tx(string $en, string $ar): string { return $en . '||' . $ar; }
+function inLang(string $s, string $lang): string {
+  if (!str_contains($s, '||')) return $s;
+  $p = explode('||', $s);
+  return $lang === 'ar' ? (string) ($p[1] ?? $p[0]) : (string) $p[0];
+}
+function langOf(int $empId): string { return (string) val('SELECT lang FROM employees WHERE id = ?', [$empId]) === 'ar' ? 'ar' : 'en'; }
+/** A person's name for an English reader and for an Arabic reader. */
+function nameEn(?array $e): string { return (string) (($e['name'] ?? '') ?: ($e['name_ar'] ?? '')); }
+function nameAr(?array $e): string { return (string) (($e['name_ar'] ?? '') ?: ($e['name'] ?? '')); }
+/** $kind names the type of notice for automated email (daily.php mailKinds): payslip, sign, case, approval_wait, security, request. */
+function notify(int $empId, string $title, string $body = '', string $link = '', string $kind = ''): void {
   $nid = insert('notifications', ['employee_id' => $empId, 'title' => $title, 'body' => $body, 'link' => $link, 'created_at' => now()]);
   slackQueue($empId, $title, $body, $link);
-  if (function_exists('mailQueue')) mailQueue($empId, $title, $body, $link); // email, only for people who chose it (profile.php)
+  if (function_exists('mailQueue')) mailQueue($empId, $title, $body, $link, $kind); // email: the types the CEO set for everyone, and what each person chose (profile.php, daily.php)
   if (function_exists('pushQueue')) pushQueue($empId, $title, $body, $link, 'pos-n' . $nid); // phone alerts, sent after the answer goes out
 }
 
@@ -295,13 +309,13 @@ function slackUserId(int $empId): ?string {
 }
 function slackDM(int $empId, string $title, string $body, string $link): array {
   $uid = slackUserId($empId); if (!$uid) return ['ok' => false, 'error' => 'no_slack_user'];
-  $title = str_replace('||', ' / ', $title); $body = str_replace('||', "\n", $body); // titles kept as "English||Arabic"
+  $lang = langOf($empId); $title = inLang($title, $lang); $body = inLang($body, $lang); // in the person's own language
   $url = rtrim((string) cfg('app_url', ''), '/');
-  $text = '*' . $title . '*' . ($body !== '' ? "\n" . $body : '') . ($url && $link ? "\n<" . $url . '/' . $link . '|افتح في People of Shiply>' : '');
+  $text = '*' . $title . '*' . ($body !== '' ? "\n" . $body : '') . ($url && $link ? "\n<" . $url . '/' . $link . '|' . ($lang === 'ar' ? 'افتح في People of Shiply' : 'Open in People of Shiply') . '>' : '');
   return slackCall('chat.postMessage', ['channel' => $uid, 'text' => $text, 'unfurl_links' => 'false']);
 }
-function notifyRole(string $role, string $title, string $body = '', string $link = ''): void {
-  foreach (all('SELECT id FROM employees WHERE role = ? AND status != ?', [$role, 'left']) as $r) notify((int) $r['id'], $title, $body, $link);
+function notifyRole(string $role, string $title, string $body = '', string $link = '', string $kind = ''): void {
+  foreach (all('SELECT id FROM employees WHERE role = ? AND status != ?', [$role, 'left']) as $r) notify((int) $r['id'], $title, $body, $link, $kind);
 }
 
 /* ---------- misc ---------- */
@@ -328,7 +342,7 @@ function haversine(float $lat1, float $lng1, float $lat2, float $lng2): float {
 }
 function publicEmployee(array $e, ?array $viewer = null): array {
   $out = $e;
-  unset($out['pin_hash'], $out['activation_code'], $out['activation_at'], $out['totp_secret'], $out['totp_backup'], $out['totp_last']);
+  unset($out['pin_hash'], $out['activation_code'], $out['activation_at'], $out['totp_secret'], $out['totp_backup'], $out['totp_last'], $out['mail_token']);
   $out['two_step'] = !empty($e['totp_on']); unset($out['totp_on']);
   $own = $viewer && (int) $viewer['id'] === (int) $e['id']; // people always see their own pay and plan
   if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan']);

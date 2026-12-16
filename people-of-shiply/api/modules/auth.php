@@ -27,7 +27,7 @@ function loginFailed(string $code): void {
     $e = one('SELECT id, code, name, name_ar FROM employees WHERE UPPER(code) = ? AND status != ?', [strtoupper($code), 'left']);
     audit('account_locked', $code);
     if ($e) {
-      notify((int) $e['id'], 'Your account was locked for 15 minutes||حسابك اتقفل 15 دقيقة', 'Someone typed a wrong password 5 times. If it was not you, tell HR now.||حد كتب رقم سري غلط 5 مرات. لو مش انت كلم الموارد البشرية فورا.', '#/me');
+      notify((int) $e['id'], 'Your account was locked for 15 minutes||حسابك اتقفل 15 دقيقة', 'Someone typed a wrong password 5 times. If it was not you, tell HR now.||حد كتب رقم سري غلط 5 مرات. لو مش انت كلم الموارد البشرية فورا.', '#/me', 'security');
       foreach (all("SELECT id FROM employees WHERE role = 'hr' AND status != 'left' AND id != ?", [$e['id']]) as $h)
         notify((int) $h['id'], 'Sign in locked: ' . $e['name'] . ' (' . $e['code'] . ')||دخول متقفل: ' . ($e['name_ar'] ?: $e['name']) . ' (' . $e['code'] . ')', '5 wrong passwords. It opens by itself after 15 minutes, or unlock it from their page.||5 مرات رقم سري غلط. هيفتح لوحده بعد 15 دقيقة، أو افتحه من صفحته.', '#/people/' . $e['id']);
     }
@@ -158,7 +158,7 @@ function a_twoStepLogin(): array {
     unset($hashes[$i]);
     update('employees', (int) $e['id'], ['totp_backup' => json_encode(array_values($hashes))]);
     audit('two_step_backup_used', $e['code'], ['left' => count($hashes)]);
-    notify((int) $e['id'], 'A backup code was used to sign in||اتستخدم كود احتياطي في الدخول', count($hashes) . ' backup codes left. If it was not you, tell HR now.||فاضل ' . count($hashes) . ' أكواد احتياطية. لو مش انت كلم الموارد البشرية فورا.', '#/me');
+    notify((int) $e['id'], 'A backup code was used to sign in||اتستخدم كود احتياطي في الدخول', count($hashes) . ' backup codes left. If it was not you, tell HR now.||فاضل ' . count($hashes) . ' أكواد احتياطية. لو مش انت كلم الموارد البشرية فورا.', '#/me', 'security');
     loginOk($e); return a_load();
   }
   loginFailed((string) $e['code']);
@@ -182,7 +182,7 @@ function a_twoStepReset(): array {
   if ($u['role'] !== 'ceo' && in_array($e['role'], PRIVILEGED_ROLES, true)) fail('ceo_only', 403);
   update('employees', (int) $e['id'], ['totp_secret' => null, 'totp_on' => 0, 'totp_backup' => null, 'totp_last' => 0]);
   audit('two_step_reset', $e['code']);
-  notify((int) $e['id'], 'Your two step sign in was reset||الدخول بخطوتين اتعمله إعادة ضبط', 'Set it up again at your next sign in. If you did not ask for this, tell the CEO.||هتظبطه تاني أول ما تدخل. لو مش انت اللي طلبت ده كلم المدير التنفيذي.', '#/me');
+  notify((int) $e['id'], 'Your two step sign in was reset||الدخول بخطوتين اتعمله إعادة ضبط', 'Set it up again at your next sign in. If you did not ask for this, tell the CEO.||هتظبطه تاني أول ما تدخل. لو مش انت اللي طلبت ده كلم المدير التنفيذي.', '#/me', 'security');
   return [];
 }
 
@@ -195,7 +195,7 @@ function a_resetStart(): array {
   if ($e && !empty($e['pin_hash'])) {
     $alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; $c = ''; for ($i = 0; $i < 8; $i++) $c .= $alpha[random_int(0, strlen($alpha) - 1)];
     $r = ['ok' => false];
-    try { $r = slackDM((int) $e['id'], 'People of Shiply: password reset code', "Your code: $c\nIt works once, within 30 minutes. If you did not ask for it, tell HR.\nكود تغيير الرقم السري: $c\nبيشتغل مرة واحدة خلال 30 دقيقة. لو مش انت اللي طلبته كلم الموارد البشرية.", ''); } catch (Throwable $x) { error_log('[pos reset] ' . $x->getMessage()); }
+    try { $r = slackDM((int) $e['id'], tx('People of Shiply: password reset code', 'People of Shiply: كود تغيير الرقم السري'), tx("Your code: $c\nIt works once, within 30 minutes. If you did not ask for it, tell HR.", "كود تغيير الرقم السري: $c\nبيشتغل مرة واحدة خلال 30 دقيقة. لو مش انت اللي طلبته كلم الموارد البشرية."), ''); } catch (Throwable $x) { error_log('[pos reset] ' . $x->getMessage()); }
     if (!empty($r['ok'])) {
       q('UPDATE password_resets SET used_at = ? WHERE employee_id = ? AND used_at IS NULL', [time(), $e['id']]);
       q('INSERT INTO password_resets (employee_id, code_hash, created_at, expires_at, tries) VALUES (?, ?, ?, ?, 0)', [$e['id'], password_hash($c, PASSWORD_DEFAULT), time(), time() + 1800]);
@@ -219,7 +219,7 @@ function a_resetFinish(): array {
   update('employees', (int) $e['id'], ['pin_hash' => password_hash($pin, PASSWORD_DEFAULT)]);
   throttleClear(acctKey((string) $e['code']));
   audit('password_reset', $e['code']);
-  notify((int) $e['id'], 'Your password was changed||الرقم السري بتاعك اتغير', 'Changed with a reset code sent on Slack. If it was not you, tell HR now.||اتغير بكود اتبعت على سلاك. لو مش انت كلم الموارد البشرية فورا.', '#/me');
+  notify((int) $e['id'], 'Your password was changed||الرقم السري بتاعك اتغير', 'Changed with a reset code sent on Slack. If it was not you, tell HR now.||اتغير بكود اتبعت على سلاك. لو مش انت كلم الموارد البشرية فورا.', '#/me', 'security');
   return ['done' => true];
 }
 
@@ -291,6 +291,7 @@ function a_changePin(): array {
   update('employees', (int) $u['id'], ['pin_hash' => password_hash($new, PASSWORD_DEFAULT)]);
   unset($_SESSION['fp']); // this session stays open with the new password; other sessions end
   audit('pin_changed', $u['code']);
+  notify((int) $u['id'], tx('Your password was changed', 'الرقم السري بتاعك اتغير'), tx('If this was not you, tell HR right away.', 'لو مش انت اللي غيرته، كلم الموارد البشرية فورا'), '#/me', 'security');
   return [];
 }
 
@@ -338,6 +339,7 @@ function tick(): void {
   try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
+  try { if (function_exists('mailDigest')) mailDigest(); } catch (Throwable $e) { error_log('[pos tick digest] ' . $e->getMessage()); }
   if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }
 function a_cron(): array {

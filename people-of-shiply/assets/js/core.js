@@ -12,7 +12,7 @@ const DICT = {
   save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
   approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
   // menu
-  g_me: ['شغلي', 'My work'], g_team: ['الفريق', 'Team'], g_sales: ['المبيعات', 'Sales'], g_people: ['الموظفين', 'People'], g_admin: ['الإدارة', 'Admin'],
+  g_me: ['مساحتي', 'My space'], g_team: ['الفريق', 'Team'], g_sales: ['المبيعات', 'Sales'], g_people: ['الموظفين', 'People'], g_admin: ['الإدارة', 'Admin'],
   m_home: ['الرئيسية', 'Home'], m_att: ['حضوري', 'My attendance'], m_req: ['طلباتي', 'My requests'], m_file: ['ملفي', 'My file'], m_docs: ['مستنداتي', 'My documents'],
   m_pol: ['السياسات', 'Policies'], m_appr: ['الموافقات', 'Approvals'], m_team: ['فريقي', 'My team'], m_offers: ['العروض والعقود', 'Offers & contracts'],
   m_crm: ['العملاء المحتملين', 'Leads & pipeline'], m_slips: ['قسائم المرتب', 'Payslips'],
@@ -40,7 +40,7 @@ const DICT = {
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
   lr_embassy: ['خطاب سفارة', 'Embassy letter'], lr_insurance_statement: ['بيان تأميني', 'Insurance statement'],
   role_employee: ['موظف', 'Employee'], role_hr: ['موارد بشرية', 'HR'], role_finance: ['مالية', 'Finance'], role_sales: ['مبيعات', 'Sales'], role_sales_manager: ['مدير مبيعات', 'Sales manager'], role_ceo: ['الرئيس التنفيذي', 'CEO'], role_admin: ['مسؤول النظام', 'Admin'], role_account_manager: ['مدير حسابات', 'Account manager'],
-  m_mymonth: ['شهري', 'My month'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'], m_cases: ['القضايا والجزاءات', 'Cases and penalties'],
+  m_mymonth: ['شغلي', 'My work'], m_restdays: ['أيام الراحة', 'Rest days'], m_import: ['استيراد موظفين', 'Import people'], m_ladder: ['الدرجات والمسارات', 'Grades and ladders'], m_cases: ['القضايا والجزاءات', 'Cases and penalties'],
   ws_verbal: ['لفت نظر شفهي', 'Verbal warning'], ws_written_1: ['إنذار كتابي أول', 'First written warning'], ws_written_2: ['إنذار كتابي تاني', 'Second written warning'], ws_final: ['إنذار نهائي', 'Final warning'], ws_termination: ['إنهاء خدمة', 'Termination'],
   ph_new: ['عميل جديد', 'New merchant'], ph_portfolio: ['محفظة', 'Portfolio'], ph_ended: ['خلصت المدة', 'Window over'], ph_not_shipping: ['لسه مبدأش يشحن', 'Not shipping yet'],
   wd_0: ['الأحد', 'Sunday'], wd_1: ['الاتنين', 'Monday'], wd_2: ['التلات', 'Tuesday'], wd_3: ['الأربع', 'Wednesday'], wd_4: ['الخميس', 'Thursday'], wd_5: ['الجمعة', 'Friday'], wd_6: ['السبت', 'Saturday'],
@@ -270,6 +270,7 @@ function menuItems() {
     { g: 'g_people', k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: 'org', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: 'ladder', l: 'm_ladder' },
     { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
     { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
+    { g: 'g_people', k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
     { g: 'g_people', k: 'contracts', ic: 'file', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
@@ -344,22 +345,39 @@ App.render = function () {
       <button class="iconbtn" id="bellBtn" title="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
       <button class="iconbtn" id="outBtn" title="${t('logout')}">${icon('logout')}</button>
     </header><section class="content" id="page"></section></div>
-    <nav class="bottombar" id="bottombar">${[['home', 'home', L('الرئيسية', 'Home')], ['attendance', 'clock', L('الحضور', 'Attendance')], ['requests', 'edit', L('الطلبات', 'Requests')], ['mymonth', 'star', L('شهري', 'My month')]].map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
+    <nav class="bottombar" id="bottombar">${bottomItems().map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
   $('#moreBtn').onclick = e => { e.preventDefault(); $('#menuBtn').click(); };
   $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
-  $('#outBtn').onclick = async () => { if (window.pushForget) await window.pushForget(); await api('logout').catch(() => {}); App.me = null; location.hash = ''; App.render(); };
+  $('#outBtn').onclick = async () => { if (window.pushForget) await window.pushForget(); await api('logout').catch(() => {}); App.me = null; localStorage.removeItem('pos_me'); location.hash = ''; App.render(); };
   $('#bellBtn').onclick = openNotifications;
   bindJump();
   App.go();
 };
+/** The phone bottom bar: the four pages this role opens most, then More. */
+function bottomItems() {
+  const me = App.me, r = me.role, p = me.perms || [], tracks = me.track_attendance === undefined || +me.track_attendance === 1;
+  const it = { home: ['home', 'home', L('الرئيسية', 'Home')], attendance: ['attendance', 'clock', L('الحضور', 'Attendance')], requests: ['requests', 'edit', L('الطلبات', 'Requests')],
+    mymonth: ['mymonth', 'star', L('شغلي', 'My work')], approvals: ['approvals', 'check', L('الموافقات', 'Approvals')], people: ['people', 'users', L('الموظفين', 'People')],
+    reports: ['reports', 'chart', L('التقارير', 'Reports')], crm: ['crm', 'target', L('العملاء', 'Leads')], payroll: ['payroll', 'money', L('المرتبات', 'Payroll')],
+    'company-attendance': ['company-attendance', 'calendar', L('الحضور', 'Attendance')], settings: ['settings', 'gear', L('الإعدادات', 'Settings')], team: ['team', 'users', L('فريقي', 'My team')] };
+  const own = tracks ? 'attendance' : 'requests';
+  const plan = r === 'ceo' ? ['home', 'approvals', 'people', 'reports'] : r === 'hr' ? ['home', 'approvals', 'people', 'company-attendance']
+    : r === 'finance' ? ['home', 'payroll', 'approvals', own] : r === 'admin' ? ['home', 'people', own, 'settings']
+    : r === 'sales_manager' ? ['home', 'crm', 'approvals', own] : ['sales', 'account_manager'].includes(r) ? ['home', own, 'crm', 'mymonth']
+    : me.is_manager ? ['home', own, 'team', 'approvals'] : ['home', own, tracks ? 'requests' : 'policies', 'mymonth'];
+  it.policies = ['policies', 'book', L('السياسات', 'Policies')];
+  return plan.filter(k => it[k] && (k === 'home' || pageAllowed(k))).map(k => it[k]);
+}
 App.refreshBadges = async function () {
   try { const j = await get('load'); App.csrf = j.csrf; if (!j.me) return; App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies, docs: App.badges.docs }; const nav = $('#nav'); if (nav) nav.innerHTML = menu(); const b = $('#bellBtn'); if (b) b.innerHTML = icon('bell') + (j.unread ? `<span class="dot">${j.unread}</span>` : ''); } catch { }
 };
 App.go = async function () {
   const [, name, arg] = (location.hash || '#/home').match(/^#\/([^/]+)\/?(.*)$/) || [, 'home', ''];
-  App.route = name;
+  // a message from the last page does not follow you to the next one (a refresh of the same page keeps it, e.g. "Checked in")
+  if (App.lastHash !== undefined && App.lastHash !== location.hash) $$('.toast').forEach(x => x.remove());
+  App.lastHash = location.hash; App.route = name;
   const nav = $('#nav'); if (nav) nav.innerHTML = menu();
   document.querySelectorAll('#bottombar a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === name));
   const page = App.pages[name] || App.pages.home;
@@ -445,7 +463,11 @@ async function openNotifications() {
 /* ---------- start ---------- */
 App.start = async function () {
   window.addEventListener('hashchange', () => App.me && App.go());
-  try { const j = await get('load'); App.csrf = j.csrf; App.me = j.me; setRef(j); if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; } catch (e) { }
+  try {
+    const j = await get('load'); App.csrf = j.csrf; App.me = j.me; setRef(j); if (j.me) App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies };
+    // a small copy so check in still opens with no signal (no pay, ID or bank details are kept on the phone)
+    if (j.me) localStorage.setItem('pos_me', JSON.stringify({ me: ['id', 'code', 'name', 'name_ar', 'role', 'perms', 'is_manager', 'track_attendance', 'field_work', 'lang', 'schedule', 'shift_start', 'shift_end'].reduce((o, k) => (o[k] = j.me[k], o), {}), schedules: j.schedules })); else localStorage.removeItem('pos_me');
+  } catch (e) { if (!e.code) { const c = JSON.parse(localStorage.getItem('pos_me') || 'null'); if (c) { App.me = c.me; App.schedules = c.schedules || {}; App.offline = true; if (!location.hash || location.hash === '#/home') location.hash = '#/attendance'; } } }
   App.render();
   setInterval(() => App.me && App.refreshBadges(), 60000);
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -188,14 +188,14 @@ function a_clientNote(): array {
   if ($body === '' && ($row['next_action'] ?? '') === '' && empty($row['next_action_at'])) fail('missing_body');
   if ($body !== '') insert('client_activities', ['deal_id' => $d['id'], 'kind' => $kind, 'body' => $body, 'actor_id' => $u['id'], 'at' => now()]);
   update('deals', (int) $d['id'], $row);
-  if ($kind === 'complaint') foreach (array_unique(array_filter([(int) $d['am_id'], (int) $d['owner_id']])) as $who) if ($who !== (int) $u['id']) notify($who, 'Complaint from ' . $d['client'], mb_substr($body, 0, 140), '#/client/' . $d['id']);
+  if ($kind === 'complaint') foreach (array_unique(array_filter([(int) $d['am_id'], (int) $d['owner_id']])) as $who) if ($who !== (int) $u['id']) notify($who, tx('Complaint from ' . $d['client'], 'شكوى من ' . $d['client']), mb_substr($body, 0, 140), '#/client/' . $d['id']);
   return [];
 }
 function clientReminders(): void {
   $t = today();
   foreach (all("SELECT * FROM deals WHERE status = 'won' AND next_action_at IS NOT NULL AND next_action_at <= ? AND (next_reminded IS NULL OR next_reminded < ?)", [$t, $t]) as $d) {
     $who = (int) ($d['am_id'] ?: $d['owner_id']); if (!$who) continue;
-    notify($who, 'Client follow up: ' . $d['client'], $d['next_action'] ?: 'Check in with the client', '#/client/' . $d['id']);
+    notify($who, tx('Client follow up: ' . $d['client'], 'متابعة عميل: ' . $d['client']), $d['next_action'] ?: tx('Check in with the client', 'اطمن على العميل'), '#/client/' . $d['id']);
     update('deals', (int) $d['id'], ['next_reminded' => $t]);
   }
 }
@@ -249,7 +249,7 @@ function a_leadSave(): array {
     'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]);
   leadLog($id, 'stage', 'new');
   audit('lead_created', $num, ['company' => $row['company']]);
-  if ($owner !== (int) $u['id']) notify($owner, 'عميل محتمل جديد ليك: ' . $row['company'], $num, '#/crm/' . $id);
+  if ($owner !== (int) $u['id']) notify($owner, tx('A new lead for you: ' . $row['company'], 'عميل محتمل جديد ليك: ' . $row['company']), $num, '#/crm/' . $id);
   return ['id' => $id];
 }
 
@@ -289,7 +289,7 @@ function a_leadAssign(): array {
   $name = val('SELECT COALESCE(name_ar, name) FROM employees WHERE id = ?', [$to]);
   leadLog((int) $l['id'], 'assign', (string) $name);
   audit('lead_assigned', $l['number'], ['to' => $to]);
-  if ($to !== (int) $u['id']) notify($to, 'عميل محتمل اتحول ليك: ' . $l['company'], $l['number'], '#/crm/' . $l['id']);
+  if ($to !== (int) $u['id']) notify($to, tx('A lead was passed to you: ' . $l['company'], 'عميل محتمل اتحول ليك: ' . $l['company']), $l['number'], '#/crm/' . $l['id']);
   return [];
 }
 
@@ -349,7 +349,7 @@ function a_leadPublic(): array {
   if ($dup = leadDuplicate($row['company'], $row['phone'])) {
     leadLog((int) $dup['id'], 'note', 'Asked again through the website form (consent given ' . now() . ')' . ($msg !== '' ? ': ' . $msg : ''), 0);
     update('leads', (int) $dup['id'], ['updated_at' => now(), 'consent_at' => now()] + (in_array($dup['stage'], ['won', 'lost'], true) ? [] : ['next_action' => 'Call back: asked again on the website', 'next_action_at' => today(), 'reminded_on' => null]));
-    if ($dup['owner_id']) notify((int) $dup['owner_id'], 'Asked again on the website: ' . $dup['company'], $dup['number'], '#/crm/' . $dup['id']);
+    if ($dup['owner_id']) notify((int) $dup['owner_id'], tx('Asked again on the website: ' . $dup['company'], 'طلب تاني من الموقع: ' . $dup['company']), $dup['number'], '#/crm/' . $dup['id']);
     return ['received' => true];
   }
   $owner = (setting('crm')['auto_assign'] ?? true) ? autoOwner() : null;
@@ -358,8 +358,8 @@ function a_leadPublic(): array {
     'next_action' => 'اتصل بالعميل', 'next_action_at' => today(), 'created_at' => now(), 'updated_at' => now()]);
   leadLog($id, 'stage', 'new', 0);
   audit('lead_from_website', $num, ['company' => $row['company']]);
-  $title = 'عميل محتمل جديد من الموقع: ' . $row['company'];
-  $body = $num . ($row['monthly_volume'] ?? null ? ' · ' . $row['monthly_volume'] . ' شحنة في الشهر' : '') . ' · اتصل بيه النهارده';
+  $title = tx('A new lead from the website: ' . $row['company'], 'عميل محتمل جديد من الموقع: ' . $row['company']);
+  $body = tx($num . ($row['monthly_volume'] ?? null ? ' · ' . $row['monthly_volume'] . ' shipments a month' : '') . ' · please call them today', $num . ($row['monthly_volume'] ?? null ? ' · ' . $row['monthly_volume'] . ' شحنة في الشهر' : '') . ' · اتصل بيه النهارده');
   if ($owner) notify($owner, $title, $body, '#/crm/' . $id);
   foreach (all("SELECT id FROM employees WHERE role = 'sales_manager' AND status != 'left'") as $m) if ((int) $m['id'] !== $owner) notify((int) $m['id'], $title, $body, '#/crm/' . $id);
   return ['received' => true];
@@ -371,7 +371,7 @@ function leadReminders(): void {
   clientReminders();
   foreach (all("SELECT * FROM leads WHERE stage NOT IN ('won','lost') AND owner_id IS NOT NULL AND next_action_at IS NOT NULL AND next_action_at <= ?
     AND (reminded_on IS NULL OR reminded_on < ?)", [$t, $t]) as $l) {
-    notify((int) $l['owner_id'], ($l['next_action_at'] < $t ? 'متابعة متأخرة: ' : 'متابعة النهارده: ') . $l['company'], $l['next_action'] ?: 'تابع مع العميل', '#/crm/' . $l['id']);
+    notify((int) $l['owner_id'], tx(($l['next_action_at'] < $t ? 'Follow up overdue: ' : 'Follow up today: ') . $l['company'], ($l['next_action_at'] < $t ? 'متابعة متأخرة: ' : 'متابعة النهارده: ') . $l['company']), $l['next_action'] ?: tx('Follow up with the client', 'تابع مع العميل'), '#/crm/' . $l['id']);
     update('leads', (int) $l['id'], ['reminded_on' => $t]);
   }
   // open leads nobody has touched for a while go to the sales managers, once a week at most
@@ -381,7 +381,7 @@ function leadReminders(): void {
     $cut = date('Y-m-d H:i:s', time() - $days * 86400);
     $stale = all("SELECT number, company FROM leads WHERE stage NOT IN ('won','lost') AND updated_at < ?", [$cut]);
     if ($stale && date('N') === '7') foreach (all("SELECT id FROM employees WHERE role = 'sales_manager' AND status != 'left'") as $m)
-      notify((int) $m['id'], count($stale) . ' عميل محتمل محدش لمسهم من ' . $days . ' أيام', implode('، ', array_slice(array_column($stale, 'company'), 0, 8)), '#/crm');
+      notify((int) $m['id'], tx(count($stale) . ' leads nobody touched for ' . $days . ' days', count($stale) . ' عميل محتمل محدش لمسهم من ' . $days . ' أيام'), implode(', ', array_slice(array_column($stale, 'company'), 0, 8)), '#/crm');
   }
 }
 
@@ -417,9 +417,9 @@ function a_dealAssign(): array {
   update('deals', (int) $d['id'], ['owner_id' => $to, 'updated_at' => now()]);
   if ($d['lead_id']) update('leads', (int) $d['lead_id'], ['owner_id' => $to]);
   audit('deal_assigned', $d['number'], ['from' => (int) $d['owner_id'], 'to' => $to]);
-  if ((int) $d['owner_id'] && (int) $d['owner_id'] !== $to) notify((int) $d['owner_id'], 'Client moved from your portfolio: ' . $d['client'], 'Moved by ' . $u['name'] . '. Talk to your manager if this is a surprise.', '#/portfolio');
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Client reassigned: ' . $d['client'], 'Moved by ' . $u['name'], '#/deals/' . $d['id']);
-  if ($to !== (int) $u['id']) notify($to, 'عميل اتحول لمحفظتك: ' . $d['client'], $d['contract_no'] ?: $d['number'], '#/deals/' . $d['id']);
+  if ((int) $d['owner_id'] && (int) $d['owner_id'] !== $to) notify((int) $d['owner_id'], tx('A client moved from your portfolio: ' . $d['client'], 'عميل اتنقل من محفظتك: ' . $d['client']), tx('Moved by ' . nameEn($u) . '. Talk to your manager if this is a surprise.', 'نقله ' . nameAr($u) . '. كلم مديرك لو ده مفاجأة ليك'), '#/portfolio');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Client reassigned: ' . $d['client'], 'عميل اتنقل: ' . $d['client']), tx('Moved by ' . nameEn($u), 'نقله ' . nameAr($u)), '#/deals/' . $d['id']);
+  if ($to !== (int) $u['id']) notify($to, tx('A client joined your portfolio: ' . $d['client'], 'عميل اتحول لمحفظتك: ' . $d['client']), $d['contract_no'] ?: $d['number'], '#/deals/' . $d['id']);
   return [];
 }
 
@@ -427,7 +427,7 @@ function a_dealAssign(): array {
 function a_slackTest(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   if (!cfg('slack_token')) fail('no_slack_token');
-  $r = slackDM((int) $u['id'], 'People of Shiply', 'رسالة تجربة: Slack شغال.', '#/home');
+  $r = slackDM((int) $u['id'], 'People of Shiply', tx('Test message: Slack is working.', 'رسالة تجربة: Slack شغال.'), '#/home');
   if (empty($r['ok'])) fail('slack_' . ($r['error'] ?? 'error'));
   return [];
 }

@@ -171,6 +171,7 @@ function pushSafeText(string $s): bool {
 }
 function pushPayload(int $empId, string $title, string $body, string $link, string $tag): string {
   $lang = (string) val('SELECT lang FROM employees WHERE id = ?', [$empId]) ?: 'en';
+  $title = inLang($title, $lang); $body = inLang($body, $lang); // the stored text keeps both languages; the phone shows the person's own
   $hidden = $lang === 'ar' ? 'افتح People of Shiply علشان تشوف التفاصيل' : 'Open People of Shiply to see the details';
   if (!pushSafeText($title)) { $title = $lang === 'ar' ? 'تنبيه جديد' : 'New alert'; $body = $hidden; }
   elseif (!pushSafeText($body)) $body = $hidden;

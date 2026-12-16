@@ -238,10 +238,15 @@ function createRequest(string $type, int $empId, array $data, ?int $by = null): 
   return $id;
 }
 function notifyStep(int $id, string $step, string $type, array $emp): void {
-  $title = 'طلب محتاج موافقتك: ' . typeLabelAr($type) . ' · ' . ($emp['name_ar'] ?: $emp['name']);
-  if (str_starts_with($step, 'manager:')) notify((int) substr($step, 8), $title, '', '#/approvals');
-  else notifyRole($step, $title, '', '#/approvals');
+  $title = tx('A request is waiting for you: ' . typeLabelEn($type) . ' · ' . nameEn($emp), 'طلب محتاج موافقتك: ' . typeLabelAr($type) . ' · ' . nameAr($emp));
+  $body = tx('Please have a look when you can; a quick answer helps your colleague plan.', 'بص عليه أول ما تقدر، الرد السريع بيساعد زميلك يخطط');
+  if (str_starts_with($step, 'manager:')) notify((int) substr($step, 8), $title, $body, '#/approvals');
+  else notifyRole($step, $title, $body, '#/approvals');
   notifyDelegates($step, (int) $emp['id'], $title, '#/approvals');
+}
+function typeLabelEn(string $t): string {
+  return ['leave' => 'Leave', 'overtime' => 'Overtime', 'advance' => 'Salary advance', 'letter' => 'Letter', 'correction' => 'Attendance correction', 'expense' => 'Expense claim',
+    'wfh' => 'Work from home', 'early_leave' => 'Early leave', 'probation' => 'Probation decision', 'deal' => 'Client deal approval', 'payroll' => 'Payroll approval'][$t] ?? $t;
 }
 function typeLabelAr(string $t): string {
   return ['leave' => 'إجازة', 'overtime' => 'وقت إضافي', 'advance' => 'سلفة', 'letter' => 'خطاب', 'correction' => 'تصحيح حضور', 'expense' => 'مصروفات',
@@ -308,7 +313,7 @@ function a_requestAct(): array {
   $emp = employeeRow((int) $r['employee_id']);
   if ($action === 'rejected') {
     update('requests', (int) $r['id'], ['status' => 'rejected', 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
-    if ($r['type'] !== 'probation') notify((int) $r['employee_id'], 'طلبك اترفض: ' . typeLabelAr($r['type']), $note, '#/requests');
+    if ($r['type'] !== 'probation') notify((int) $r['employee_id'], tx('Your request was not approved: ' . typeLabelEn($r['type']), 'طلبك اترفض: ' . typeLabelAr($r['type'])), $note, '#/requests', 'request');
     audit('request_rejected', $r['type'] . '#' . $r['id']);
     if ($r['type'] === 'deal') dealDecided($r, 'rejected');
     if ($r['type'] === 'payroll') payrollDecided($r, 'rejected');
@@ -324,7 +329,7 @@ function a_requestAct(): array {
   update('requests', (int) $r['id'], ['status' => 'approved', 'step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
   audit('request_approved', $r['type'] . '#' . $r['id']);
   applyRequest($r['type'], $data, $emp, (int) $r['id']);
-  if ($r['type'] !== 'probation') notify((int) $r['employee_id'], 'طلبك اتوافق عليه: ' . typeLabelAr($r['type']), '', '#/requests');
+  if ($r['type'] !== 'probation') notify((int) $r['employee_id'], tx('Good news: your request was approved: ' . typeLabelEn($r['type']), 'خبر حلو: طلبك اتوافق عليه: ' . typeLabelAr($r['type'])), '', '#/requests', 'request');
   return ['status' => 'approved'];
 }
 
@@ -354,13 +359,13 @@ function applyRequest(string $type, array $d, array $emp, int $reqId): void {
         // confirmed at once by the approval chain; the letter is the paperwork that follows
         if ($emp['status'] === 'probation') { update('employees', (int) $emp['id'], ['status' => 'active']); audit('probation_confirmed', $emp['code'], ['request' => $reqId]); }
         issueDocument('probation_confirmation', (int) $emp['id'], [], $reqId);
-        notifyRole('hr', 'اطبع خطاب تثبيت ' . ($emp['name_ar'] ?: $emp['name']) . ' وارفع النسخة الموقعة', '', '#/people/' . $emp['id']);
+        notifyRole('hr', tx('Print the confirmation letter for ' . nameEn($emp) . ' and upload the signed copy', 'اطبع خطاب تثبيت ' . nameAr($emp) . ' وارفع النسخة الموقعة'), '', '#/people/' . $emp['id']);
       } else {
         // decided after probation_end: the last day cannot be in the past
         $last = max(today(), (string) ($emp['probation_end'] ?: today()));
         if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$emp['id']])) createChecklist('offboarding', (int) $emp['id'], $last);
         update('employees', (int) $emp['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));
-        notifyRole('hr', 'إنهاء خلال فترة الاختبار: ' . ($emp['name_ar'] ?: $emp['name']), 'آخر يوم ' . $last, '#/people/' . $emp['id']);
+        notifyRole('hr', tx('Ending during probation: ' . nameEn($emp), 'إنهاء خلال فترة الاختبار: ' . nameAr($emp)), tx('Last day ' . $last, 'آخر يوم ' . $last), '#/people/' . $emp['id']);
       }
       break;
   }
@@ -377,8 +382,8 @@ function a_requestCancel(): array {
   insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => 'cancelled', 'note' => '', 'at' => now()]);
   if ($futureLeave) {
     $who = $u['name_ar'] ?: $u['name'];
-    if (!empty($u['manager_id'])) notify((int) $u['manager_id'], $who . ' لغى إجازته', ($d['from'] ?? '') . ' → ' . ($d['to'] ?? '') . '. الرصيد رجعله.', '#/requests/' . $r['id']);
-    notifyRole('hr', $who . ' لغى إجازة معتمدة', ($d['from'] ?? '') . ' → ' . ($d['to'] ?? ''), '#/requests/' . $r['id']);
+    if (!empty($u['manager_id'])) notify((int) $u['manager_id'], tx(nameEn($u) . ' cancelled their leave', $who . ' لغى إجازته'), tx(($d['from'] ?? '') . ' → ' . ($d['to'] ?? '') . '. The days went back to their balance.', ($d['from'] ?? '') . ' → ' . ($d['to'] ?? '') . '. الرصيد رجعله.'), '#/requests/' . $r['id']);
+    notifyRole('hr', tx(nameEn($u) . ' cancelled an approved leave', $who . ' لغى إجازة معتمدة'), ($d['from'] ?? '') . ' → ' . ($d['to'] ?? ''), '#/requests/' . $r['id']);
   }
   if ($r['type'] === 'deal') dealDecided($r, 'cancelled');
   if ($r['type'] === 'payroll') payrollDecided($r, 'cancelled');

@@ -122,7 +122,7 @@ function a_paperUpload(): array {
   audit('paper_uploaded', $e['code'], ['paper' => $key]);
   if ($id === (int) $u['id'])
     foreach (all("SELECT id FROM employees WHERE role IN ('hr','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r)
-      notify((int) $r['id'], 'Paper to check: ' . $type['label'], $e['code'] . ' · ' . $e['name'], '#/papers/emp/' . $e['id']);
+      notify((int) $r['id'], tx('Paper to check: ' . $type['label'], 'ورقة محتاجة مراجعة: ' . ($type['label_ar'] ?? $type['label'])), tx($e['code'] . ' · ' . nameEn($e), $e['code'] . ' · ' . nameAr($e)), '#/papers/emp/' . $e['id']);
   return ['papers' => papersOf($e)];
 }
 
@@ -148,7 +148,7 @@ function a_paperCheck(): array {
   if ((int) $p['employee_id'] === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403);
   need($p['scan_status'] === 'uploaded' || $p['scan_status'] === 'accepted', 'wrong_status', 409);
   $e = employeeRow((int) $p['employee_id']);
-  $label = ''; foreach (paperTypes() as $t) if ($t['key'] === $p['pkey']) $label = $t['label'];
+  $label = $labelAr = ''; foreach (paperTypes() as $t) if ($t['key'] === $p['pkey']) { $label = $t['label']; $labelAr = $t['label_ar'] ?? $t['label']; }
   if (arg('ok')) {
     update('employee_papers', (int) $p['id'], ['scan_status' => 'accepted', 'checked_at' => now(), 'checked_by' => $u['id'], 'reject_reason' => null]);
     // the national ID number typed by the employee and checked against the scan goes into their file
@@ -159,7 +159,7 @@ function a_paperCheck(): array {
     $why = str('reason', 300); if ($why === '') fail('missing_reason');
     update('employee_papers', (int) $p['id'], ['scan_status' => 'rejected', 'checked_at' => now(), 'checked_by' => $u['id'], 'reject_reason' => $why]);
     audit('paper_rejected', $e['code'], ['paper' => $p['pkey'], 'reason' => $why]);
-    notify((int) $e['id'], 'Please upload this paper again: ' . $label, $why, '#/papers');
+    notify((int) $e['id'], tx('Please upload this paper again: ' . $label, 'من فضلك ارفع الورقة دي تاني: ' . $labelAr), $why, '#/papers');
   }
   papersAutoTick($e);
   return ['papers' => papersOf($e)];
@@ -203,14 +203,14 @@ function papersAutoTick(array $e): void {
 /** Daily: papers expiring within 30 days, or already expired, remind the person and HR once a week. */
 function paperReminders(): void {
   $soon = date('Y-m-d', strtotime('+30 days'));
-  foreach (all("SELECT p.*, e.code, e.name FROM employee_papers p JOIN employees e ON e.id = p.employee_id WHERE e.status != 'left' AND p.fields IS NOT NULL") as $p) {
+  foreach (all("SELECT p.*, e.code, e.name, e.name_ar FROM employee_papers p JOIN employees e ON e.id = p.employee_id WHERE e.status != 'left' AND p.fields IS NOT NULL") as $p) {
     $f = json_decode((string) $p['fields'], true) ?: []; $exp = $f['expiry_date'] ?? null;
     if (!$exp || $exp > $soon) continue;
     if ($p['reminded_on'] && $p['reminded_on'] > date('Y-m-d', strtotime('-7 days'))) continue;
-    $label = $p['pkey']; foreach (paperTypes() as $t) if ($t['key'] === $p['pkey']) $label = $t['label'];
-    $what = $exp < today() ? 'expired on ' . $exp : 'expires on ' . $exp;
-    notify((int) $p['employee_id'], 'Your ' . $label . ' ' . $what, 'Please renew it and upload the new one.', '#/papers');
-    foreach (['hr', 'ceo'] as $role) notifyRole($role, 'Paper ' . ($exp < today() ? 'expired' : 'expiring') . ': ' . $p['name'], $label . ' ' . $what, '#/papers/emp/' . $p['employee_id']);
+    $label = $labelAr = $p['pkey']; foreach (paperTypes() as $t) if ($t['key'] === $p['pkey']) { $label = $t['label']; $labelAr = $t['label_ar'] ?? $t['label']; }
+    $what = $exp < today() ? 'expired on ' . $exp : 'expires on ' . $exp; $whatAr = $exp < today() ? 'انتهت في ' . $exp : 'بتنتهي في ' . $exp;
+    notify((int) $p['employee_id'], tx('Your ' . $label . ' ' . $what, $labelAr . ' بتاعتك ' . $whatAr), tx('Please renew it and upload the new one.', 'جددها وارفع الجديدة من فضلك'), '#/papers');
+    foreach (['hr', 'ceo'] as $role) notifyRole($role, tx('Paper ' . ($exp < today() ? 'expired' : 'expiring') . ': ' . $p['name'], ($exp < today() ? 'ورقة انتهت: ' : 'ورقة قربت تنتهي: ') . nameAr($p)), tx($label . ' ' . $what, $labelAr . ' ' . $whatAr), '#/papers/emp/' . $p['employee_id']);
     update('employee_papers', (int) $p['id'], ['reminded_on' => today()]);
   }
 }

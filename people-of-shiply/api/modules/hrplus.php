@@ -143,7 +143,7 @@ function a_contractSave(): array {
   if ($end && $e['hire_date'] && $end < $e['hire_date']) fail('bad_date');
   update('employees', (int) $e['id'], ['contract_end' => $end]);
   audit('contract_end_set', $e['code'], ['from' => $e['contract_end'], 'to' => $end]);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Contract end date changed: ' . $e['name'], ($e['contract_end'] ?: 'open') . ' → ' . ($end ?: 'open') . ' by ' . $u['name'], '#/contracts');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Contract end date changed: ' . nameEn($e), 'تاريخ نهاية العقد اتغير: ' . nameAr($e)), tx(($e['contract_end'] ?: 'open') . ' → ' . ($end ?: 'open') . ' by ' . nameEn($u), ($e['contract_end'] ?: 'مفتوح') . ' ← ' . ($end ?: 'مفتوح') . ' بواسطة ' . nameAr($u)), '#/contracts');
   return ['contract_end' => $end];
 }
 
@@ -161,8 +161,8 @@ function a_contractRenew(): array {
   update('employees', (int) $e['id'], ['contract_end' => $new]);
   insert('contract_renewals', ['employee_id' => $e['id'], 'old_end' => $old ?: null, 'new_end' => $new, 'mode' => $mode, 'document_id' => $docId, 'note' => str('note', 500), 'by_id' => $u['id'], 'at' => now()]);
   audit('contract_renewed', $e['code'], ['from' => $old, 'to' => $new, 'mode' => $mode]);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Contract renewed: ' . $e['name'], 'Until ' . $new . ' by ' . $u['name'], '#/contracts');
-  if ($e['manager_id']) notify((int) $e['manager_id'], 'Contract renewed: ' . $e['name'], 'Until ' . $new, '');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Contract renewed: ' . nameEn($e), 'العقد اتجدد: ' . nameAr($e)), tx('Until ' . $new . ' by ' . nameEn($u), 'لحد ' . $new . ' بواسطة ' . nameAr($u)), '#/contracts');
+  if ($e['manager_id']) notify((int) $e['manager_id'], tx('Contract renewed: ' . nameEn($e), 'العقد اتجدد: ' . nameAr($e)), tx('Until ' . $new, 'لحد ' . $new), '');
   return ['document_id' => $docId, 'contract_end' => $new];
 }
 
@@ -175,8 +175,8 @@ function contractReminders(): void {
     if ($step === null) foreach ($days as $d) if ($left <= $d) $step = (string) $d; // the closest step that applies
     if ($step === null || !hpOnce("contract:{$e['id']}:{$e['contract_end']}:$step")) continue;
     if ($step !== 'expired') foreach ($days as $d) if ($d > (int) $step) hpOnce("contract:{$e['id']}:{$e['contract_end']}:$d"); // nobody gets two at once
-    $title = $left < 0 ? 'Contract expired: ' . $e['name'] : 'Contract ends in ' . $left . ' days: ' . $e['name'];
-    $body = ($left < 0 ? 'Ended on ' : 'Fixed term contract ends on ') . $e['contract_end'] . '. Renew it or plan the last day.';
+    $title = $left < 0 ? tx('Contract expired: ' . nameEn($e), 'العقد خلص: ' . nameAr($e)) : tx('Contract ends in ' . $left . ' days: ' . nameEn($e), 'العقد بيخلص بعد ' . $left . ' يوم: ' . nameAr($e));
+    $body = tx(($left < 0 ? 'Ended on ' : 'Fixed term contract ends on ') . $e['contract_end'] . '. Renew it or plan the last day.', ($left < 0 ? 'خلص في ' : 'العقد محدد المدة بيخلص في ') . $e['contract_end'] . '. جدده أو رتب آخر يوم.');
     foreach ($hr as $w) if ($w !== (int) $e['id']) notify($w, $title, $body, '#/contracts');
     if ($e['manager_id'] && !in_array((int) $e['manager_id'], $hr, true)) notify((int) $e['manager_id'], $title, $body, '');
   }
@@ -243,7 +243,7 @@ function a_assetHandOver(): array {
   $id = insert('asset_custody', ['asset_id' => $a['id'], 'employee_id' => $e['id'], 'out_on' => $on, 'out_condition' => $cond, 'out_by' => $u['id'], 'created_at' => now()]);
   update('assets', (int) $a['id'], ['status' => 'assigned']);
   audit('asset_handed_over', $e['code'], ['asset' => $a['tag'] ?: $a['serial'], 'condition' => $cond]);
-  notify((int) $e['id'], 'Please confirm what you received: ' . ($a['name'] ?: $a['type']), ($a['tag'] ?: $a['serial']) . ' · ' . $cond, '#/assets');
+  notify((int) $e['id'], tx('Please confirm what you received: ' . ($a['name'] ?: $a['type']), 'من فضلك أكد إنك استلمت: ' . ($a['name'] ?: $a['type'])), ($a['tag'] ?: $a['serial']) . ' · ' . $cond, '#/assets');
   return ['id' => $id];
 }
 function a_assetReturn(): array {
@@ -332,8 +332,8 @@ function a_reviewCycleSave(): array {
   $cid = insert('review_cycles', ['name' => $name, 'kind' => $kind, 'due' => $due, 'competencies' => json_encode(hp('competencies'), JSON_UNESCAPED_UNICODE), 'status' => 'open', 'created_by' => $u['id'], 'created_at' => now()]);
   foreach ($people as $e) {
     $rid = insert('reviews', ['cycle_id' => $cid, 'employee_id' => $e['id'], 'manager_id' => $e['manager_id'], 'status' => 'self']);
-    notify((int) $e['id'], 'Your review: please write your self review', $name . ' · due ' . $due, '#/reviews/' . $rid);
-    notify((int) $e['manager_id'], 'Review to write for ' . $e['name'], $name . ' · due ' . $due, '#/reviews/' . $rid);
+    notify((int) $e['id'], tx('Your review: please write your self review', 'تقييمك: اكتب تقييمك لنفسك'), tx($name . ' · due ' . $due, $name . ' · آخر ميعاد ' . $due), '#/reviews/' . $rid);
+    notify((int) $e['manager_id'], tx('A review to write for ' . nameEn($e), 'تقييم محتاج تكتبه لـ ' . nameAr($e)), tx($name . ' · due ' . $due, $name . ' · آخر ميعاد ' . $due), '#/reviews/' . $rid);
   }
   audit('review_cycle_opened', $name, ['people' => count($people), 'kind' => $kind]);
   return ['id' => $cid, 'people' => count($people)];
@@ -352,7 +352,7 @@ function a_reviewSelf(): array {
   if ($self['achievements'] === '') fail('missing_achievements');
   update('reviews', (int) $r['id'], ['self_review' => json_encode($self, JSON_UNESCAPED_UNICODE), 'self_at' => now(), 'status' => 'manager']);
   audit('review_self_written', $u['code'], ['review' => (int) $r['id']]);
-  if ($r['manager_id']) notify((int) $r['manager_id'], 'Self review ready: ' . $u['name'], 'Your part of the review is next.', '#/reviews/' . $r['id']);
+  if ($r['manager_id']) notify((int) $r['manager_id'], tx('Self review ready: ' . nameEn($u), 'التقييم الذاتي جاهز: ' . nameAr($u)), tx('Your part of the review is next.', 'دورك انت في التقييم'), '#/reviews/' . $r['id']);
   return [];
 }
 function a_reviewManager(): array {
@@ -372,7 +372,7 @@ function a_reviewManager(): array {
   if ($row['strengths'] === '' || $row['grow'] === '' || $row['goals'] === '') fail('missing_text');
   update('reviews', (int) $r['id'], $row);
   audit('review_written', (string) val('SELECT code FROM employees WHERE id = ?', [$r['employee_id']]), ['review' => (int) $r['id'], 'overall' => $overall]);
-  notify((int) $r['employee_id'], 'Your review is ready to read', $c['name'], '#/reviews/' . $r['id']);
+  notify((int) $r['employee_id'], tx('Your review is ready to read', 'تقييمك جاهز تقراه'), $c['name'], '#/reviews/' . $r['id']);
   return [];
 }
 function a_reviewAck(): array {
@@ -464,11 +464,12 @@ function a_trainingDelete(): array {
 }
 function trainingReminders(): void {
   $soon = date('Y-m-d', strtotime('+' . (int) hp('training_remind_days') . ' days'));
-  foreach (all("SELECT t.*, e.name AS emp FROM trainings t JOIN employees e ON e.id = t.employee_id WHERE e.status != 'left' AND t.cert_expiry IS NOT NULL AND t.cert_expiry != '' AND t.cert_expiry <= ?", [$soon]) as $t) {
+  foreach (all("SELECT t.*, e.name AS emp, e.name_ar AS emp_ar FROM trainings t JOIN employees e ON e.id = t.employee_id WHERE e.status != 'left' AND t.cert_expiry IS NOT NULL AND t.cert_expiry != '' AND t.cert_expiry <= ?", [$soon]) as $t) {
     if ($t['reminded_on'] && $t['reminded_on'] > date('Y-m-d', strtotime('-7 days'))) continue;
     $what = $t['cert_expiry'] < today() ? 'expired on ' . $t['cert_expiry'] : 'expires on ' . $t['cert_expiry'];
-    notify((int) $t['employee_id'], 'Your certificate ' . $what . ': ' . $t['name'], 'Renew it and upload the new certificate.', '#/training');
-    notifyRole('hr', 'Certificate ' . $what . ': ' . $t['emp'], $t['name'], '#/training/emp/' . $t['employee_id']);
+    $whatAr = $t['cert_expiry'] < today() ? 'انتهت في ' . $t['cert_expiry'] : 'بتنتهي في ' . $t['cert_expiry'];
+    notify((int) $t['employee_id'], tx('Your certificate ' . $what . ': ' . $t['name'], 'شهادتك ' . $whatAr . ': ' . $t['name']), tx('Renew it and upload the new certificate.', 'جددها وارفع الشهادة الجديدة'), '#/training');
+    notifyRole('hr', tx('Certificate ' . $what . ': ' . $t['emp'], 'شهادة ' . $whatAr . ': ' . ($t['emp_ar'] ?: $t['emp'])), $t['name'], '#/training/emp/' . $t['employee_id']);
     update('trainings', (int) $t['id'], ['reminded_on' => today()]);
   }
 }
@@ -509,7 +510,7 @@ function a_openingSave(): array {
   $row = ['title' => $title, 'job_key' => $jk ?: null, 'department_id' => (int) arg('department_id', 0) ?: null, 'hires' => max(1, min(100, (int) arg('hires', 1))), 'hiring_manager_id' => $mgr, 'notes' => str('notes', 2000)];
   $st = str('status', 20); if (in_array($st, ['open', 'closed', 'filled'], true)) $row['status'] = $st;
   if ($id) { openingRow($id); update('job_openings', $id, $row); }
-  else { $id = insert('job_openings', $row + ['status' => 'open', 'created_by' => $u['id'], 'created_at' => now()]); if ($mgr && $mgr !== (int) $u['id']) notify($mgr, 'You are the hiring manager: ' . $title, 'Candidates will show on the hiring board.', '#/hiring'); }
+  else { $id = insert('job_openings', $row + ['status' => 'open', 'created_by' => $u['id'], 'created_at' => now()]); if ($mgr && $mgr !== (int) $u['id']) notify($mgr, tx('You are the hiring manager: ' . $title, 'انت مدير التعيين: ' . $title), tx('Candidates will show on the hiring board.', 'المرشحين هيظهروا في لوحة التعيين'), '#/hiring'); }
   audit('opening_saved', $title, $row);
   return ['id' => $id];
 }
@@ -590,7 +591,7 @@ function a_candidateOffer(): array {
   update('candidates', (int) $c['id'], ['offer' => json_encode($offer, JSON_UNESCAPED_UNICODE), 'stage' => 'offer', 'updated_at' => now()]);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => 'offer', 'author_id' => $u['id'], 'at' => now()]);
   audit('offer_made', 'CAND-' . $c['id'], ['basic' => $offer['basic'], 'allowances' => $offer['allowances']]);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Offer made: ' . $c['name'], $offer['title'] . ' · ' . ($offer['basic'] + $offer['allowances']) . ' EGP', '#/hiring/c/' . $c['id']);
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Offer made: ' . $c['name'], 'عرض شغل اتبعت: ' . $c['name']), tx($offer['title'] . ' · ' . ($offer['basic'] + $offer['allowances']) . ' EGP', $offer['title'] . ' · ' . ($offer['basic'] + $offer['allowances']) . ' جنيه'), '#/hiring/c/' . $c['id']);
   return ['offer' => $offer];
 }
 /** Hired: create the employee through the same rules as adding a person by hand (CEO alerts, pay rules), and start onboarding. */
@@ -836,7 +837,7 @@ function renewalReminders(): void {
     if ($step === null || !hpOnce("renewal:{$d['id']}:{$d['renewal_date']}:$step")) continue;
     if ($step !== 'passed') foreach ($days as $x) if ($x > (int) $step) hpOnce("renewal:{$d['id']}:{$d['renewal_date']}:$x");
     $who = array_unique(array_filter(array_merge([(int) $d['am_id']], $sms)));
-    foreach ($who as $w) notify((int) $w, ($left < 0 ? 'Client contract renewal date passed: ' : 'Client contract renews in ' . $left . ' days: ') . $d['client'], 'Renewal date ' . $d['renewal_date'], '#/client/' . $d['id']);
+    foreach ($who as $w) notify((int) $w, tx(($left < 0 ? 'Client contract renewal date passed: ' : 'Client contract renews in ' . $left . ' days: ') . $d['client'], ($left < 0 ? 'ميعاد تجديد عقد العميل عدى: ' : 'عقد العميل بيتجدد بعد ' . $left . ' يوم: ') . $d['client']), tx('Renewal date ' . $d['renewal_date'], 'ميعاد التجديد ' . $d['renewal_date']), '#/client/' . $d['id']);
   }
 }
 
@@ -878,8 +879,8 @@ function a_clientMark(): array {
   insert('client_marks', ['deal_id' => $d['id'], 'kind' => $kind, 'note' => $note, 'months' => $n, 'clawback_month' => $cm, 'marked_by' => $u['id'], 'marked_at' => now()]);
   audit('client_marked', $d['number'], ['kind' => $kind, 'clawback_months' => $n, 'month' => $cm]);
   if ($n > 0) foreach (array_unique(array_filter([(int) $d['owner_id'], (int) $d['am_id']])) as $w)
-    notify($w, 'Commission clawback: ' . $d['client'], 'Marked as ' . ($kind === 'left' ? 'left' : 'not paying') . '. Commission paid for it in the last ' . $n . ' months comes back in the ' . $cm . ' payroll.', '#/client/' . $d['id']);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'Client marked ' . $kind . ': ' . $d['client'], 'By ' . $u['name'] . ($n ? ', clawback ' . $n . ' months' : ''), '#/client/' . $d['id']);
+    notify($w, tx('Commission clawback: ' . $d['client'], 'استرجاع عمولة: ' . $d['client']), tx('Marked as ' . ($kind === 'left' ? 'left' : 'not paying') . '. Commission paid for it in the last ' . $n . ' months comes back in the ' . $cm . ' payroll.', 'اتعلم عليه ' . ($kind === 'left' ? 'إنه مشي' : 'إنه مش بيدفع') . '. العمولة اللي اتصرفت عليه في آخر ' . $n . ' شهور هترجع في مرتبات ' . $cm . '.'), '#/client/' . $d['id']);
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Client marked ' . $kind . ': ' . $d['client'], 'عميل اتعلم عليه: ' . $d['client']), tx('By ' . nameEn($u) . ($n ? ', clawback ' . $n . ' months' : ''), 'بواسطة ' . nameAr($u) . ($n ? '، استرجاع ' . $n . ' شهور' : '')), '#/client/' . $d['id']);
   return ['clawback_month' => $cm];
 }
 /** Called by payLine(): commission this person was paid for a marked merchant in the N months before the clawback month,

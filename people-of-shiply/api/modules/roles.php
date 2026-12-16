@@ -94,8 +94,9 @@ function a_personPerms(): array {
   update('employees', (int) $e['id'], ['extra_perms' => $want ? json_encode($want) : null]);
   audit('person_perms_changed', $e['code'], ['from' => $old, 'to' => $want]);
   $added = array_diff($want, $old); $removed = array_diff($old, $want);
-  if ($added || $removed) notify((int) $e['id'], 'Your access in People of Shiply changed',
-    ($added ? 'Added: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $added)) . '. ' : '') . ($removed ? 'Removed: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $removed)) . '.' : ''), '#/home');
+  if ($added || $removed) notify((int) $e['id'], tx('Your access in People of Shiply changed', 'صلاحياتك في People of Shiply اتغيرت'),
+    tx(($added ? 'Added: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $added)) . '. ' : '') . ($removed ? 'Removed: ' . implode(', ', array_map(fn($k) => PERM_INFO[$k][0], $removed)) . '.' : ''),
+      ($added ? 'اتضاف: ' . implode('، ', array_map(fn($k) => PERM_INFO[$k][1], $added)) . '. ' : '') . ($removed ? 'اتشال: ' . implode('، ', array_map(fn($k) => PERM_INFO[$k][1], $removed)) . '.' : '')), '#/home');
   return a_roles();
 }
 
@@ -110,7 +111,7 @@ function a_roleSet(): array {
   if ((in_array($to, PRIVILEGED_ROLES, true) || in_array($e['role'], PRIVILEGED_ROLES, true)) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   update('employees', (int) $e['id'], ['role' => $to]);
   audit('employee_updated', $e['code'], ['role' => [$e['role'], $to]]);
-  notify((int) $e['id'], 'دورك في النظام اتغير', ROLE_INFO[$to][1] . ' · ' . ROLE_INFO[$to][0], '#/home');
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'تغيير دور: ' . ($e['name_ar'] ?: $e['name']), ROLE_INFO[$e['role']][0] . ' → ' . ROLE_INFO[$to][0], '#/roles');
+  notify((int) $e['id'], tx('Your role in the system changed', 'دورك في النظام اتغير'), tx(ROLE_INFO[$to][0], ROLE_INFO[$to][1]), '#/home');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Role change: ' . nameEn($e), 'تغيير دور: ' . nameAr($e)), tx(ROLE_INFO[$e['role']][0] . ' → ' . ROLE_INFO[$to][0], ROLE_INFO[$e['role']][1] . ' ← ' . ROLE_INFO[$to][1]), '#/roles');
   return a_roles();
 }
