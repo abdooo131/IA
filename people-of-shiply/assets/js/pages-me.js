@@ -159,7 +159,11 @@ App.pages.attendance = async (el) => {
     $('#accTxt').innerHTML = acc ? (acc > maxAcc ? `⚠️ ${L(`الموقع دقته ±${acc} متر بس. قرب من شباك أو اطلع برا، وشغل الموقع الدقيق في إعدادات التليفون. تقدر تسجل برضه، وهيتعلم للموارد البشرية.`, `Your location is only accurate to ±${acc} m. Step near a window or outside and turn on precise location in your phone settings. You can still check in; HR will see it was rough.`)}` : L(`دقة الموقع ±${acc} متر`, `Location accurate to ±${acc} m`)) : '';
     $('#punchBtn').disabled = !ok;
   };
-  if (!navigator.geolocation) { $('#geoTxt').textContent = L('الجهاز ده مش بيدعم تحديد الموقع', 'This device has no location'); }
+  if (td.test_mode && td.sites.length) { // laptop testing only (config location_test_mode): no location needed
+    const s0 = td.sites[0]; pos = { coords: { latitude: +s0.lat, longitude: +s0.lng, accuracy: 5 }, timestamp: Date.now() };
+    $('#ring').className = 'ring ok'; $('#geoTxt').innerHTML = `🧪 ${L('وضع التجربة على الجهاز ده: الموقع مش بيتشيك. ده مش شغال على السيرفر الحقيقي.', 'Test mode on this computer: your location is not checked. This never works on the real server.')}`;
+    $('#accTxt').textContent = ''; $('#punchBtn').disabled = false;
+  } else if (!navigator.geolocation) { $('#geoTxt').textContent = L('الجهاز ده مش بيدعم تحديد الموقع', 'This device has no location'); }
   else watch = navigator.geolocation.watchPosition(setGeo, () => { $('#ring').className = 'ring no'; $('#geoTxt').textContent = L('اسمح للتطبيق باستخدام الموقع من إعدادات المتصفح، وبعدين حدث الصفحة', 'Allow location for this site in your browser settings, then refresh the page'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   const snap = () => { const v = $('#vid'); const c = document.createElement('canvas'); const w = 480, h = Math.round(480 * (v.videoHeight / v.videoWidth || 4 / 3)); c.width = w; c.height = h; const x = c.getContext('2d'); x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); return c.toDataURL('image/jpeg', .72); };
   const stop = () => stream && stream.getTracks().forEach(tk => tk.stop());

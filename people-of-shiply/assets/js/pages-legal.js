@@ -278,12 +278,17 @@ async function lgMake(people, personId, done) {
         <h4 style="margin:6px 0">${L('الساعات الإضافية', 'Overtime')}</h4>
         <label class="hp-check"><input type="checkbox" name="overtime_eligible" ${+p.overtime_eligible ? 'checked' : ''}> ${L('بيستحق أجر ساعات إضافية', 'Paid for overtime')}</label>
         <div class="form two">${hpField('ot_day', L('نسبة النهار (فاضي = سياسة الشركة ' + s.ot_default.day + ')', 'Day rate (empty = company ' + s.ot_default.day + ')'), 'number', p.overtime_rate_day ?? '', 'min="1" max="5" step="0.05"')}${hpField('ot_night', L('نسبة الليل (فاضي = ' + s.ot_default.night + ')', 'Night rate (empty = ' + s.ot_default.night + ')'), 'number', p.overtime_rate_night ?? '', 'min="1" max="5" step="0.05"')}</div>
-        <h4 style="margin:6px 0">${L('التأمينات والمدة', 'Insurance and term')}</h4><div class="form two">${hpField('insurance_no', L('رقم التأمين', 'Insurance number'), 'text', p.insurance_no || '', 'dir="ltr"')}${hpField('insurance_date', L('تاريخ الاشتراك', 'Registered on'), 'date', p.insurance_date || '')}
-          ${hpField('end_date', L('تاريخ النهاية (للمحدد المدة والتدريب)', 'End date (fixed term, intern)'), 'date', p.contract_end || '')}</div>
+        <h4 style="margin:6px 0">${L('التأمينات والمدة', 'Insurance and term')}</h4><div class="form two">${hpField('insurance_no', L('رقم التأمين', 'Insurance number'), 'text', p.insurance_no || '', 'dir="ltr"')}${hpField('insurance_date', L('تاريخ الاشتراك (اتملى لوحده)', 'Registered on (filled for you)'), 'date', p.insurance_date || (s.dates && s.dates.other ? s.dates.other.insurance_date : ''))}
+          ${hpField('end_date', L('تاريخ النهاية (بيتحسب لوحده للمحدد المدة والتدريب والحر)', 'End date (worked out for you: fixed term, intern, freelance)'), 'date', '')}</div>
         <div class="muted small">${L('باقي العقد (الاسم، الرقم القومي، الوظيفة، القسم، الدرجة، البداية، نظام العمل، المكان، المدير، الاختبار، الإجازات) بيتملى من ملف الموظف.', 'The rest (name, national ID, job title, department, grade, start date, work pattern, site, manager, probation, leave) is filled from the person\'s file.')}</div>
       </div><div class="stack"><div id="mkWarn"></div><b class="small">${L('معاينة', 'Preview')}</b><div class="lg-doc" id="mkPv" dir="rtl"></div></div></div>`;
     const bind = () => $$('#mkB input, #mkB select', m).forEach(i => { i.oninput = preview; i.onchange = preview; });
     $('#mkKa', m).onclick = () => { $('#mkK', m).insertAdjacentHTML('beforeend', kRow({ key: '', target: '', weight: 0 })); bind(); };
+    // dates fill themselves from the chosen template's contract type; typing a date by hand keeps it
+    let endTouched = false; const endI = $('#mkB [name=end_date]', m), tplS = $('#mkB [name=template_id]', m);
+    const autoEnd = () => { if (endTouched || !endI || !tplS) return; const tp = s.templates.find(x => String(x.id) === tplS.value); const d = tp && s.dates && s.dates[tp.ctype]; endI.value = d && d.end_date ? d.end_date : ''; };
+    if (endI) endI.addEventListener('input', () => { endTouched = true; });
+    autoEnd(); if (tplS) tplS.addEventListener('change', autoEnd);
     bind(); preview();
   };
   $('#mkP', m).onchange = () => load().catch(fail);

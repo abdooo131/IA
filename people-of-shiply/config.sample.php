@@ -27,5 +27,7 @@ return [
   // 'vapid_private_pem' => '',
   // Phone alert services other than Google, Mozilla, Apple and Microsoft are refused unless listed here, e.g. ['push.example.com']
   // 'push_hosts' => [],
+  // Testing on a laptop only: check in and check out work without being at a site. Never true on the real server (Server check flags it).
+  'location_test_mode' => PHP_SAPI === 'cli-server' && !getenv('POS_STRICT_LOCATION'),
   'debug' => false,
 ];

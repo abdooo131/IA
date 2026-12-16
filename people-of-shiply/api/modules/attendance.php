@@ -90,7 +90,7 @@ function todayAttendance(array $u): array {
   if ($rec && $rec['in_site_id']) $rec['site'] = val('SELECT name FROM sites WHERE id = ?', [$rec['in_site_id']]);
   [$s, $e] = shiftFor($u, $day);
   return ['day' => $day, 'record' => $rec, 'shift' => [$s, $e], 'workday' => isWorkDay($day, $u), 'schedule' => scheduleOf($u), 'leave' => onLeave((int) $u['id'], $day), 'go_live' => goLive(),
-    'field_work' => (bool) $u['field_work'], 'selfie_required' => (bool) (setting('attendance')['selfie_required'] ?? true),
+    'field_work' => (bool) $u['field_work'], 'test_mode' => (bool) cfg('location_test_mode', false), 'selfie_required' => (bool) (setting('attendance')['selfie_required'] ?? true),
     'sites' => all('SELECT id, name, lat, lng, radius FROM sites WHERE active = 1')];
 }
 function a_attToday(): array { return todayAttendance(requireUser()); }
@@ -114,6 +114,8 @@ function a_punch(): array { return punchAt(requireUser(), time(), false); }
  */
 function punchAt(array $u, int $ts, bool $offline): array {
   $lat = arg('lat'); $lng = arg('lng'); $acc = (int) round((float) arg('accuracy', 0));
+  $testMode = (bool) cfg('location_test_mode', false); // laptop testing only: the location is not checked
+  if ($testMode && (!is_numeric($lat) || !is_numeric($lng)) && ($s0 = one('SELECT lat, lng FROM sites WHERE active = 1 ORDER BY id LIMIT 1'))) { $lat = $s0['lat']; $lng = $s0['lng']; $acc = 5; }
   if (!is_numeric($lat) || !is_numeric($lng)) fail('location_required');
   $lat = (float) $lat; $lng = (float) $lng;
   if (abs($lat) > 90 || abs($lng) > 180) fail('bad_location');
@@ -121,6 +123,7 @@ function punchAt(array $u, int $ts, bool $offline): array {
   foreach (all('SELECT * FROM sites WHERE active = 1') as $s) { $d = haversine($lat, $lng, (float) $s['lat'], (float) $s['lng']); if ($d < $bestD) { $bestD = $d; $best = $s; } }
   $flags = [];
   $inside = $best && $bestD <= (int) $best['radius'];
+  if ($testMode && !$inside && $best) { $inside = true; $bestD = 0; $flags[] = 'test_mode'; }
   // a rough reading that could still be inside the site is let in and flagged, never refused
   $maybe = !$inside && $best && $acc > 0 && $bestD - $acc <= (int) $best['radius'];
   $day = shiftDayFor($u, $ts);

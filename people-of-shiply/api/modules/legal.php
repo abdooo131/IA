@@ -61,7 +61,7 @@ function legalEnsure(): void {
 }
 function contractsDefaults(): array {
   return ['retention_years' => 5, 'end_remind_days' => [60, 30, 7], 'notice_remind_days' => [30, 7], 'signed_remind_every' => 3,
-    'issue_approval' => 'always', 'approval_salary_limit' => 0, 'pay_day' => 'the last working day of each month', 'pay_day_ar' => 'آخر يوم عمل في كل شهر'];
+    'issue_approval' => 'always', 'approval_salary_limit' => 0, 'term_months_fixed' => 12, 'term_months_intern' => 3, 'term_months_freelance' => 6, 'term_months_outside' => 12, 'pay_day' => 'the last working day of each month', 'pay_day_ar' => 'آخر يوم عمل في كل شهر'];
 }
 function cset(string $k) { $s = setting('contracts') ?: []; return $s[$k] ?? contractsDefaults()[$k]; }
 
@@ -283,12 +283,13 @@ function a_cregOutsideSave(): array {
   $id = (int) arg('id', 0); $old = $id ? one('SELECT * FROM outside_contracts WHERE id = ?', [$id]) : null;
   if ($id && !$old) fail('not_found', 404);
   $type = str('ctype', 20); if (!in_array($type, OUTSIDE_TYPES, true)) fail('bad_type');
-  $row = ['ctype' => $type, 'title' => str('title', 200), 'party' => str('party', 200), 'party_ar' => str('party_ar', 200), 'start_on' => hpDate('start_on', false), 'end_on' => hpDate('end_on', false),
+  $row = ['ctype' => $type, 'title' => str('title', 200), 'party' => str('party', 200), 'party_ar' => str('party_ar', 200), 'start_on' => hpDate('start_on', false) ?: today(), 'end_on' => hpDate('end_on', false),
     'auto_renew' => arg('auto_renew') ? 1 : 0, 'notice_days' => max(0, min(365, (int) arg('notice_days', 0))), 'value' => max(0, (float) arg('value', 0)),
     'currency' => in_array(str('currency', 8), ['EGP', 'USD', 'EUR', 'SAR', 'AED'], true) ? str('currency', 8) : 'EGP', 'notes' => mb_substr(trim((string) arg('notes', '')), 0, 3000),
     'updated_by' => $u['id'], 'updated_at' => now()];
   if ($row['title'] === '') fail('missing_title');
   if ($row['party'] === '' && $row['party_ar'] === '') fail('missing_party');
+  if (!$row['end_on'] && !arg('open_ended') && (int) cset('term_months_outside') > 0) $row['end_on'] = date('Y-m-d', strtotime(addMonths($row['start_on'], (int) cset('term_months_outside')) . ' -1 day'));
   if ($row['start_on'] && $row['end_on'] && $row['end_on'] < $row['start_on']) fail('bad_range');
   foreach (['owner_id', 'our_signer_id'] as $k) { $v = (int) arg($k, 0); if ($v && !val("SELECT COUNT(*) FROM employees WHERE id = ? AND status != 'left' AND role != 'legal'", [$v])) fail('bad_employee'); $row[$k] = $v ?: null; }
   $dep = (int) arg('department_id', 0); $row['department_id'] = $dep && val('SELECT COUNT(*) FROM departments WHERE id = ?', [$dep]) ? $dep : null;
@@ -488,7 +489,7 @@ function a_ctplGet(): array {
     'used' => (int) val('SELECT COUNT(*) FROM documents WHERE template_version_id IN (SELECT id FROM contract_template_versions WHERE template_id = ?)', [$t['id']])];
 }
 function ctplPlaceholders(): array {
-  return array_values(array_unique(array_merge(templatePlaceholders(), ['grade', 'grade_title', 'work_pattern', 'work_pattern_ar', 'weekly_hours', 'rest_days', 'rest_days_ar', 'site_name', 'manager_name', 'manager_name_ar',
+  return array_values(array_unique(array_merge(templatePlaceholders(), ['contract_start', 'grade', 'grade_title', 'work_pattern', 'work_pattern_ar', 'weekly_hours', 'rest_days', 'rest_days_ar', 'site_name', 'manager_name', 'manager_name_ar',
     'annual_leave_days', 'notice_days', 'overtime_rate', 'overtime_rate_night', 'pay_day', 'pay_day_ar', 'transport_allowance', 'phone_allowance', 'meal_allowance', 'other_allowance', 'gross', 'insurance_deduction',
     'tax_estimate', 'net_estimate', 'insurance_no', 'insurance_date', 'on_call_day', 'on_call_day_ar', 'end_date', 'retention_years',
     'pay_table', 'overtime_clause', 'kpi_annex', 'commission_annex', 'custody_list', 'policies_list', 'papers_list', 'price_annex', 'client_name', 'party_name'])));
@@ -587,6 +588,26 @@ function ctplRank(array $e): array {
   return $out;
 }
 /** What HR sees when making a contract: the ranked templates, the salary and KPIs from the person's file and pay plan. */
+/**
+ * Dates nobody has to type. Start: the hire date for a first contract, or the day after the current contract ends for a renewal
+ * (today if that is already past). End, for fixed term, intern and freelance contracts: the start plus the term length in the
+ * contracts settings, minus one day. Insurance registration date: the one on file, else the start date.
+ */
+function ctplAutoDates(array $e, ?string $ctype, array $in = []): array {
+  $hasContract = (int) val("SELECT COUNT(*) FROM documents WHERE employee_id = ? AND tkey = 'employee_contract' AND status != 'cancelled'", [$e['id']]) > 0;
+  $start = $e['hire_date'] ?: today();
+  if ($hasContract && !empty($e['contract_end'])) { $start = date('Y-m-d', strtotime($e['contract_end'] . ' +1 day')); if ($start < today()) $start = today(); }
+  $months = match ($ctype) { 'fixed_term' => (int) cset('term_months_fixed'), 'intern' => (int) cset('term_months_intern'), 'freelance' => (int) cset('term_months_freelance'), default => 0 };
+  $end = $months > 0 ? date('Y-m-d', strtotime(addMonths($start, $months) . ' -1 day')) : null;
+  return ['start' => $start, 'end_date' => !empty($in['end_date']) ? $in['end_date'] : $end,
+    'insurance_date' => !empty($in['insurance_date']) ? $in['insurance_date'] : (($e['insurance_date'] ?? '') ?: $start)];
+}
+function ctplComplete(array $e, array $in, ?string $ctype): array {
+  $d = ctplAutoDates($e, $ctype, $in);
+  $in['end_date'] = in_array($ctype, ['fixed_term', 'intern', 'freelance'], true) ? $d['end_date'] : ($in['end_date'] ?? null);
+  $in['insurance_date'] = $d['insurance_date']; $in['contract_start'] = $d['start'];
+  return $in;
+}
 function a_ctplSuggest(): array {
   $u = requireUser(); need(ctplEdits($u));
   $e = employeeRow((int) arg('employee_id')); if ($e['role'] === 'legal') fail('bad_employee');
@@ -599,6 +620,7 @@ function a_ctplSuggest(): array {
       'overtime_eligible' => (int) ($e['overtime_eligible'] ?? 0), 'overtime_rate_day' => $e['overtime_rate_day'] ?? null, 'overtime_rate_night' => $e['overtime_rate_night'] ?? null],
     'pay' => ['basic' => (float) $e['basic'], 'allowances' => (float) $e['allowances']], 'kpis' => $kpis,
     'metrics' => array_values(array_map(fn($m) => ['key' => $m['key'], 'label' => $m['label'], 'label_ar' => $m['label_ar']], $cat)),
+    'dates' => array_map(fn($ct) => ctplAutoDates($e, $ct), ['fixed_term' => 'fixed_term', 'intern' => 'intern', 'freelance' => 'freelance', 'other' => null]),
     'band' => ctplBand($e, (float) $e['basic'] + (float) $e['allowances']), 'ot_default' => ['day' => (float) ($p['ot_day'] ?? 1.35), 'night' => (float) ($p['ot_night'] ?? 1.7)]];
 }
 /** Is the pay inside the grade band? Bands live on the grade scale (Settings); empty bands are not checked. */
@@ -656,7 +678,8 @@ function ctplFill(array $e, array $in, string $body, string $bodyEn): string {
     'meal_allowance' => money($in['meals']), 'other_allowance' => money($in['other']), 'gross' => money($gross), 'insurance_deduction' => money($ins), 'tax_estimate' => money($tax),
     'net_estimate' => money($gross - $ins - $tax), 'insured_wage' => money($insWage), 'insurance_no' => (string) ($in['insurance_no'] ?: ($e['insurance_no'] ?? '')),
     'insurance_date' => (string) ($in['insurance_date'] ?: ($e['insurance_date'] ?? '')), 'on_call_day' => $wd[(int) ($oc['day'] ?? 6)], 'on_call_day_ar' => $wdAr[(int) ($oc['day'] ?? 6)],
-    'end_date' => (string) ($in['end_date'] ?: ($e['contract_end'] ?? '')), 'contract_end' => (string) ($in['end_date'] ?: ($e['contract_end'] ?? '')), 'retention_years' => (string) cset('retention_years')];
+    'end_date' => (string) ($in['end_date'] ?: ($e['contract_end'] ?? '')), 'contract_end' => (string) ($in['end_date'] ?: ($e['contract_end'] ?? '')), 'retention_years' => (string) cset('retention_years'),
+    'contract_start' => (string) ($in['contract_start'] ?? ($e['hire_date'] ?? ''))];
   $raw = ctplRawBlocks($e, $in, $extra);
   $vars = docVars($e, $extra);
   unset($vars['number']);
@@ -718,7 +741,7 @@ function a_ctplPreview(): array {
   $e = employeeRow((int) arg('employee_id')); if ($e['role'] === 'legal') fail('bad_employee');
   $t = ctplRow((int) arg('template_id')); $v = ctplApproved($t) ?: one('SELECT * FROM contract_template_versions WHERE template_id = ? ORDER BY version DESC LIMIT 1', [$t['id']]);
   if (!$v) fail('not_found', 404);
-  $in = ctplInput($e);
+  $in = ctplComplete($e, ctplInput($e), $t['ctype']);
   return ['html' => str_replace('%%NUMBER%%', 'EMP-' . date('Y') . '-…', ctplFill($e, $in, (string) $v['body'], (string) $v['body_en'])), 'band' => ctplBand($e, $in['basic'] + $in['transport'] + $in['phone'] + $in['meals'] + $in['other']),
     'needs_approval' => ctplApprovalReason($u, $e, $in), 'approved' => $v['status'] === 'approved'];
 }
@@ -742,7 +765,7 @@ function a_ctplIssue(): array {
   if ($e['role'] === 'ceo' && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $t = ctplRow((int) arg('template_id')); if (!in_array($t['ctype'], CTPL_EMPLOYEE_TYPES, true)) fail('bad_type');
   $v = ctplApproved($t); if (!$v) fail('not_approved', 409);
-  return ctplIssueOrAsk($u, $e, $t, $v, ctplInput($e));
+  return ctplIssueOrAsk($u, $e, $t, $v, ctplComplete($e, ctplInput($e), $t['ctype']));
 }
 function ctplIssueOrAsk(array $u, array $e, array $t, array $v, array $in): array {
   if ($reason = ctplApprovalReason($u, $e, $in)) {
@@ -817,7 +840,7 @@ function a_ctplBatch(): array {
     $in = ['basic' => (float) $e['basic'], 'transport' => 0.0, 'phone' => 0.0, 'meals' => 0.0, 'other' => (float) $e['allowances'], 'insurance_no' => '', 'insurance_date' => null, 'end_date' => null,
       'overtime' => (int) ($e['overtime_eligible'] ?? 0), 'ot_day' => null, 'ot_night' => null,
       'kpis' => array_map(fn($k) => ['key' => $k['key'], 'weight' => $k['weight'], 'target' => (string) ($last[$k['key']] ?? '')], $plan['kpis'])];
-    $r = ctplIssueOrAsk($u, $e, $t, $v, $in);
+    $r = ctplIssueOrAsk($u, $e, $t, $v, ctplComplete($e, $in, $t['ctype']));
     $out[] = ['id' => $id, 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'template' => $t['name'], 'template_ar' => $t['name_ar']] + $r;
   }
   audit('contract_batch', 'contracts', ['count' => count($ids)]);

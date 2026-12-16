@@ -37,6 +37,7 @@ function serverChecks(?string $baseUrl = null): array {
     $val = in_array($k, ['seed_demo', 'debug', 'mail_log'], true) ? (empty($CFG[$k]) ? 'off' : 'ON') : ($has ? 'set' : 'empty');
     $out[] = opsCheck('cfg_' . $k, $state, 'config key ' . $k, 'مفتاح الإعدادات ' . $k, $val);
   }
+  if (cfg('location_test_mode') && PHP_SAPI !== 'cli-server') $out[] = opsCheck('location_test_mode', 'bad', 'Location test mode is on: anyone can check in from anywhere. Set location_test_mode to false in config.php', 'وضع تجربة الموقع شغال: أي حد يقدر يسجل حضور من أي مكان. خلي location_test_mode قيمتها false في config.php', 'on');
   if (file_exists($data . '/FIRST_LOGIN.txt')) $out[] = opsCheck('first_login_file', 'warn', 'Delete data/FIRST_LOGIN.txt after the first sign in', 'امسح data/FIRST_LOGIN.txt بعد أول دخول', 'present');
   // background jobs and backups
   $t = setting('last_tick_at');

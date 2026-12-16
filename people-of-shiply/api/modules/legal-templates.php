@@ -33,10 +33,10 @@ function ctBuild(array $o): array {
     '<p>The employee works for the company as <b>{{title}}</b> in the {{department}} department, grade {{grade}} ({{grade_title}}), reporting to {{manager_name}}.</p>'
     . '<p>Main place of work: {{site_name}}. The company may move the employee to another branch or site in the same or a nearby governorate when the work needs it, without lowering pay and covering any extra travel cost.</p>', true));
   // 2. term and probation
-  if ($o['fixed']) $add(ctA($n, '<p>مدة هذا العقد محددة، تبدأ في {{hire_date}} وتنتهي في {{end_date}}، ويجوز تجديدها باتفاق مكتوب. إذا استمر الطرفان في تنفيذ العقد بعد انتهاء مدته، أو تكرر تجديده، قد يعتبر العقد غير محدد المدة بحسب القانون.</p>',
-    '<p>This is a fixed term contract from {{hire_date}} to {{end_date}}. It may be renewed in writing. If both parties carry on after the end date, or it is renewed several times, the law may treat it as open ended.</p>', true));
-  elseif ($o['intern']) $add(ctA($n, '<p>هذا عقد تدريب لمدة محددة تبدأ في {{hire_date}} وتنتهي في {{end_date}}، الغرض منه اكتساب الطرف الثاني الخبرة العملية تحت إشراف {{manager_name_ar}}، ولا يترتب عليه التزام بالتعيين بعد انتهائه.</p>',
-    '<p>This is a training contract from {{hire_date}} to {{end_date}} so the trainee gains practical experience under {{manager_name}}. It carries no promise of a job when it ends.</p>', true));
+  if ($o['fixed']) $add(ctA($n, '<p>مدة هذا العقد محددة، تبدأ في {{contract_start}} وتنتهي في {{end_date}}، ويجوز تجديدها باتفاق مكتوب. إذا استمر الطرفان في تنفيذ العقد بعد انتهاء مدته، أو تكرر تجديده، قد يعتبر العقد غير محدد المدة بحسب القانون.</p>',
+    '<p>This is a fixed term contract from {{contract_start}} to {{end_date}}. It may be renewed in writing. If both parties carry on after the end date, or it is renewed several times, the law may treat it as open ended.</p>', true));
+  elseif ($o['intern']) $add(ctA($n, '<p>هذا عقد تدريب لمدة محددة تبدأ في {{contract_start}} وتنتهي في {{end_date}}، الغرض منه اكتساب الطرف الثاني الخبرة العملية تحت إشراف {{manager_name_ar}}، ولا يترتب عليه التزام بالتعيين بعد انتهائه.</p>',
+    '<p>This is a training contract from {{contract_start}} to {{end_date}} so the trainee gains practical experience under {{manager_name}}. It carries no promise of a job when it ends.</p>', true));
   else $add(ctA($n, '<p>هذا العقد ' . $o['kind_ar'] . '، ويبدأ من {{hire_date}}.</p>', '<p>This contract is ' . $o['kind_en'] . ' and starts on {{hire_date}}.</p>'));
   if (!$o['intern']) $add(ctA($n, '<p>يخضع الطرف الثاني لفترة اختبار مدتها {{probation_months}} شهور تنتهي في {{probation_end}}، لا تزيد عن الحد القانوني، ولا يجوز تعيينه تحت الاختبار أكثر من مرة لدى الطرف الأول.</p>',
     '<p>The employee is on probation for {{probation_months}} months ending {{probation_end}}, not longer than the legal limit, and may not be put on probation twice by the company.</p>', true));
@@ -109,7 +109,7 @@ function ctFreelance(): array {
   $n = 0; $A = []; $E = [];
   foreach ([
     ['<p>يقدم الطرف الثاني للطرف الأول خدمات {{title}} بصفته مقدم خدمة مستقل، وليس عاملا لدى الطرف الأول، ولا تربطهما علاقة تبعية.</p>', '<p>The second party provides {{title}} services as an independent service provider, not an employee; there is no employment relationship.</p>', true],
-    ['<p>مدة العقد من {{hire_date}} إلى {{end_date}}، ويجوز تجديدها باتفاق مكتوب.</p>', '<p>The contract runs from {{hire_date}} to {{end_date}} and may be renewed in writing.</p>', false],
+    ['<p>مدة العقد من {{contract_start}} إلى {{end_date}}، ويجوز تجديدها باتفاق مكتوب.</p>', '<p>The contract runs from {{contract_start}} to {{end_date}} and may be renewed in writing.</p>', false],
     ['<p>المقابل: {{total}} جنيه شهريا أو بحسب ملحق الأسعار، يصرف بعد تقديم ما يثبت أداء الخدمة، ويتحمل الطرف الثاني ضرائبه وتأميناته بصفته المستقلة.</p>', '<p>Fee: {{total}} EGP a month or as the price annex says, paid against proof of the service; the second party handles their own tax and insurance as an independent provider.</p>', true],
     ['<p>إذا تضمنت الخدمة تحصيل نقدية من العملاء يلتزم الطرف الثاني بتوريدها كاملة في نفس اليوم، ويتحمل قيمة أي عجز أو فقد للشحنات يثبت أنه بسببه.</p>', '<p>If the service includes collecting cash from customers, the second party hands it in fully the same day and bears any shortage or lost parcel proven to be their fault.</p>', true],
     ['<p>السرية وحماية البيانات وفقا لقانون حماية البيانات الشخصية المصري، أثناء العقد وبعده.</p>', '<p>Confidentiality and data protection under the Egyptian Personal Data Protection Law, during and after the contract.</p>', true],
