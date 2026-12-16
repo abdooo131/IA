@@ -147,6 +147,18 @@ function a_mailboxSuggest(): array {
   return ['domain' => mailDomain(), 'enabled' => mailcowReady(), 'has_email' => (string) $e['email'] !== '', 'email' => $e['email'] ?: null,
     'mail_status' => $e['mail_status'] ?? null, 'suggestions' => (string) $e['email'] === '' && $e['status'] !== 'left' ? mailSuggestions($e) : []];
 }
+/** Work email fields: only the first part is typed; the domain is fixed. Says whether that address is free.
+    Anyone signed in may ask (a person changing their own work email asks HR to confirm it anyway). */
+function a_mailboxCheck(): array {
+  requireUser();
+  $local = strtolower(trim((string) arg('local', '')));
+  $domain = mailDomain(); $address = $local . '@' . $domain;
+  $out = ['domain' => $domain, 'local' => $local, 'address' => $local === '' ? '' : $address, 'valid' => $local !== '' && mailLocalValid($local), 'taken' => false];
+  if (!$out['valid']) return $out;
+  $out['taken'] = mailTakenHere($address, (int) arg('employee_id', 0));
+  if (!$out['taken'] && mailcowReady()) { try { $out['taken'] = mailcowExists($address); } catch (Throwable $ex) { $out['server_unknown'] = true; } }
+  return $out;
+}
 /** HR presses "Create email": the mailbox is made on mailcow and saved as the work email. Nothing is saved when it fails. */
 function a_mailboxCreate(): array {
   $u = requireUser(); need(canManageMailboxes($u));

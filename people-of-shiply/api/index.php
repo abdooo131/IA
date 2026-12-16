@@ -120,7 +120,7 @@ $ROUTES = [
   'assetsCsv' => ['a_assetsCsv', true, false], 'assetHistory' => ['a_assetHistory', true, false], 'assetIssueSave' => ['a_assetIssueSave', true, true], 'assetIssueFile' => ['a_assetIssueFile', true, false],
   'assetIssueDecide' => ['a_assetIssueDecide', true, true],
   // company mailboxes on Shiply's mail server (modules/mailbox.php): recommended addresses, Create email, people without a work email
-  'mailboxSuggest' => ['a_mailboxSuggest', true, false], 'mailboxCreate' => ['a_mailboxCreate', true, true], 'mailboxMissing' => ['a_mailboxMissing', true, false],
+  'mailboxSuggest' => ['a_mailboxSuggest', true, false], 'mailboxCreate' => ['a_mailboxCreate', true, true], 'mailboxMissing' => ['a_mailboxMissing', true, false], 'mailboxCheck' => ['a_mailboxCheck', true, false],
 ];
 
 try {

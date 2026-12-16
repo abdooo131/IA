@@ -63,14 +63,16 @@ function contactsDialog(e, c, done) {
     <label class="check full"><input type="checkbox" name="whatsapp_same" ${c.whatsapp_same !== false ? 'checked' : ''}> ${L('الواتساب على نفس الموبايل الأساسي', 'WhatsApp is on the primary mobile')}</label>
     <label class="f" id="waBox">${L('رقم الواتساب', 'WhatsApp number')}<input class="i num" dir="ltr" inputmode="tel" name="whatsapp" value="${esc(c.whatsapp_same === false ? c.whatsapp || '' : '')}"></label>
     <label class="f">${L('الإيميل الشخصي', 'Personal email')}<input class="i" dir="ltr" type="email" name="personal_email" value="${esc(c.personal_email || '')}"></label>
-    <label class="f">${L('إيميل الشغل', 'Work email')}<input class="i" dir="ltr" type="email" name="email" value="${esc(c.work_email || '')}"></label>
+    ${workEmailField(c.pending_email || c.work_email)}
     ${hr ? `<label class="f">${L('موبايل الشركة (لو مفيش خط متسجل في العهدة)', 'Company phone (when no SIM is tracked in custody)')}<input class="i num" dir="ltr" inputmode="tel" name="company_phone" value="${esc(c.company_phone_manual || '')}"></label>` : ''}
     <label class="f full">${L('العنوان', 'Address')}<textarea class="i" name="address" rows="2">${esc(c.address || '')}</textarea></label>
     <p class="muted small full" style="margin:0">${c.is_self ? L('الموبايل والعنوان بيتغيروا على طول. إيميل الشغل الجديد بيستنى تأكيد الموارد البشرية لأن الإشعارات بتروح عليه. أرقامك الشخصية بتشوفها انت والموارد البشرية والرئيس التنفيذي بس.', 'Mobiles and address change right away. A new work email waits for HR, because notices go there. Only you, HR and the CEO see your personal numbers.') : L('كل تغيير بيتسجل في سجل التغييرات.', 'Every change is kept in the change log.')}</p></div>`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
   const wa = () => { $('#waBox', el).hidden = $('[name=whatsapp_same]', el).checked; }; $('[name=whatsapp_same]', el).onchange = wa; wa();
+  wireWorkEmail(el, e.id);
   $('[data-go]', el).onclick = async ev => {
-    const f = formData(el); if (f.whatsapp_same) delete f.whatsapp;
+    if (!workEmailOk(el)) return;
+    const f = formData(el); if (f.whatsapp_same) delete f.whatsapp; delete f.email_local;
     busy(ev.target, true);
     try { const r = await api('contactsSave', { employee_id: e.id, contacts: f }); close();
       toast(r.pending_email ? L('اتحفظ. إيميل الشغل الجديد مستني تأكيد الموارد البشرية', 'Saved. The new work email is waiting for HR') : r.duplicates && r.duplicates.length ? L('اتحفظ. نفس الموبايل متسجل لـ ', 'Saved. The same mobile is on file for ') + r.duplicates.join(', ') : r.changed.length ? L('اتحفظ', 'Saved') : L('مفيش تغيير', 'Nothing changed'));
@@ -147,4 +149,41 @@ App.pages.contacts = async el => {
     el.appendChild(box);
     $('#dirQ', box).oninput = ev => { const q = ev.target.value.trim().toLowerCase(); $$('[data-q]', box).forEach(x => x.hidden = q && !x.dataset.q.includes(q)); };
   };
+}
+
+/* Work email: only the first part is typed, the domain is fixed, and the field says at once whether the address is free. */
+App.mailDomain = App.mailDomain || 'shiply-eg.com';
+function workEmailField(value) {
+  const v = String(value || '').toLowerCase(), at = v.lastIndexOf('@'), local = at > 0 ? v.slice(0, at) : v, dom = at > 0 ? v.slice(at + 1) : '';
+  return `<label class="f we-field" data-orig="${esc(v)}">${L('إيميل الشغل', 'Work email')}
+    <span class="we-in" dir="ltr"><input class="i" name="email_local" value="${esc(local)}" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="name"><span class="we-dom">@${esc(App.mailDomain)}</span></span>
+    <span class="small we-st">${dom && dom !== App.mailDomain ? esc(L('الإيميل الحالي ' + v + '، الحفظ هيخليه على ' + App.mailDomain, 'Now ' + v + '; saving moves it to ' + App.mailDomain)) : ''}</span>
+    <input type="hidden" name="email" value="${esc(v)}"></label>`;
+}
+function wireWorkEmail(root, empId) {
+  const box = $('.we-field', root); if (!box) return;
+  const inp = $('[name=email_local]', box), hid = $('[name=email]', box), st = $('.we-st', box), orig = box.dataset.orig || '';
+  let timer = 0, seq = 0;
+  const say = (txt, cls) => { st.textContent = txt; st.className = 'small we-st ' + (cls || ''); };
+  const run = async () => {
+    const local = inp.value.trim().toLowerCase(); const my = ++seq;
+    if (!local) { hid.value = ''; box.dataset.bad = ''; say(''); return; }
+    hid.value = local + '@' + App.mailDomain;
+    if (!/^[a-z]+(\.[a-z]+)*$/.test(local)) { box.dataset.bad = 'format'; say(L('حروف إنجليزي ونقط بس، من غير أرقام أو مسافات', 'English letters and dots only, no numbers or spaces'), 'bad'); return; }
+    if (hid.value === orig) { box.dataset.bad = ''; say(L('ده الإيميل الحالي', 'This is the current email'), 'muted'); return; }
+    say(L('بنشوف…', 'Checking…'), 'muted');
+    try {
+      const r = await get('mailboxCheck', { local, employee_id: empId || 0 }); if (my !== seq) return;
+      if (r.domain && r.domain !== App.mailDomain) { App.mailDomain = r.domain; $('.we-dom', box).textContent = '@' + r.domain; hid.value = local + '@' + r.domain; }
+      if (r.taken) { box.dataset.bad = 'taken'; say(L('متاخد، جرب اسم تاني', 'Taken, try another name') + ': ' + r.address, 'bad'); }
+      else { box.dataset.bad = ''; say(L('متاح', 'Available') + ': ' + r.address, 'good'); }
+    } catch (er) { if (my === seq) { box.dataset.bad = ''; say(''); } }
+  };
+  inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+  get('mailboxCheck', { local: '' }).then(r => { if (r && r.domain) { App.mailDomain = r.domain; $('.we-dom', box).textContent = '@' + r.domain; } }).catch(() => {});
+}
+/** Before saving a form with a work email field: false (and a message) when the address is not usable. */
+function workEmailOk(root) {
+  const box = $('.we-field', root); if (!box || !box.dataset.bad) return true;
+  toast(box.dataset.bad === 'taken' ? L('إيميل الشغل ده متاخد', 'That work email is taken') : L('إيميل الشغل: حروف إنجليزي ونقط بس', 'Work email: English letters and dots only'), 'err'); return false;
 }
