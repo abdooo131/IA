@@ -1,194 +1,136 @@
-# Shiply's own email server (about 50 mailboxes)
+# Company email on Zoho Mail
 
-This guide sets up company mailboxes such as name@shiply-eg.com on your own AWS server, using mailcow (free, open source, runs in Docker). People open their mail in Outlook, on their phone, or in a web page.
+Shiply's mail (name@shiply-eg.com) is hosted by Zoho Mail in its European data center. Nothing to install or run on our own servers. People of Shiply talks to Zoho in two ways: it makes and turns off mailboxes through the Zoho Mail API (HR presses Create email on a person's file), and it sends its notices through Zoho's SMTP server as people@shiply-eg.com.
 
-The server receives and keeps all mail. Every mail that leaves Shiply (from people's mailboxes and from People of Shiply's notices) is sent through Amazon SES, AWS's own mail sending service. That way you never need to open a support case to unblock port 25, and SES's good reputation helps your mail reach the inbox from day one.
+Every host name and record below was checked against Zoho's own pages on 2026-12-16. Zoho shows the exact values for your account inside the admin console too: when the two differ, use what the console shows.
 
-Replace shiply-eg.com everywhere with your real domain.
+## Step 1: sign up, in the EU data center
 
-## Before you start: three things to know
+1. Open https://www.zoho.eu/mail/ and choose a business plan (not Forever Free: it has no IMAP, POP or ActiveSync, so no Outlook).
+2. The data center is fixed when the account is made and cannot be moved later. After signing in, the address bar must show zoho.eu (mail.zoho.eu, mailadmin.zoho.eu). If it shows zoho.com, stop and start again from zoho.eu.
+3. Plan choice, from Zoho's price page (https://www.zoho.com/mail/zohomail-pricing.html, check it again before paying):
+   * Mail Lite: 5 GB or 10 GB per person, no retention.
+   * Mail Premium: 50 GB per person plus 50 GB retention storage, with Email Retention and eDiscovery. This is the plan to choose if the company must keep every mail, even ones a person deletes.
+   * Workplace Professional: 100 GB per person with retention and eDiscovery, plus Zoho's office apps.
+4. Sign up with your own name as the super admin, using shiply-eg.com as the domain.
 
-1. Use a separate server for mail, not the People of Shiply server. Mail uses the same web ports (80 and 443) and needs its own memory. Keeping them apart also means a problem in one never takes down the other.
-2. AWS blocks outgoing mail on port 25 from EC2. We do not fight that: outgoing mail goes to Amazon SES on port 587, which is open. Incoming mail on port 25 is not blocked.
-3. One small form is still needed, but it is not a support case: a new SES account starts in a test mode ("sandbox") where it can only send to addresses you verified, up to 200 a day. In the SES console you press "Request production access" and describe your use (step 4). AWS often answers within a day. Until then you can still set everything up and test with your own addresses.
+## Step 2: prove you own shiply-eg.com (GoDaddy)
 
-## Step 1: the server
+1. In the admin console (https://mailadmin.zoho.eu) open Domains, then shiply-eg.com, then Verify Domain Ownership, and choose Add a TXT record. Copy the value. It looks like zoho-verification=zb12345678.zmverify.zoho.eu
+2. In GoDaddy open My Products, then shiply-eg.com, then DNS, then Add New Record:
+   * Type TXT, Name @, Value the text you copied, TTL the lowest offered.
+3. Wait one to two hours, then press Verify TXT record in Zoho. After it says verified you may delete that TXT record.
 
-1. In the AWS console open EC2 and launch an instance:
-   * Ubuntu Server 24.04, x86_64 (mailcow does not run on ARM based Graviton types).
-   * Size: 16 GB of memory (for example t3.xlarge). mailcow's own documentation asks for at least 6 GB, recommends 8 GB for a small office, and about 16 GB for a company where many people read mail on phones. For 50 people, 16 GB is the safe choice. You can start at 8 GB (t3.large) and grow later.
-   * Disk: 100 GB gp3 to start (about 2 GB per person). You can grow it later without losing mail.
-2. Allocate an Elastic IP and attach it to the instance. Mail servers must keep the same address forever.
-3. Security group, allow inbound:
-   * 25 (mail arriving from other servers), 465 and 587 (sending from Outlook and phones), 993 (reading mail, IMAP), 143 (IMAP with STARTTLS), 4190 (mail filters), 80 and 443 (web mail and certificates).
-   * 22 (SSH) only from your own office IP.
+## Step 3: mail delivery records at GoDaddy
 
-## Step 2: DNS records (at whoever hosts your domain)
+Delete any old MX records on shiply-eg.com first (GoDaddy often adds its own). Then add:
 
-Add these. "Elastic IP" means the address from step 1.
+1. MX, Name @, Value mx.zoho.eu, Priority 10
+2. MX, Name @, Value mx2.zoho.eu, Priority 20
+3. MX, Name @, Value mx3.zoho.eu, Priority 50
+4. SPF: TXT, Name @, Value as shown in the admin console under Domains, shiply-eg.com, Email Configuration, SPF. For EU accounts it is `v=spf1 include:zohomail.eu ~all` on new setups; older EU setups show `v=spf1 include:zoho.eu ~all`, which also works. A domain may have only one SPF record: if GoDaddy already has a TXT starting with v=spf1, edit that one instead of adding a second.
+5. DKIM: in the admin console open Domains, shiply-eg.com, Email Configuration, DKIM, press Add, selector `zoho`, key 2048 bits. Copy the TXT value it makes. In GoDaddy add TXT, Name `zoho._domainkey`, Value the copied text. After an hour or so press Verify in Zoho, then make the selector the default and turn DKIM on.
+6. DMARC: TXT, Name `_dmarc`, Value `v=DMARC1; p=none; rua=mailto:postmaster@shiply-eg.com`
+   After two to four weeks of reports with no surprises, change p=none to p=quarantine.
 
-1. A record: mail.shiply-eg.com pointing to the Elastic IP.
-2. MX record: shiply-eg.com, priority 10, pointing to mail.shiply-eg.com.
-3. SPF (TXT record on shiply-eg.com): `v=spf1 include:amazonses.com -all`
-   If another service also sends mail as @shiply-eg.com (for example a newsletter tool), its include goes before -all.
-4. DMARC (TXT record on _dmarc.shiply-eg.com): `v=DMARC1; p=quarantine; rua=mailto:postmaster@shiply-eg.com`
-5. Autodiscover, so Outlook and phones set themselves up:
-   * CNAME autodiscover.shiply-eg.com to mail.shiply-eg.com
-   * CNAME autoconfig.shiply-eg.com to mail.shiply-eg.com
-6. Amazon SES adds three more records (DKIM) and two for the bounce address in step 4.
+Zoho's checker at https://www.zohomail.tools shows whether MX, SPF and DKIM are right.
 
-## Step 3: install mailcow
+## Step 4: people and shared addresses
 
-Connect to the server with SSH, then run these one at a time.
+1. Admin console, Users, Add: one user per person. You do not need to do this by hand for new hires: People of Shiply does it when HR presses Create email (step 7).
+2. Free shared addresses are aliases on someone's mailbox (Users, open the person, Mail Accounts, Email Alias, Add). Suggested:
+   * hr@ and careers@ on the HR manager.
+   * info@ on whoever answers general mail.
+   * postmaster@ on the CEO (DMARC reports arrive here).
+3. people@shiply-eg.com sends People of Shiply's notices. Make it a user of its own (one licence), not an alias, so the app password in step 8 never depends on a person who might leave.
+
+## Step 5: how staff open their mail
+
+1. In a browser: https://mail.zoho.eu
+2. On the phone: the Zoho Mail app (App Store or Google Play), sign in with the work email.
+3. Outlook or any other mail app, by IMAP. First turn IMAP on in Zoho Mail: Settings, Mail Accounts, the address, IMAP Access. Then:
+   * Incoming IMAP: imappro.zoho.eu, port 993, SSL.
+   * Outgoing SMTP: smtppro.zoho.eu, port 465 SSL (or 587 TLS), sign in required.
+   * User name: the full email address.
+   * If the person turned on two factor sign in, Outlook needs an application specific password (step 8 shows where).
+   Zoho also lists these exact servers for each person under Settings, Mail Accounts, Server Configurations Details.
+
+## Step 6: keeping mail (archiving and retention)
+
+1. A leaver's mailbox is turned off by People of Shiply (Zoho's Disable user), never deleted: the mail stays, nobody can sign in, mail sent to the address still arrives, and forwarding and group memberships are removed. An admin can turn the user on again to read it or to move it to someone else.
+2. Retention and eDiscovery come only with Mail Premium and Workplace Professional. Turn it on in the admin console under eDiscovery, then choose how long mail is kept (a number of days, or Retain forever), so mail stays even when a person deletes it. Holds keep a person's mail past that time, for example during a dispute. Zoho's guide: https://www.zoho.com/mail/help/adminconsole/ediscovery-setup.html
+3. Do not delete a leaver's user to free a licence until the mail has been kept or moved.
+
+## Step 7: connect People of Shiply to Zoho (Create email button)
+
+People of Shiply uses Zoho's API as you, the super admin. It can add users, read whether an address exists, and turn users off. It never deletes.
+
+1. Open https://api-console.zoho.eu (signed in as the super admin), press Get Started, choose Self Client, press Create, then OK. Open the Client Secret tab and keep the Client ID and Client Secret open.
+2. Open the Generate Code tab:
+   * Scope (one line, commas, no spaces):
+     `ZohoMail.organization.accounts.READ,ZohoMail.organization.accounts.CREATE,ZohoMail.organization.accounts.UPDATE,ZohoMail.accounts.READ`
+   * Time duration: 10 minutes.
+   * Description: People of Shiply.
+   * Press Create and copy the code.
+3. On your Mac, within those 10 minutes, swap the code for a refresh token. Replace the three values in capitals and run:
 
 ```bash
-sudo apt update && sudo apt upgrade -y
+curl -s -X POST https://accounts.zoho.eu/oauth/v2/token -d grant_type=authorization_code -d client_id=CLIENT_ID -d client_secret=CLIENT_SECRET -d code=CODE
+```
+
+   The answer has refresh_token (long lived, this is the one to keep) and access_token (one hour). If it says invalid_code, the code ran out: make a new one in step 2.
+4. Find the organization id (zoid): in the admin console open Organization and look for the Organization ID. If you cannot find it, use the access_token from step 3 (within the hour) and look for "zoid" in the answer:
+
+```bash
+curl -s https://mail.zoho.eu/api/accounts -H "Authorization: Zoho-oauthtoken ACCESS_TOKEN"
+```
+
+5. Put the values only in config.php on the server, never in chat, email or git:
+
+```bash
+ssh -i ~/.ssh/people-of-shiply_rsa ubuntu@13.53.233.36
 ```
 
 ```bash
-sudo apt install -y git curl
+sudo nano /var/www/people/config.php
 ```
 
-```bash
-curl -fsSL https://get.docker.com | sudo sh
-```
-
-```bash
-sudo hostnamectl set-hostname mail.shiply-eg.com
-```
-
-```bash
-cd /opt && sudo git clone https://github.com/mailcow/mailcow-dockerized
-```
-
-```bash
-cd /opt/mailcow-dockerized && sudo ./generate_config.sh
-```
-
-When it asks for the mail server name, type mail.shiply-eg.com. Accept the other defaults.
-
-```bash
-sudo docker compose pull && sudo docker compose up -d
-```
-
-After a few minutes open https://mail.shiply-eg.com/admin. The first sign in uses the default login written in the mailcow documentation. Change that password immediately and turn on two step sign in for the admin account.
-
-mailcow gets its own free HTTPS certificate (Let's Encrypt) as soon as the DNS records from step 2 point at the server.
-
-## Step 4: Amazon SES for sending
-
-Use the same AWS region for everything (for example eu-north-1, Stockholm).
-
-1. Open Amazon SES in the AWS console. Identities, Create identity, choose Domain, type shiply-eg.com.
-   * Keep "Easy DKIM" on (RSA 2048).
-   * Turn on "Use a custom MAIL FROM domain" and type bounce.shiply-eg.com.
-2. SES shows you the DNS records to add at your domain host: three CNAME records for DKIM, and for bounce.shiply-eg.com one MX record and one TXT record. Add them exactly as shown. After a few minutes the identity says Verified.
-3. Account dashboard, Request production access:
-   * Mail type: Transactional.
-   * Website: your company site.
-   * Use case to write: "Company mail for about 50 staff mailboxes at shiply-eg.com, sent through our own mail server, plus HR system notices (job offers, interview invitations, reminders). Normal business mail only, no marketing or bulk mail. Bounces and complaints are handled; every sender signs in with a password."
-   * Until it is approved you can test by verifying your own address under Identities.
-4. SMTP settings, Create SMTP credentials. AWS shows an SMTP user name and password once: save them in your password manager. They go only into mailcow and into config.php on the People of Shiply server, never into email or chat.
-5. Note the SMTP endpoint shown on the same page, for example email-smtp.eu-north-1.amazonaws.com, port 587.
-6. Point mailcow at SES:
-   * mailcow admin: Email, Configuration, Routing. Under "Sender dependent transports" add: host `[email-smtp.eu-north-1.amazonaws.com]:587`, with the SES SMTP user name and password.
-   * Email, Configuration, Domains, edit shiply-eg.com, and under Relayhost choose the SES transport you just added. Save.
-   * From now on all outgoing mail from Shiply mailboxes leaves through SES.
-
-## Step 5: add the domain and mailboxes
-
-1. In the mailcow admin page: Email, Configuration, Domains, Add domain: shiply-eg.com. Set the mailbox count to about 60 and the total size to fit the disk.
-2. Mailboxes, Add mailbox: one per person (name@shiply-eg.com), with a quota of about 2 GB each. Give each person a temporary password and ask them to change it on first sign in.
-3. Useful shared addresses: hr@, careers@ (for job applications), people@ (the address People of Shiply sends from), postmaster@ (required by the mail rules), info@. Add these as mailboxes or as aliases pointing to the right person.
-
-## Step 6: check the records
-
-1. In mailcow, Domains, press the DNS button next to shiply-eg.com. MX, A and autodiscover lines should be green. (mailcow's own DKIM and SPF lines may show red: that is expected here, because SES signs and sends your mail. Do not add mailcow's SPF over the one from step 2.)
-2. In SES, Identities, shiply-eg.com should show DKIM: Successful and MAIL FROM: Successful.
-
-## Step 7: test
-
-1. Send a mail from one of your mailboxes to a Gmail address and to an Outlook.com address. Open it there and check "show original": SPF, DKIM and DMARC should all say PASS.
-2. Use a free checker such as mail-tester.com: send a mail to the address it gives you and aim for 9 out of 10 or better.
-
-## Step 8: how people open their email
-
-* **Web page:** https://mail.shiply-eg.com/SOGo, sign in with the full email address and password. Mail, calendar and contacts are all there.
-* **Outlook on a computer:** Add account, type the email address and password. Autodiscover fills in the rest. If it asks for settings by hand:
-  * Incoming IMAP: mail.shiply-eg.com, port 993, SSL/TLS
-  * Outgoing SMTP: mail.shiply-eg.com, port 587, STARTTLS, same email and password
-* **iPhone:** Settings, Mail, Accounts, Add Account, Other, Add Mail Account, then the same settings as above.
-* **Android:** the Gmail app or the Outlook app, add account, Other (IMAP), then the same settings as above.
-
-## Step 9: connect People of Shiply
-
-People of Shiply sends its notices straight to SES with the same SMTP user from step 4 (the domain is already verified there).
-
-1. Make sure the mailbox people@shiply-eg.com exists (step 5), so replies to notices land somewhere.
-2. On the People of Shiply server, in config.php only (never in the database, the screen or git):
+   Add before the last line (`];`):
 
 ```php
-'mail_from' => 'people@shiply-eg.com',
-'smtp' => ['host' => 'email-smtp.eu-north-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'THE SES SMTP USER', 'pass' => 'THE SES SMTP PASSWORD'],
-'mail_log' => false,
+  'mail_provider' => ['type' => 'zoho', 'dc' => 'eu', 'client_id' => 'CLIENT_ID', 'client_secret' => 'CLIENT_SECRET', 'refresh_token' => 'REFRESH_TOKEN', 'zoid' => 'ZOID', 'domain' => 'shiply-eg.com', 'enabled' => true],
 ```
-
-3. In People of Shiply open Server check. The email line should be green. Then send yourself a test notice.
-
-## Step 10: backups and updates
-
-* **Backups:** mailcow has its own backup script. Run it every night with cron and copy the result to an S3 bucket, the same way the People of Shiply backup works:
-
-  First give the mail server an IAM role that may write to your backup bucket (EC2, the instance, Actions, Security, Modify IAM role), and install the AWS command line tool:
 
 ```bash
-sudo snap install aws-cli --classic
+sudo chown root:www-data /var/www/people/config.php && sudo chmod 640 /var/www/people/config.php
 ```
 
-  Then open the schedule:
+6. Test: open a person without a work email, choose an address, press Create email. The new user appears in the admin console under Users and must change the temporary password at first sign in.
 
-```bash
-sudo crontab -e
-```
+The system keeps the one hour access token in data/zoho_token.json (readable only by the web server) and gets a new one by itself. If you ever revoke the Self Client or its token, repeat steps 2, 3 and 5.
 
-Add this line (backs up everything at 3:10 every night and keeps 7 days):
+## Step 8: People of Shiply's notices through Zoho
 
-```
-10 3 * * * cd /opt/mailcow-dockerized && MAILCOW_BACKUP_LOCATION=/opt/backup ./helper-scripts/backup_and_restore.sh backup all --delete-days 7 && aws s3 sync /opt/backup s3://YOUR-BUCKET/mail-backup
-```
-
-  Also turn on daily EBS snapshots for the mail server's disk in the AWS console (Lifecycle Manager).
-* **Updates:** once a month, during a quiet hour:
-
-```bash
-cd /opt/mailcow-dockerized && sudo ./update.sh
-```
-
-## Who looks after it
-
-Running your own mail means someone checks once a week that:
-
-* the mailcow admin page shows all services green,
-* the disk is not filling up,
-* the last backup is in S3,
-* no mailbox is sending strange amounts of mail (a stolen password).
-
-That person can be your system admin. Also look at the SES dashboard once a week: the bounce and complaint rates should stay low (SES warns at 5% bounces and 0.1% complaints). The nightly backup is your safety net.
-
-## Step 11: let People of Shiply make the mailboxes
-
-People of Shiply makes a person's mailbox when HR asks for it, and turns it off when the person leaves (the mailbox and its mail are kept, never deleted). After a candidate becomes an employee, or someone is added directly, their file shows a Work email card with short suggested addresses (first name, first name and the first letter of the last name, and so on, never a number). HR or the CEO picks one or types their own and presses Create email. The temporary password shows once with a Copy button; it is not kept anywhere, and mailcow asks the person to choose their own password at the first sign in.
-
-1. In the mailcow admin page open System, Configuration, Access, API (in some versions: Configuration, API).
-2. Open the Read and write API section, turn it on, and in "Allow API access from these IPs" type only the People of Shiply server address: 13.53.233.36. Save. mailcow shows the API key: copy it straight into the next step, never into email or chat.
-3. On the People of Shiply server, in config.php only (never in the database, the screen or git):
+1. Sign in as people@shiply-eg.com at https://accounts.zoho.eu, open Security, then App Passwords, and generate one named People of Shiply. If Zoho asks, turn on two factor sign in for people@ first.
+2. In config.php on the server (same way as step 7), set:
 
 ```php
-'mailcow' => ['url' => 'https://mail.shiply-eg.com', 'api_key' => 'THE MAILCOW API KEY', 'domain' => 'shiply-eg.com', 'quota_mb' => 2048, 'enabled' => true],
+  'mail_from' => 'people@shiply-eg.com',
+  'smtp' => ['host' => 'smtppro.zoho.eu', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => 'APP_PASSWORD'],
+  'mail_log' => false,
 ```
 
-4. Open a new person's file in People of Shiply and press Create email. The mailbox should appear in the mailcow admin page under Email, Configuration, Mailboxes.
+   mail_from must be the same address as user (or one of its aliases), otherwise Zoho refuses with "553 Relaying disallowed". Port 587 with 'secure' => 'tls' also works.
+3. Test: in People of Shiply open My file, turn on email notifications for yourself, and ask a colleague to send you something that makes a notice.
 
-If mailcow is off or does not answer, hiring still works: the card says so, nothing is saved, and HR presses Create email again later. The Contacts missing page lists everyone still without a work email. If a leaver's mailbox cannot be turned off at that moment, HR is told and the system tries again by itself every few minutes. To stop it all, set 'enabled' => false.
+## Zoho pages used
 
-If the key ever leaks, delete it in mailcow (step 2), make a new one and put the new one in config.php.
+* Data centers and API hosts: https://www.zoho.com/mail/help/api/getting-started-with-api.html
+* OAuth and Self Client: https://www.zoho.com/mail/help/api/using-oauth-2.html and https://www.zoho.com/accounts/protocol/oauth/self-client/authorization-code-flow.html
+* Add user: https://www.zoho.com/mail/help/api/post-add-user-to-org.html
+* One user's details: https://www.zoho.com/mail/help/api/get-single-user.html
+* Disable user: https://www.zoho.com/mail/help/api/put-to-disable-user.html
+* Domain verification: https://www.zoho.com/mail/help/adminconsole/domain-verification.html
+* DKIM: https://www.zoho.com/mail/help/adminconsole/dkim-configuration.html
+* SMTP and IMAP: https://www.zoho.com/mail/help/zoho-smtp.html and https://www.zoho.com/mail/help/imap-access.html
+* Retention and eDiscovery: https://www.zoho.com/mail/help/adminconsole/ediscovery-setup.html

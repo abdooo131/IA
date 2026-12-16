@@ -2,7 +2,7 @@
 // People of Shiply: running the system on a server. The server check (CEO or admin), used by the page and by tools/check.php.
 declare(strict_types=1);
 
-const CONFIG_KEYS = ['db', 'timezone', 'session_idle_minutes', 'seed_demo', 'cron_key', 'app_url', 'data_key', 'slack_token', 'mail_from', 'smtp', 'mail_log', 'backup', 'vapid_public', 'vapid_private_pem', 'debug'];
+const CONFIG_KEYS = ['db', 'timezone', 'session_idle_minutes', 'seed_demo', 'cron_key', 'app_url', 'data_key', 'slack_token', 'mail_from', 'smtp', 'mail_log', 'mail_provider', 'backup', 'vapid_public', 'vapid_private_pem', 'debug'];
 
 /** One line of the check: ok, warn or bad, with what to do in both languages. */
 function opsCheck(string $key, string $state, string $en, string $ar, string $value = ''): array { return ['key' => $key, 'state' => $state, 'en' => $en, 'ar' => $ar, 'value' => $value]; }
@@ -33,7 +33,7 @@ function serverChecks(?string $baseUrl = null): array {
     $has = isset($CFG[$k]) && $CFG[$k] !== '' && $CFG[$k] !== null && $CFG[$k] !== [];
     $state = $has ? 'ok' : (in_array($k, ['data_key', 'app_url'], true) ? 'bad' : 'warn');
     if (in_array($k, ['seed_demo', 'debug', 'mail_log'], true)) $state = empty($CFG[$k]) ? 'ok' : 'bad';
-    if (in_array($k, ['slack_token', 'mail_from', 'smtp', 'cron_key', 'session_idle_minutes'], true) && !$has) $state = 'ok';
+    if (in_array($k, ['slack_token', 'mail_from', 'smtp', 'mail_provider', 'cron_key', 'session_idle_minutes'], true) && !$has) $state = 'ok';
     $val = in_array($k, ['seed_demo', 'debug', 'mail_log'], true) ? (empty($CFG[$k]) ? 'off' : 'ON') : ($has ? 'set' : 'empty');
     $out[] = opsCheck('cfg_' . $k, $state, 'config key ' . $k, 'مفتاح الإعدادات ' . $k, $val);
   }

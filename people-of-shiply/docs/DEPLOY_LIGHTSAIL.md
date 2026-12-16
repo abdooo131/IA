@@ -52,4 +52,4 @@ It gets the latest version, makes a backup on the server first, copies the files
 
 ## Email
 
-Not set yet. When Amazon SES is ready, add mail_from and smtp to config.php on the server (docs/MAIL_SERVER.md step 9).
+Company mail is on Zoho Mail. Add mail_from and smtp (Zoho SMTP with the people@ app password) to config.php on the server as in docs/MAIL_SERVER.md step 8, and mail_provider for the Create email button as in step 7.

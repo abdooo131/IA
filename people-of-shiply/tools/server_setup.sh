@@ -60,7 +60,7 @@ return array_merge(\$base, [
   'location_test_mode' => false,
   'debug' => false,
 $VAPID
-  // email: add 'mail_from' and 'smtp' here once Amazon SES is ready (docs/MAIL_SERVER.md, step 9)
+  // email: add 'mail_from', 'smtp' (Zoho SMTP) and 'mail_provider' (Zoho Mail API) here, see docs/MAIL_SERVER.md steps 7 and 8
 ]);
 PHP
   )

@@ -181,10 +181,12 @@ Every key:
 * `vapid_subject`, `vapid_public`, `vapid_private_pem`: the three lines printed by `vapid_keys.php`, for phone alerts. The private key is a secret. Never change these keys after staff have turned on alerts, or every phone has to turn them on again.
 * `slack_token`: optional, a Slack bot token (starts with `xoxb`) with the scopes `chat:write` and `users:read.email`. Then turn Slack on in Settings and send yourself the test message.
 * `smtp`: for email notices. AWS blocks normal email sending on port 25, so use a mailbox's SMTP on port 465 or 587:
+  * Zoho Mail, Shiply's choice (docs/MAIL_SERVER.md step 8): `['host' => 'smtppro.zoho.eu', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => 'an app password']`
   * Google Workspace: `['host' => 'smtp.gmail.com', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => 'an app password']`
   * Amazon SES (after verifying the domain): `['host' => 'email-smtp.eu-central-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'SES SMTP user', 'pass' => 'SES SMTP password']`
   * Any other mailbox provider: its SMTP host, port and password.
-* `mail_from`: the sender address, for example `people@shiply-eg.com`.
+* `mail_from`: the sender address, for example `people@shiply-eg.com`. With Zoho it must be the smtp user or one of its aliases.
+* `mail_provider`: the Create email button on a person's file, through the Zoho Mail API (docs/MAIL_SERVER.md step 7). Leave out until Zoho is ready.
 * `mail_log`: **`false`**. When true, emails are written to `data/mail.log` instead of being sent.
 * `backup`: `['dir' => __DIR__ . '/data/backups', 'keep_days' => 14, 'copy_to' => null]`. Part 10 sends copies off the server.
 * `push_hosts`: leave out. Phone alerts are only sent to the real push services of Google, Mozilla, Apple and Microsoft.
