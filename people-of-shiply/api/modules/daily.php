@@ -389,6 +389,7 @@ function todoFor(array $u): array {
     $add('custody', tx('Confirm you received: ' . ($c['name'] ?: $c['type']), 'أكد إنك استلمت: ' . ($c['name'] ?: $c['type'])), date('Y-m-d', strtotime($c['out_on'] . ' +3 days')), '#/assets', 4, (string) $c['tag']);
   foreach (all("SELECT id, step, issued_at FROM warnings WHERE employee_id = ? AND acked_at IS NULL AND status = 'active'", [$u['id']]) as $w)
     $add('warning', tx('Read and confirm you received: ' . warningLabelEn($w['step']), 'اقرا وأكد الاستلام: ' . warningLabelAr($w['step'])), date('Y-m-d', strtotime(substr((string) $w['issued_at'], 0, 10) . ' +3 days')), '#/mymonth', 3);
+  if (function_exists('recruitTodo')) foreach (recruitTodo($u) as [$k, $ti, $du, $li, $w, $no]) $add($k, $ti, $du, $li, $w, $no); // interviews today, scores owed, careers page approvals
   if (function_exists('pushReady') && pushReady() && !(int) val('SELECT COUNT(*) FROM push_subscriptions WHERE employee_id = ?', [$u['id']]))
     $add('alerts', tx('Turn on phone alerts so nothing waits for you', 'شغل تنبيهات التليفون علشان محدش يستناك'), null, '#/me', 8);
   if (can($u, 'attendance.all') || isManager($u)) {

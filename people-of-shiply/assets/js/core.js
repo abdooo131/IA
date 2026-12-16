@@ -273,6 +273,7 @@ function menuItems() {
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
     { g: 'g_me', k: 'hub', ic: 'compass', l: 'm_hub' }, { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'papers', ic: 'folder', l: 'm_papers' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
     { g: 'g_me', k: 'reviews', ic: 'star', l: 'm_reviews' }, { g: 'g_me', k: 'training', ic: 'book', l: 'm_training' }, { g: 'g_me', k: 'assets', ic: 'brief', l: ['admin', 'hr', 'ceo'].includes(r) ? 'm_assets' : 'm_custody' }, // HR plus
+    { g: 'g_me', k: 'interviews', ic: 'calendar', l: 'm_interviews', show: !!me.interviews }, // the interviews this person sits in (pages-hiring.js)
     { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },

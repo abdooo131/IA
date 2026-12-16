@@ -233,7 +233,7 @@ function a_load(): array {
   $out = ['csrf' => $_SESSION['csrf'], 'me' => null];
   if ($u) {
     $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(array_keys(permMap()), fn($p) => can($u, $p))),
-      'two_step_required' => twoStepRequired($u)];
+      'two_step_required' => twoStepRequired($u), 'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0];
     $out['company'] = setting('company');
     $out['levels'] = setting('levels') ?? [];
     $out['job_titles'] = setting('job_titles') ?? [];

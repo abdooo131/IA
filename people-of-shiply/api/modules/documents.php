@@ -47,7 +47,7 @@ function nextDocNumber(string $prefix): string {
 function docTitlesInLang(array $o, int $depth = 0): array {
   static $map = null;
   if ($depth > 6) return $o;
-  if ($map === null) { $map = []; try { foreach (all('SELECT tkey, title, title_ar FROM doc_templates') as $t) $map[$t['tkey']] = $t; } catch (Throwable $e) { } }
+  if ($map === null) { $map = ['offer_letter' => ['title' => 'Offer letter, accepted online', 'title_ar' => 'خطاب العرض، اتوافق عليه أونلاين']]; try { foreach (all('SELECT tkey, title, title_ar FROM doc_templates') as $t) $map[$t['tkey']] = $t; } catch (Throwable $e) { } }
   if (!$map) return $o;
   if (isset($o['tkey'], $o['title']) && is_string($o['tkey']) && isset($map[$o['tkey']]) && !isset($o['body_en'])) {
     $t = $map[$o['tkey']]; $o['title'] = readerLang() === 'ar' ? ($t['title_ar'] ?: $t['title']) : ($t['title'] ?: $t['title_ar']);

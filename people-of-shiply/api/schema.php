@@ -107,6 +107,7 @@ function migrate(): void {
   if (function_exists('pushMigrate')) pushMigrate(); // phone alerts (modules/push.php)
   if (function_exists('hubMigrate')) hubMigrate(); // policy lifecycle, categories and the knowledge hub (modules/hub.php)
   foreach (['rotaMigrate', 'dailyMigrate'] as $fn) if (function_exists($fn)) $fn();
+  if (function_exists('recruitMigrate')) recruitMigrate(); // careers page, interviews, online offer letters, candidate messages (modules/recruit.php)
   if (function_exists('overtimeMigrate')) overtimeMigrate(); // overtime in the contract, recorded automatically from attendance (modules/overtime.php) // rest days and rotas (rota.php); import, field trust, email rules, offline check ins (daily.php)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
