@@ -93,6 +93,7 @@ function a_employeeSave(): array {
       if ($old['status'] === 'probation') $row['probation_end'] = addMonths($row['hire_date'] ?? $old['hire_date'], (int) ($row['probation_months'] ?? $old['probation_months']));
     }
     update('employees', $id, $row);
+    recordScheduleChange($old, employeeRow($id), (int) $u['id']); // a new work pattern applies from today; past days keep the old one
     $changed = array_keys(array_filter($row, fn($v, $k) => (string) ($old[$k] ?? '') !== (string) $v, ARRAY_FILTER_USE_BOTH));
     audit('employee_updated', $old['code'], array_values(array_intersect($changed, ['basic', 'allowances', 'insured_wage', 'role', 'manager_id', 'title', 'bank_account', 'pay_plan', 'job_key', 'level'])) ?: $changed);
     // sensitive changes are never silent: the person and finance hear about them
@@ -116,6 +117,7 @@ function a_employeeSave(): array {
   $row['activation_code'] = newActivationCode();
   $row['created_at'] = now();
   $newId = insert('employees', $row);
+  recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
   createChecklist('onboarding', $newId, $row['hire_date']);
   audit('employee_created', $row['code']);
   if ($u['role'] !== 'ceo') notifyRole('ceo', 'New person added: ' . $row['name'], 'Added by ' . $u['name'] . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), '#/people/' . $newId);

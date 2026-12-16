@@ -220,20 +220,27 @@ function payLine(array $e, string $month, array $adjust = []): array {
   $paidDays = max(0, daysBetween($start, $end) + 1);
   if ($paidDays < $calDays) $ded[] = ['k' => 'partial_month', 'amount' => round(($calDays - $paidDays) * ($basic + $allow) / $calDays, 2), 'note' => "$paidDays/$calDays"];
   // attendance
+  $att = null;
   if ($month <= date('Y-m')) {
     $att = attSummary((int) $e['id'], $month);
-    // absence only counts from the day the company started checking in with the system
-    $goLive = (string) (val('SELECT MIN(day) FROM attendance') ?? '9999-12-31');
+    // absence only counts from the go live date the CEO set (nothing counts while it is not set)
+    $goLive = goLive() ?? '9999-12-31';
     $inRange = array_filter($att['days'], fn($d) => $d['day'] >= $start && $d['day'] <= $end && $d['day'] >= $goLive);
-    $unpaid = count(array_filter($inRange, fn($d) => $d['leave_type'] === 'unpaid'));
+    // unpaid leave costs only the working days inside the range (weekends and holidays are not charged)
+    $unpaid = count(array_filter($inRange, fn($d) => $d['state'] === 'leave' && $d['leave_type'] === 'unpaid'));
     if ($unpaid) $ded[] = ['k' => 'unpaid_leave', 'amount' => round($unpaid * $daily, 2), 'note' => $unpaid];
-    $absent = count(array_filter($inRange, fn($d) => $d['state'] === 'absent'));
-    if ($p['deduct_absence'] && $absent) $ded[] = ['k' => 'absence', 'amount' => round($absent * $daily, 2), 'note' => $absent];
+    // the penalties regulation applies only once the work rules are published, and only from the day they were
+    $rp = setting('rules_policy') ?: []; $since = !empty($rp['published']) ? (string) ($rp['published_on'] ?? '') : null;
+    $ruled = fn($d) => $since !== null && $since !== '' && $d['day'] >= $since;
+    $absentDays = array_values(array_filter($inRange, fn($d) => $d['state'] === 'absent'));
+    $absent = count($absentDays); $noShow = count(array_filter($absentDays, $ruled));
+    // the day itself is unpaid when finance deducts absence; a no show under the regulation always costs no_show_days in all
+    $unpaidAbsent = $p['deduct_absence'] ? $absent : $noShow;
+    if ($unpaidAbsent) $ded[] = ['k' => 'absence', 'amount' => round($unpaidAbsent * $daily, 2), 'note' => $unpaidAbsent];
     $pen = penalties(); $penalty = [];
-    // a no show without excuse costs no_show_days in all: the unpaid day above plus the rest as a penalty
-    if ($absent && (float) $pen['no_show_days'] > 1) $penalty[] = ['k' => 'no_show_penalty', 'amount' => round($absent * ((float) $pen['no_show_days'] - 1) * $daily, 2), 'note' => $absent . ' × ' . ((float) $pen['no_show_days'] - 1)];
+    if ($noShow && (float) $pen['no_show_days'] > 1) $penalty[] = ['k' => 'no_show_penalty', 'amount' => round($noShow * ((float) $pen['no_show_days'] - 1) * $daily, 2), 'note' => $noShow . ' × ' . ((float) $pen['no_show_days'] - 1)];
     // lateness in tiers (minutes after the start time): see settings > penalties. The first late_allowed in the month are free.
-    $lateDays = array_values(array_filter($inRange, fn($d) => $d['state'] === 'late'));
+    $lateDays = array_values(array_filter($inRange, fn($d) => $d['state'] === 'late' && $ruled($d)));
     $allowed = (int) $att['summary']['late_allowed']; $lateSum = 0.0;
     foreach ($lateDays as $i => $d) { $rate = lateRate((int) $d['late_minutes']); $amt = $i < $allowed ? 0 : round($rate * $daily, 2); $lateSum += $amt;
       $details['late'][] = ['day' => $d['day'], 'minutes' => $d['late_minutes'], 'free' => $i < $allowed, 'rate' => $rate, 'amount' => $amt]; }
@@ -251,21 +258,32 @@ function payLine(array $e, string $month, array $adjust = []): array {
     if ($s['flex']) { $details['hours'] = ['worked' => $s['hours'], 'required' => $s['hours_required']];
       $short = max(0, (float) $s['hours_required'] - (float) $s['hours']);
       if ($short > 0 && (float) $p['flex_short_hour_rate'] > 0) $ded[] = ['k' => 'short_hours', 'amount' => round($short * $hourly * (float) $p['flex_short_hour_rate'], 2), 'note' => round($short, 1)]; }
+    // working on an official holiday or the person's rest day: one extra day's pay per day by default (Egyptian Labour Law: double pay)
+    $offWorked = array_values(array_filter($inRange, fn($d) => $d['state'] === 'off' && !empty($d['worked'])));
+    $hwRate = (float) ($p['holiday_work_rate'] ?? 1.0);
+    if ($offWorked && $hwRate > 0) { $earn[] = ['k' => 'holiday_work', 'amount' => round(count($offWorked) * $hwRate * $daily, 2), 'note' => count($offWorked) . ' × ' . $hwRate];
+      $details['holiday_work'] = array_map(fn($d) => ['day' => $d['day'], 'holiday' => !empty($d['holiday'])], $offWorked); }
   }
-  // approved requests
-  foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = 'overtime' AND status = 'approved'", [$e['id']]) as $r) {
-    $d = json_decode($r['data'], true); if (!str_starts_with((string) $d['day'], $month)) continue;
-    $earn[] = ['k' => 'overtime', 'amount' => round($d['hours'] * $hourly * (float) ($d['night'] ? $p['ot_night'] : $p['ot_day']), 2), 'note' => $d['day'] . ' · ' . $d['hours'] . 'h'];
+  // approved overtime and expenses: this month's, plus any from an earlier month approved after that month's payroll was approved (paid once, shown "from <month>")
+  $paidIds = paidRequestIds($month); $paidNow = [];
+  foreach (payableRequests($e, 'overtime', $month, $paidIds) as [$id, $d, $from]) {
+    $ot = overtimeHours($e, $d);
+    if ($ot['hours'] <= 0) { $details['overtime_skipped'][] = ['day' => $d['day'], 'why' => $ot['why']]; continue; }
+    $earn[] = ['k' => 'overtime', 'amount' => round($ot['hours'] * $hourly * (float) ($d['night'] ? $p['ot_night'] : $p['ot_day']), 2), 'note' => $d['day'] . ' · ' . $ot['hours'] . 'h' . ($from ? ' · from ' . $from : ''), 'req' => $id] + ($from ? ['from' => $from] : []);
+    $paidNow[] = $id;
   }
-  $reimb = 0.0;
-  foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = 'expense' AND status = 'approved'", [$e['id']]) as $r) {
-    $d = json_decode($r['data'], true); if (str_starts_with((string) $d['day'], $month)) $reimb += (float) $d['amount'];
+  $reimb = 0.0; $lateReimb = [];
+  foreach (payableRequests($e, 'expense', $month, $paidIds) as [$id, $d, $from]) {
+    if ($from) $lateReimb[] = ['k' => 'expenses', 'amount' => round((float) $d['amount'], 2), 'note' => 'from ' . $from, 'from' => $from, 'req' => $id];
+    else $reimb += (float) $d['amount'];
+    $paidNow[] = $id;
   }
-  foreach (all("SELECT data, updated_at FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'approved'", [$e['id']]) as $r) {
-    $d = json_decode($r['data'], true); $n = max(1, (int) $d['instalments']);
-    $first = date('Y-m', strtotime(substr($r['updated_at'], 0, 7) . '-01 +1 month')); // repayments start the month after approval
-    $i = ((int) substr($month, 0, 4) * 12 + (int) substr($month, 5, 2)) - ((int) substr($first, 0, 4) * 12 + (int) substr($first, 5, 2));
-    if ($i >= 0 && $i < $n) $ded[] = ['k' => 'advance', 'amount' => round((float) $d['amount'] / $n, 2), 'note' => ($i + 1) . '/' . $n];
+  // advances: the instalment, never more than what is still owed (advances ledger); a leaver's last pay takes the whole remaining balance
+  $leaving = !empty($e['left_at']) && $e['left_at'] <= $to;
+  foreach (advanceLedger((int) $e['id'], $month) as $a) {
+    if ($a['remaining'] <= 0 || $month < $a['first_month']) continue;
+    $amt = $leaving ? $a['remaining'] : min($a['per'], $a['remaining']);
+    $ded[] = ['k' => 'advance', 'amount' => round($amt, 2), 'note' => $leaving ? 'final' : ($a['paid_count'] + 1) . '/' . $a['instalments'], 'req' => $a['id']];
   }
   foreach (shortageDeductions($e, $month, $daily) as $x) $ded[] = $x; // cash shortages decided in a case
   $comm = commissionFor($e, $month);
@@ -289,6 +307,7 @@ function payLine(array $e, string $month, array $adjust = []): array {
   $tax = $taxed ? round(egyptTax(($before - $ins) * 12, $p) / 12, 2) : 0.0;
   if ($tax) $ded[] = ['k' => 'income_tax', 'amount' => $tax];
   if ($reimb) $earn[] = ['k' => 'expenses', 'amount' => round($reimb, 2), 'note' => 'not taxed'];
+  foreach ($lateReimb as $x) $earn[] = $x;
   $gross = round(array_sum(array_column($earn, 'amount')), 2);
   $deductions = round(array_sum(array_column($ded, 'amount')), 2);
   // pay never goes below zero: anything left over is carried to next month and shown to finance
@@ -296,7 +315,76 @@ function payLine(array $e, string $month, array $adjust = []): array {
   if ($carry > 0) { $ded[] = ['k' => 'carried_forward', 'amount' => -$carry, 'note' => 'next month']; $deductions = round($deductions - $carry, 2); }
   return ['earnings' => $earn, 'deductions' => $ded, 'gross' => $gross, 'total_deductions' => $deductions, 'net' => round($gross - $deductions, 2), 'carry_forward' => $carry,
     'employer_insurance' => $taxed ? round(min((float) $e['insured_wage'], (float) $p['ins_max_wage']) * (float) $p['ins_employer_rate'], 2) : 0.0,
-    'taxed' => $taxed, 'daily_rate' => round($daily, 2), 'details' => $details];
+    'taxed' => $taxed, 'daily_rate' => round($daily, 2), 'details' => $details, 'paid_requests' => $paidNow];
+}
+
+/** Overtime and expense request ids already carried by another month's run that is sent, approved or paid (so nothing is paid twice). */
+function paidRequestIds(string $exceptMonth): array {
+  $ids = [];
+  foreach (all("SELECT l.data FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE r.status IN ('submitted', 'approved', 'paid') AND r.month != ?", [$exceptMonth]) as $l)
+    foreach ((json_decode((string) $l['data'], true)['paid_requests'] ?? []) as $id) $ids[(int) $id] = true;
+  return $ids;
+}
+/** [id, data, from month or null] for the overtime or expense requests $month's pay should carry. */
+function payableRequests(array $e, string $type, string $month, array $paidIds): array {
+  $out = [];
+  foreach (all("SELECT id, data FROM requests WHERE employee_id = ? AND type = ? AND status = 'approved' ORDER BY id", [$e['id'], $type]) as $r) {
+    if (isset($paidIds[(int) $r['id']])) continue;
+    $d = json_decode((string) $r['data'], true) ?: []; $m = substr((string) ($d['day'] ?? ''), 0, 7);
+    if ($m === $month) { $out[] = [(int) $r['id'], $d, null]; continue; }
+    // from an earlier month whose payroll was already approved or paid without it: paid now
+    if ($m !== '' && $m < $month && val("SELECT COUNT(*) FROM payroll_runs WHERE month = ? AND status IN ('approved', 'paid')", [$m])) $out[] = [(int) $r['id'], $d, $m];
+  }
+  return $out;
+}
+/** Overtime hours that can be paid: none on a day on leave or with no attendance; capped at check out minus the shift end. */
+function overtimeHours(array $e, array $d): array {
+  $day = (string) $d['day'];
+  if (onLeave((int) $e['id'], $day)) return ['hours' => 0, 'why' => 'on_leave'];
+  $r = one('SELECT check_in, check_out FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $day]);
+  if (!$r || !$r['check_in']) return ['hours' => 0, 'why' => 'no_attendance'];
+  $h = (float) $d['hours'];
+  if ($r['check_out']) {
+    [, $end] = shiftWindow($e, $day);
+    $cap = isWorkDay($day, $e) ? (strtotime($r['check_out']) - $end) / 3600 : (strtotime($r['check_out']) - strtotime($r['check_in'])) / 3600;
+    $h = min($h, max(0, floor($cap * 4) / 4)); // to the quarter hour
+  }
+  return ['hours' => $h, 'why' => $h > 0 ? null : 'no_extra_time'];
+}
+
+/** Every approved advance of one person: amount, instalment, what payroll has taken (approved or paid runs) and what is still owed. */
+function advanceLedger(int $empId, ?string $beforeMonth = null): array {
+  $taken = []; $payments = [];
+  // the ledger counts approved or paid runs; a payroll being prepared for $beforeMonth also counts earlier runs still in draft, so an instalment is never taken twice
+  $st = $beforeMonth === null ? "r.status IN ('approved', 'paid')" : 'r.month < ?';
+  foreach (all("SELECT l.data, r.month, r.status FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.employee_id = ? AND $st ORDER BY r.month", $beforeMonth === null ? [$empId] : [$empId, $beforeMonth]) as $l) {
+    foreach ((json_decode((string) $l['data'], true)['deductions'] ?? []) as $x) if (($x['k'] ?? '') === 'advance' && !empty($x['req'])) {
+      $taken[(int) $x['req']] = ($taken[(int) $x['req']] ?? 0) + (float) $x['amount'];
+      $payments[(int) $x['req']][] = ['month' => $l['month'], 'amount' => (float) $x['amount'], 'run_status' => $l['status']];
+    }
+  }
+  $out = [];
+  foreach (all("SELECT id, data, updated_at FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'approved' ORDER BY id", [$empId]) as $r) {
+    $d = json_decode((string) $r['data'], true) ?: []; $n = max(1, (int) ($d['instalments'] ?? 1)); $amt = (float) ($d['amount'] ?? 0);
+    $paid = round($taken[(int) $r['id']] ?? 0, 2);
+    $out[] = ['id' => (int) $r['id'], 'amount' => $amt, 'instalments' => $n, 'per' => round($amt / $n, 2), 'approved_at' => $r['updated_at'],
+      'first_month' => date('Y-m', strtotime(substr((string) $r['updated_at'], 0, 7) . '-01 +1 month')), // repayments start the month after approval
+      'paid' => $paid, 'paid_count' => count($payments[(int) $r['id']] ?? []), 'remaining' => max(0, round($amt - $paid, 2)), 'payments' => $payments[(int) $r['id']] ?? [], 'reason' => $d['reason'] ?? ''];
+  }
+  return $out;
+}
+/** What a person still owes on advances, in total (final settlement and last payroll). */
+function advanceRemaining(int $empId): float { return round(array_sum(array_column(advanceLedger($empId), 'remaining')), 2); }
+/** The advances ledger: finance, HR and the CEO see everyone; each person sees their own. */
+function a_advances(): array {
+  $u = requireUser();
+  $id = (int) arg('employee_id', 0);
+  $all = can($u, 'pay.view');
+  if ($id && $id !== (int) $u['id']) need($all);
+  $people = $id ? [employeeRow($id)] : ($all && arg('all') ? all("SELECT * FROM employees WHERE id IN (SELECT employee_id FROM requests WHERE type = 'advance' AND status = 'approved') ORDER BY code") : [$u]);
+  $rows = [];
+  foreach ($people as $e) foreach (advanceLedger((int) $e['id']) as $a) $rows[] = $a + ['employee_id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'left_at' => $e['left_at']];
+  return ['advances' => $rows, 'total_remaining' => round(array_sum(array_column($rows, 'remaining')), 2), 'can_all' => $all];
 }
 
 function runRow(int $id): array { $r = one('SELECT * FROM payroll_runs WHERE id = ?', [$id]); if (!$r) fail('not_found', 404); return $r; }
@@ -323,16 +411,36 @@ function computeRun(int $runId): void {
   update('payroll_runs', $runId, ['totals' => json_encode(runTotals($runId)), 'updated_at' => now()]);
 }
 
+/** A month is closed for payroll once its last day is over, unless the CEO allowed an early run for it (with a reason, audited). */
+function payrollMonthOpen(string $m): bool {
+  if ($m < date('Y-m')) return true;
+  return isset((setting('payroll_early') ?: [])[$m]);
+}
+function a_payrollEarly(): array {
+  $u = requireUser(); need(hasRole($u, 'ceo'), 'ceo_only');
+  $m = monthArg(); $reason = str('reason', 500);
+  if ($m < date('Y-m')) fail('month_ended', 409);
+  $early = setting('payroll_early') ?: [];
+  if (arg('early', 1) && !in_array((string) arg('early', 1), ['0', 'false'], true)) {
+    if ($reason === '') fail('missing_reason');
+    $early[$m] = ['by' => (int) $u['id'], 'at' => now(), 'reason' => $reason];
+    audit('payroll_early_allowed', $m, ['reason' => $reason]);
+    notifyRole('finance', 'الرئيس التنفيذي سمح بمرتبات ' . $m . ' قبل آخر الشهر', $reason, '#/payroll');
+  } else { unset($early[$m]); audit('payroll_early_withdrawn', $m); }
+  setSetting('payroll_early', $early);
+  return ['early' => $early];
+}
 function a_payrollRuns(): array {
   $u = requireUser(); need(can($u, 'pay.view'));
   $runs = all('SELECT * FROM payroll_runs ORDER BY month DESC');
   foreach ($runs as &$r) $r['totals'] = json_decode((string) $r['totals'], true);
-  return ['runs' => $runs, 'can_run' => can($u, 'pay.run'), 'next' => date('Y-m')];
+  return ['runs' => $runs, 'can_run' => can($u, 'pay.run'), 'next' => prevMonth(date('Y-m')), 'early' => setting('payroll_early') ?: [], 'can_early' => hasRole($u, 'ceo')];
 }
 function a_payrollCreate(): array {
   $u = requireUser(); need(can($u, 'pay.run'));
   $m = monthArg();
   if (val('SELECT COUNT(*) FROM payroll_runs WHERE month = ?', [$m])) fail('month_exists', 409);
+  if (!payrollMonthOpen($m)) fail('month_not_ended', 409); // late absences and the merchant upload would be missed
   $id = insert('payroll_runs', ['month' => $m, 'status' => 'draft', 'created_by' => $u['id'], 'created_at' => now(), 'updated_at' => now()]);
   computeRun($id);
   audit('payroll_created', $m);
@@ -373,6 +481,7 @@ function a_payrollAdjust(): array {
 function a_payrollSubmit(): array {
   $u = requireUser(); need(can($u, 'pay.run'));
   $r = runRow((int) arg('id')); need($r['status'] === 'draft', 'wrong_status', 409);
+  if (!payrollMonthOpen($r['month'])) fail('month_not_ended', 409);
   computeRun((int) $r['id']);
   q('UPDATE payroll_lines SET bank_account = (SELECT bank_account FROM employees WHERE employees.id = payroll_lines.employee_id) WHERE run_id = ?', [$r['id']]);
   $t = runTotals((int) $r['id']);

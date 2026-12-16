@@ -30,7 +30,7 @@ function maxStep(string $a, string $b): string { return stepRank($a) >= stepRank
 function issueWarning(array $e, string $step, string $reason, ?int $by): int {
   $exp = penalties()['expiry_months'][$step] ?? (setting('discipline')['record_months'] ?? null);
   $id = insert('warnings', ['employee_id' => $e['id'], 'step' => $step, 'reason' => $reason, 'issued_by' => $by, 'issued_at' => now(), 'status' => 'active',
-    'expires_on' => $exp ? date('Y-m-d', strtotime('+' . (int) $exp . ' months')) : null]);
+    'expires_on' => $exp ? addMonths(today(), (int) $exp) : null]);
   audit('warning_issued', $e['code'], ['step' => $step]);
   notify((int) $e['id'], 'إنذار: ' . warningLabelAr($step), 'افتح شهري واقرأ السبب ووقع بالاستلام', '#/mymonth');
   if ($step === 'termination') notifyRole('hr', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'ابدأ إجراءات إنهاء الخدمة من ملف الموظف', '#/people/' . $e['id']);
@@ -56,7 +56,11 @@ function openCase(array $e, string $kind, array $f, ?int $by, bool $auto = false
 }
 
 function caseRow(int $id): array { $c = one('SELECT * FROM cases WHERE id = ?', [$id]); if (!$c) fail('not_found', 404); return $c; }
-function canDecideCase(array $u, array $e): bool { return canWarn($u, $e); }
+/** Four eyes: whoever opened a case does not also decide it (the CEO excepted). */
+function canDecideCase(array $u, array $e, ?array $c = null): bool {
+  if ($c && (int) ($c['opened_by'] ?? 0) === (int) $u['id'] && $u['role'] !== 'ceo') return false;
+  return canWarn($u, $e);
+}
 function caseOut(array $c, array $u): array {
   $e = employeeRow((int) $c['employee_id']);
   $names = fn($id) => $id ? val('SELECT COALESCE(name_ar, name) FROM employees WHERE id = ?', [$id]) : null;
@@ -66,7 +70,7 @@ function caseOut(array $c, array $u): array {
     'warning' => $c['warning_id'] ? one('SELECT * FROM warnings WHERE id = ?', [$c['warning_id']]) : null,
     'can' => [
       'respond' => $self && in_array($c['status'], ['awaiting_response', 'decided'], true) && !$c['response'],
-      'decide' => !$self && canDecideCase($u, $e) && in_array($c['status'], ['awaiting_response', 'under_review'], true),
+      'decide' => !$self && canDecideCase($u, $e, $c) && in_array($c['status'], ['awaiting_response', 'under_review'], true),
       'appeal' => $self && $c['status'] === 'decided' && $c['appeal_due'] && today() <= $c['appeal_due'] && $c['decision'] !== 'no_action',
       'appeal_decide' => !$self && (($c['status'] === 'appealed' && hasRole($u, 'hr', 'ceo')) || ($c['status'] === 'closed' && $c['appeal_role'] === 'hr' && hasRole($u, 'ceo'))),
     ]];
@@ -126,7 +130,8 @@ function a_caseRespond(): array {
 /** The hearing: the line manager or HR (or the CEO) decides once the employee answered or the response days passed. */
 function a_caseDecide(): array {
   $u = requireUser(); $c = caseRow((int) arg('id')); $e = employeeRow((int) $c['employee_id']);
-  need(canDecideCase($u, $e));
+  if ((int) ($c['opened_by'] ?? 0) === (int) $u['id'] && $u['role'] !== 'ceo') fail('opener_cannot_decide', 403);
+  need(canDecideCase($u, $e, $c));
   if (!in_array($c['status'], ['awaiting_response', 'under_review'], true)) fail('closed', 409);
   if ($c['status'] === 'awaiting_response' && today() <= (string) $c['response_due']) fail('response_window_open', 409);
   $dec = str('decision', 30); $note = str('note', 4000); if ($note === '') fail('missing_reason');
@@ -240,7 +245,8 @@ function disciplineCheck(bool $force = false): array {
     }
     update('cases', (int) $c['id'], $set); $made[] = $c['number'];
   };
-  foreach (all("SELECT * FROM employees WHERE status != 'left' AND role != 'admin'") as $e) {
+  // leavers whose last day has passed are not checked (attSummary also stops at the last day)
+  foreach (all("SELECT * FROM employees WHERE status != 'left' AND role != 'admin' AND (left_at IS NULL OR left_at = '' OR left_at >= ?)", [today()]) as $e) {
     $flex = !empty(scheduleOf($e)['flex']); // flexible hours have no lateness
     $absentAll = [];
     foreach ([date('Y-m', strtotime('first day of last month')), date('Y-m')] as $m) {

@@ -219,7 +219,12 @@ function body(): array {
 }
 function arg(string $k, $d = null) { $b = body(); return $b[$k] ?? ($_POST[$k] ?? ($_GET[$k] ?? $d)); }
 function str(string $k, int $max = 500): string { return mb_substr(trim((string) arg($k, '')), 0, $max); }
-function addMonths(string $date, int $m): string { return date('Y-m-d', strtotime("$date +$m months")); }
+/** Same day $m months later, clamped to the last day of that month (30 November + 3 months = 28 or 29 February, never 2 March). */
+function addMonths(string $date, int $m): string {
+  $t = strtotime($date); $y = (int) date('Y', $t); $mo = (int) date('n', $t) + $m; $d = (int) date('j', $t);
+  $y += intdiv($mo - 1 - (($mo - 1) % 12 + 12) % 12, 12); $mo = (($mo - 1) % 12 + 12) % 12 + 1;
+  return sprintf('%04d-%02d-%02d', $y, $mo, min($d, (int) date('t', mktime(0, 0, 0, $mo, 1, $y))));
+}
 function daysBetween(string $a, string $b): int { return (int) round((strtotime($b) - strtotime($a)) / 86400); }
 function haversine(float $lat1, float $lng1, float $lat2, float $lng2): float {
   $R = 6371000; $dLat = deg2rad($lat2 - $lat1); $dLng = deg2rad($lng2 - $lng1);

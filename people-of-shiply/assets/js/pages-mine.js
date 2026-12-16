@@ -9,8 +9,8 @@ const PHASE_CLS = { new: 'good', portfolio: 'info', ended: '', not_shipping: 'ye
 const phaseChip = p => `<span class="chip sm ${PHASE_CLS[p] || ''}">${t('ph_' + p)}</span>`;
 const wsChip = s => `<span class="chip ${s === 'termination' || s === 'final' ? 'bad' : s === 'verbal' ? 'yel' : 'warn'}">${t('ws_' + s)}</span>`;
 const monthAdd = (m, n) => { const [y, mo] = m.split('-').map(Number); const d = new Date(y, mo - 1 + n, 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
-const lastMonth = () => monthAdd(new Date().toISOString().slice(0, 7), -1);
-const thisMonth = () => new Date().toISOString().slice(0, 7);
+const lastMonth = () => monthAdd(todayISO().slice(0, 7), -1);
+const thisMonth = () => todayISO().slice(0, 7);
 const metricName = k => L(k.label_ar, k.label);
 /** "15 to 30 minutes: 2%, ..." from the lateness tiers. */
 const tiersTxt = r => { let lo = r.grace; return (r.late_tiers || []).map(([up, rate]) => { const span = up === null ? L(`أكتر من ${lo} دقيقة`, `over ${lo} minutes`) : L(`${lo} لـ ${up} دقيقة`, `${lo} to ${up} minutes`); if (up !== null) lo = up; return `${span} <b>${rate === 0.5 ? L('نص يوم', 'half a day') : Math.round(rate * 1000) / 10 + '%'}</b>`; }).join('، '); };
@@ -284,7 +284,8 @@ async function rulesSettings(box, s) {
       <p class="muted small">${L('العلامة = إجازة أسبوعية.', 'Ticked = weekly day off.')}</p><button class="btn pri" id="saveSched">${t('save')}</button></div>
     <div class="card"><h3>${L('التأخير والوقت الإضافي', 'Lateness and overtime')}</h3><div class="form two">${n('attendance', 'grace_minutes', L('دقايق السماح', 'Grace minutes'))}${n('attendance', 'late_allowed_per_month', L('تأخيرات من غير خصم في الشهر', 'Late days without deduction / month'))}
       ${n('payroll', 'flex_short_hour_rate', L('خصم الساعة الناقصة للمرن (0 = مقفول)', 'Flexible: deduction per missing hour (0 = off)'))}
-      ${n('payroll', 'ot_day', L('معامل الوقت الإضافي نهارا', 'Overtime rate, day'))}${n('payroll', 'ot_night', L('معامل الوقت الإضافي ليلا', 'Overtime rate, night'))}</div>
+      ${n('payroll', 'ot_day', L('معامل الوقت الإضافي نهارا', 'Overtime rate, day'))}${n('payroll', 'ot_night', L('معامل الوقت الإضافي ليلا', 'Overtime rate, night'))}
+      ${n('payroll', 'holiday_work_rate', L('الشغل في إجازة رسمية أو يوم الراحة: أيام زيادة عن كل يوم (1 = أجر مضاعف)', 'Work on an official holiday or rest day: extra days of pay per day (1 = double pay)'), { ph: '1' })}</div>
       <p class="muted small">${L('خصم التأخير بالشرايح في لائحة الجزاءات تحت. الوقت الإضافي لازم موافقة المدير المباشر قبلها (مسار الموافقة).', 'Lateness deductions use the tiers in the penalties regulation below. Overtime needs the line manager\'s approval beforehand (approval chain).')}</p>
       <div class="row"><button class="btn pri" data-save2="attendance,payroll">${t('save')}</button></div></div>
     <div class="card"><h3>${L('الإجازات', 'Leave')}</h3><div class="form two">${n('leave', 'annual_days', L('السنوية (أيام عمل)', 'Annual (working days)'))}${n('leave', 'notice_days', L('تتطلب قبلها بكام يوم', 'Request how many days ahead'))}
@@ -292,6 +293,7 @@ async function rulesSettings(box, s) {
       ${n('leave', 'sick_days', L('المرضي في السنة (فاضي = حسب القانون)', 'Sick days a year (empty = legal minimum)'), { ph: L('حسب القانون', 'legal minimum') })}${tx('leave', 'sick_pay', L('أجر الإجازة المرضية (نص)', 'Sick pay (text)'))}
       ${n('leave', 'unpaid_max_days', L('أقصى بدون أجر (أيام)', 'Unpaid max (days)'))}${n('leave', 'emergency_max_days', L('أقصى طارئة (أيام)', 'Emergency max (days)'))}
       ${n('leave', 'senior_days', L('بعد 10 سنين أو سن 50', 'After 10 years or age 50'))}${n('leave', 'disability_days', L('ذوي الإعاقة', 'Disability'))}
+      ${n('leave', 'carry_max', L('أقصى أيام بترحل للسنة الجاية', 'Most days carried into next year'), { ph: '7' })}${n('leave', 'carry_expiry_months', L('الأيام المرحلة تخلص بعد (شهور، 0 = مبتخلصش)', 'Carried days expire after (months, 0 = never)'), { ph: '3' })}
       ${ck('leave', 'after_probation', L('السنوية بعد فترة الاختبار بس', 'Annual leave only after probation'))}${ck('leave', 'sick_certificate', L('المرضي محتاج شهادة طبية', 'Sick leave needs a medical certificate'))}${ck('leave', 'ceo_final', L('موافقة الرئيس التنفيذي لوحدها كفاية', 'The CEO\'s approval alone is enough'))}</div>
       <button class="btn pri" data-save2="leave" style="margin-top:10px">${t('save')}</button></div>
     <div class="card"><h3>${L('المكافأة والجزاءات', 'Bonus and discipline')}</h3><div class="form two">${n('bonus', 'gate', L('أقل نتيجة للمكافأة %', 'Minimum score for a bonus %'), { pct: 1 })}${n('bonus', 'kpi_cap', L('أقصى ما يتحسب للمؤشر %', 'Each KPI counts up to %'), { pct: 1 })}

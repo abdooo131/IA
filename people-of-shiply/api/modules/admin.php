@@ -46,6 +46,11 @@ function a_settingsSave(): array {
     $v['payroll'] = ['ceo'];
   }
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
+  if ($k === 'attendance') { // the go live date decides from when absence counts: a CEO decision, a real date or empty
+    $gl = $merged['go_live'] ?? null; if ($gl === '') $gl = $merged['go_live'] = null;
+    if ($gl !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $gl)) fail('bad_date');
+    if ($gl !== (setting('attendance')['go_live'] ?? null) && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  }
   if ($k === 'rules_policy') { // rules never apply to days before they were published
     $was = setting('rules_policy', []);
     $merged['published_on'] = !empty($merged['published']) ? (!empty($was['published']) && !empty($was['published_on']) ? $was['published_on'] : today()) : null;

@@ -8,47 +8,89 @@ const LETTER_TYPES = ['salary_certificate', 'experience', 'to_whom', 'embassy', 
 
 /** A working day for this person: their schedule's weekend (ground staff work Saturdays), public holidays off. */
 function isWorkDay(string $day, ?array $e = null): bool {
-  $weekend = $e ? (scheduleOf($e)['weekend'] ?? [5, 6]) : (setting('attendance')['weekend'] ?? [5, 6]);
+  // the work pattern that applied on that day (dated schedule history), not only today's
+  $weekend = $e ? (scheduleAt($e, $day)['weekend'] ?? [5, 6]) : (setting('attendance')['weekend'] ?? [5, 6]);
   if (in_array((int) date('w', strtotime($day)), $weekend, true)) return false;
-  return !val('SELECT COUNT(*) FROM holidays WHERE day = ?', [$day]);
+  return !isHoliday($day);
 }
+function isHoliday(string $day): bool { return (bool) val('SELECT COUNT(*) FROM holidays WHERE day = ?', [$day]); }
 function workDays(string $from, string $to, ?array $e = null): int {
   $n = 0; for ($d = $from; $d <= $to; $d = date('Y-m-d', strtotime("$d +1 day"))) if (isWorkDay($d, $e)) $n++;
   return $n;
 }
 
-function leaveBalance(array $e): array {
+/** The first year leave is tracked in the system: carried_leave on the person is the opening balance brought into that year. */
+function leaveFirstYear(): int {
+  $g = goLive(); if ($g) return (int) substr($g, 0, 4);
+  $c = (string) val("SELECT MIN(created_at) FROM employees"); return (int) substr($c ?: today(), 0, 4);
+}
+/** Days of one leave that fall in year $y (a leave across New Year counts in each year for its own days). */
+function leaveDaysInYear(array $e, array $d, int $y, ?string $before = null): float {
+  $from = max((string) ($d['from'] ?? ''), "$y-01-01"); $to = min((string) ($d['to'] ?? ''), "$y-12-31");
+  if ($before !== null) $to = min($to, date('Y-m-d', strtotime("$before -1 day")));
+  if ($from === '' || $from > $to) return 0.0;
+  if ($before === null && $from === ($d['from'] ?? '') && $to === ($d['to'] ?? '') && isset($d['days'])) return (float) $d['days']; // as counted when asked for
+  return (float) workDays($from, $to, $e);
+}
+/** The yearly entitlement for year $y, prorated for someone who starts earning leave during that year. */
+function leaveEntitlement(array $e, int $y): float {
   $r = setting('leave');
+  $asOf = max(today(), "$y-01-01");
   $hire = $e['hire_date'] ?: today();
-  $months = (int) floor(daysBetween($hire, today()) / 30.44);
-  $age = $e['birth_date'] ? (int) floor(daysBetween($e['birth_date'], today()) / 365.25) : 0;
-  // company rule: a fixed number of days once probation is over; the legal floors (disability, 10 years or age 50) still apply
+  $months = (int) floor(daysBetween($hire, $asOf) / 30.44);
+  $age = $e['birth_date'] ? (int) floor(daysBetween($e['birth_date'], $asOf) / 365.25) : 0;
   $base = (float) ($r['annual_days'] ?? 21);
-  if (!empty($r['after_probation']) && $e['status'] === 'probation') $ent = 0;
-  elseif ($e['disability']) $ent = max($base, (float) $r['disability_days']);
-  elseif ($months >= 12 * $r['senior_years'] || $age >= $r['senior_age']) $ent = max($base, (float) $r['senior_days']);
-  else $ent = $base;
-  $y = date('Y');
-  $sum = function (string $status, array $types) use ($e, $y): float {
-    $t = 0.0;
-    foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = 'leave' AND status = ?", [$e['id'], $status]) as $q) {
-      $d = json_decode($q['data'], true);
-      if (in_array($d['leave_type'] ?? '', $types, true) && substr($d['from'] ?? '', 0, 4) === $y) $t += (float) ($d['days'] ?? 0);
-    }
-    return $t;
-  };
-  $used = $sum('approved', ['annual', 'casual']); $pending = $sum('pending', ['annual', 'casual']);
-  $casualUsed = $sum('approved', ['casual']);
-  $carried = (float) ($e['carried_leave'] ?? 0);
-  return ['entitlement' => $ent, 'carried' => $carried, 'used' => $used, 'pending' => $pending, 'remaining' => $ent + $carried - $used - $pending,
-    'casual_used' => $casualUsed, 'casual_limit' => $r['casual_days'], 'casual_max_at_once' => $r['casual_max_at_once'], 'months_of_service' => $months,
-    'in_probation' => $e['status'] === 'probation' && !empty($r['after_probation']), 'probation_end' => $e['probation_end'], 'notice_days' => (int) ($r['notice_days'] ?? 0),
-    'sick_used' => $sum('approved', ['sick'])];
+  if ($e['disability']) $full = max($base, (float) $r['disability_days']);
+  elseif ($months >= 12 * $r['senior_years'] || $age >= $r['senior_age']) $full = max($base, (float) $r['senior_days']);
+  else $full = $base;
+  // company rule: leave can be used once probation is over; still in probation this year means nothing to use yet
+  if (!empty($r['after_probation']) && $e['status'] === 'probation' && $y <= (int) date('Y')) return 0.0;
+  $start = $hire; // someone who joins during the year gets the share of the year from their hire date
+  if ($start > "$y-12-31") return 0.0;
+  if ($start <= "$y-01-01") return $full;
+  $len = (int) date('z', strtotime("$y-12-31")) + 1;
+  return round($full * (daysBetween($start, "$y-12-31") + 1) / $len * 2) / 2; // to the nearest half day
+}
+/** One leave year: entitlement, days carried in (and expired), used, waiting, remaining, and what carries into the next year. */
+function leaveYear(array $e, int $y): array {
+  $r = setting('leave');
+  $carryMax = (float) ($r['carry_max'] ?? 7); $expM = (int) ($r['carry_expiry_months'] ?? 3);
+  $first = leaveFirstYear();
+  if ($y < $first) $carriedIn = 0.0;
+  elseif ($y === $first) $carriedIn = (float) ($e['carried_leave'] ?? 0);
+  else $carriedIn = min($carryMax, max(0.0, leaveYear($e, $y - 1)['carry_out']));
+  $expiry = $expM > 0 ? addMonths("$y-01-01", $expM) : null; // the first day carried days no longer count
+  $ent = leaveEntitlement($e, $y);
+  $t = ['used' => 0.0, 'pending' => 0.0, 'casual_used' => 0.0, 'sick_used' => 0.0, 'early' => 0.0];
+  foreach (all("SELECT data, status FROM requests WHERE employee_id = ? AND type = 'leave' AND status IN ('approved', 'pending')", [$e['id']]) as $q) {
+    $d = json_decode((string) $q['data'], true) ?: []; $lt = $d['leave_type'] ?? '';
+    $n = leaveDaysInYear($e, $d, $y); if ($n <= 0) continue;
+    if ($q['status'] === 'approved') {
+      if ($lt === 'sick') $t['sick_used'] += $n;
+      if ($lt === 'casual') $t['casual_used'] += $n;
+      if (in_array($lt, ['annual', 'casual'], true)) { $t['used'] += $n; if ($expiry) $t['early'] += leaveDaysInYear($e, $d, $y, $expiry); }
+    } elseif (in_array($lt, ['annual', 'casual'], true)) $t['pending'] += $n;
+  }
+  // carried days are used first; whatever is not used by the expiry date is lost
+  $carriedUsed = $expiry ? min($carriedIn, $t['early']) : $carriedIn;
+  $expired = $expiry && today() >= $expiry ? round($carriedIn - $carriedUsed, 2) : 0.0;
+  $avail = $carriedIn - $expired;
+  return ['year' => $y, 'entitlement' => $ent, 'carried' => $carriedIn, 'carried_expired' => $expired, 'carried_expires' => $expiry, 'carry_max' => $carryMax,
+    'used' => $t['used'], 'pending' => $t['pending'], 'remaining' => round($ent + $avail - $t['used'] - $t['pending'], 2),
+    'casual_used' => $t['casual_used'], 'sick_used' => $t['sick_used'], 'carry_out' => round($ent + $carriedUsed - $t['used'], 2)];
+}
+function leaveBalance(array $e, ?int $year = null): array {
+  $r = setting('leave');
+  $y = leaveYear($e, $year ?: (int) date('Y'));
+  $months = (int) floor(daysBetween($e['hire_date'] ?: today(), today()) / 30.44);
+  return $y + ['casual_limit' => $r['casual_days'], 'casual_max_at_once' => $r['casual_max_at_once'], 'months_of_service' => $months,
+    'in_probation' => $e['status'] === 'probation' && !empty($r['after_probation']), 'probation_end' => $e['probation_end'], 'notice_days' => (int) ($r['notice_days'] ?? 0)];
 }
 function a_leaveBalance(): array {
   $u = requireUser();
   $e = arg('id') ? employeeRow((int) arg('id')) : $u; need(canSeeEmployee($u, $e));
-  return ['balance' => leaveBalance($e)];
+  $y = (int) arg('year', 0);
+  return ['balance' => leaveBalance($e, $y >= 2000 && $y <= 2100 ? $y : null)];
 }
 
 /** Turn a chain of roles into concrete steps, skipping steps the requester would approve themselves. */
@@ -109,12 +151,21 @@ function validateRequest(string $type, array $in, array $emp): array {
       if ($lt === 'sick' && !empty($lr['sick_certificate'])) $d['certificate'] = 'required';
       $b = leaveBalance($emp);
       if ($lt === 'annual' && $b['in_probation']) fail('leave_after_probation');
-      if (in_array($lt, ['annual', 'casual'], true) && $d['days'] > $b['remaining']) fail('not_enough_balance');
-      if ($lt === 'casual' && ($d['days'] > $b['casual_max_at_once'] || $b['casual_used'] + $d['days'] > $b['casual_limit'])) fail('casual_limit');
+      if ($lt === 'casual' && $d['days'] > $b['casual_max_at_once']) fail('casual_limit');
+      // the balance of the year the leave falls in (a leave across New Year is checked against each year for its days)
+      for ($yy = (int) substr($d['from'], 0, 4); $yy <= (int) substr($d['to'], 0, 4); $yy++) {
+        $n = leaveDaysInYear($emp, $d, $yy); if ($n <= 0) continue;
+        $by = $yy === (int) date('Y') ? $b : leaveBalance($emp, $yy);
+        if (in_array($lt, ['annual', 'casual'], true) && $n > $by['remaining']) fail('not_enough_balance');
+        if ($lt === 'casual' && $by['casual_used'] + $n > $by['casual_limit']) fail('casual_limit');
+      }
       break;
     case 'overtime':
       $d += ['day' => $date('day'), 'hours' => (float) ($in['hours'] ?? 0), 'night' => !empty($in['night'])];
       if ($d['hours'] < 0.5 || $d['hours'] > 4) fail('bad_hours');
+      // no overtime on a day off on leave, and none for a past day nobody checked in
+      if (onLeave((int) $emp['id'], $d['day'])) fail('on_leave_day');
+      if ($d['day'] < today() && !val('SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND day = ? AND check_in IS NOT NULL', [$emp['id'], $d['day']])) fail('no_attendance');
       // overtime is agreed before it is worked; a few days' grace for forgetting to file it
       if (daysBetween($d['day'], today()) > 3) fail('too_old');
       if (daysBetween(today(), $d['day']) > 31) fail('too_far');
@@ -127,12 +178,8 @@ function validateRequest(string $type, array $in, array $emp): array {
       $cap = (float) ($emp['basic'] ?? 0) + (float) ($emp['allowances'] ?? 0);
       if ($cap > 0 && $d['amount'] > $cap) fail('advance_cap:' . (int) $cap);
       if (val("SELECT COUNT(*) FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'pending'", [$emp['id']])) fail('advance_open');
-      // an approved advance still being repaid also counts as open
-      foreach (all("SELECT data, updated_at FROM requests WHERE employee_id = ? AND type = 'advance' AND status = 'approved'", [$emp['id']]) as $ar) {
-        $ad = json_decode((string) $ar['data'], true) ?: [];
-        $lastMonth = date('Y-m', strtotime(substr((string) $ar['updated_at'], 0, 7) . '-01 +' . max(1, (int) ($ad['instalments'] ?? 1)) . ' month'));
-        if ($lastMonth >= date('Y-m')) fail('advance_open');
-      }
+      // an approved advance still being repaid also counts as open (from the advances ledger)
+      foreach (advanceLedger((int) $emp['id']) as $a) if ($a['remaining'] > 0) fail('advance_open');
       break;
     case 'letter':
       $lt = (string) ($in['letter_type'] ?? ''); if (!in_array($lt, LETTER_TYPES, true)) fail('bad_letter_type');
@@ -290,12 +337,15 @@ function applyRequest(string $type, array $d, array $emp, int $reqId): void {
       break;
     case 'probation':
       if (($d['decision'] ?? '') === 'confirm') {
+        // confirmed at once by the approval chain; the letter is the paperwork that follows
+        if ($emp['status'] === 'probation') { update('employees', (int) $emp['id'], ['status' => 'active']); audit('probation_confirmed', $emp['code'], ['request' => $reqId]); }
         issueDocument('probation_confirmation', (int) $emp['id'], [], $reqId);
         notifyRole('hr', 'اطبع خطاب تثبيت ' . ($emp['name_ar'] ?: $emp['name']) . ' وارفع النسخة الموقعة', '', '#/people/' . $emp['id']);
       } else {
-        $last = $emp['probation_end'] ?: today();
+        // decided after probation_end: the last day cannot be in the past
+        $last = max(today(), (string) ($emp['probation_end'] ?: today()));
         if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$emp['id']])) createChecklist('offboarding', (int) $emp['id'], $last);
-        update('employees', (int) $emp['id'], ['left_at' => $last]);
+        update('employees', (int) $emp['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));
         notifyRole('hr', 'إنهاء خلال فترة الاختبار: ' . ($emp['name_ar'] ?: $emp['name']), 'آخر يوم ' . $last, '#/people/' . $emp['id']);
       }
       break;
