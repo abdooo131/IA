@@ -105,7 +105,7 @@ else
 fi
 
 echo "== 8/8 First visit"
-curl -s -o /dev/null "http://localhost/api/?a=load" -H "Host: $DOMAIN" || true
+curl -s -o /dev/null --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/api/?a=load" || curl -s -o /dev/null "http://localhost/api/?a=load" -H "Host: $DOMAIN" || true
 sleep 1
 if [ -f "$APP/data/FIRST_LOGIN.txt" ]; then
   echo "   Done. The first account is ADMIN. Its one time activation code:"

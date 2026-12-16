@@ -36,7 +36,13 @@ ssh -i ~/.ssh/people-of-shiply_rsa ubuntu@13.53.233.36 "sudo grep data_key /var/
 
 ## Updating to a new version
 
-Run step 1 again on the Mac, then run the setup script again. It is safe to repeat: it never touches config.php, the database password or the data folder, and the database tables update themselves on the next visit.
+One command on the Mac:
+
+```bash
+bash ~/shiply-ia/people-of-shiply/tools/update_server.sh
+```
+
+It gets the latest version, makes a backup on the server first, copies the files and runs the setup script again. It is safe to repeat: it never touches config.php, the database password or the data folder, and the database tables update themselves on the next visit.
 
 ## Backups
 
