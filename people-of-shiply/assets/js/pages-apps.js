@@ -94,7 +94,8 @@ async function findItems(q) {
       .map(p => ({ label: L(p.title_ar || p.title, p.title || p.title_ar), sub: t('m_pol'), href: '#/policies/' + p.id, ic: 'book', tone: 'policies' })));
   }
   if ((App.me.perms || []).includes('people.view') || App.me.is_manager) {
-    if (!jumpPeople) jumpPeople = (await get('people').catch(() => ({}))).employees || (await get('team').catch(() => ({}))).people || [];
+    // everyone in the company for people who see all files (the org chart list, so no salary view is logged); a manager's own list otherwise
+    if (!jumpPeople) jumpPeople = (App.me.perms || []).includes('people.view') ? (await get('org').catch(() => ({}))).people || [] : (await get('employees').catch(() => ({}))).employees || [];
     items = items.concat(jumpPeople.filter(p => [p.name, p.name_ar, p.code, p.title].join(' ').toLowerCase().includes(q)).slice(0, 6)
       .map(p => ({ label: nm(p), sub: p.code || '', href: '#/people/' + p.id, ic: 'user', tone: 'people' })));
   }
