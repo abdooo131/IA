@@ -271,6 +271,16 @@ It shows what the backup holds, asks you to type `RESTORE`, makes a safety backu
 
 To restore from S3 onto a new server, first copy the zip down with `aws s3 cp s3://shiply-people-backups/people/THE_ZIP.zip data/backups/`.
 
+### A database only copy with mysqldump (optional)
+
+The zip above is the backup to rely on: it holds the database and the uploaded files together. If you also want a plain MySQL copy (for example before an update), this works with the `people` user from part 4. `--no-tablespaces` is needed because that user does not have the PROCESS privilege, and `--single-transaction` copies every table at the same moment without stopping the site:
+
+```bash
+mysqldump --single-transaction --no-tablespaces --default-character-set=utf8mb4 -u people -p people > /home/ubuntu/people-$(date +%Y%m%d).sql
+```
+
+To load it into an empty database (never into the live one while people use it): `sudo mysql --default-character-set=utf8mb4 peopletest < /home/ubuntu/people-20261216.sql` (the test database of "Test restore" below). This copy has no uploaded files, and it holds personal data: delete it when you are done.
+
 ### Test restore (before going live, then every 3 months)
 
 1. On the same server make a second database `peopletest` (part 4 with a different name) and a second site folder `/var/www/people-test` with a copy of the code and its own `config.php`: the test database, the **same** `data_key`, `seed_demo` false.

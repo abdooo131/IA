@@ -43,6 +43,9 @@ if ($driver === 'sqlite') {
   fclose($fh);
   say('database restored: ' . $n . ' statements');
 }
+// the row counts now in the database, next to the ones the backup recorded (docs/DEPLOY.md "Test restore")
+$now = []; foreach (array_keys($man['rows'] ?? []) as $t) { try { $now[$t] = (int) val("SELECT COUNT(*) FROM $t"); } catch (Throwable $e) { $now[$t] = null; } }
+say('rows now ' . json_encode($now) . ($now == ($man['rows'] ?? []) ? ': the same as the backup' : ': NOT the same as the backup ' . json_encode($man['rows'] ?? [])));
 // 4. uploaded files
 $up = POS_ROOT . '/data/uploads';
 $had = is_dir($up); if ($had) rename($up, $up . '.replaced-' . $stamp);
