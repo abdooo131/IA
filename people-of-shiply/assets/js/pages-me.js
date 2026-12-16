@@ -67,10 +67,11 @@ function pulseTiles(j) {
   const tile = (href, ic, v, l, sub, cls = '') => `<a class="card stat" href="${href}"><span class="si ${cls}">${icon(ic)}</span><span class="v num">${v}</span><span class="l">${l}</span>${sub ? `<span class="l">${sub}</span>` : ''}</a>`;
   // the payroll tile names the month and where it stands, never a bare "none yet"
   const payTxt = p.payroll ? t('pr_' + p.payroll.status) : fmtMonth(p.payroll_due);
-  const paySub = p.payroll ? `${fmtMonth(p.payroll.month)}${p.payroll_due_ready || p.payroll.month === p.payroll_due ? '' : ' · ' + L(`مرتبات ${fmtMonth(p.payroll_due)} لسه متجهزتش`, `${fmtMonth(p.payroll_due)} not prepared yet`)}` : L('لسه متجهزتش', 'not prepared yet');
+  const paySub = p.payroll_first ? L('أول مرتبات', 'first payroll') : p.payroll ? `${fmtMonth(p.payroll.month)}${p.payroll_due_ready || p.payroll.month === p.payroll_due ? '' : ' · ' + L(`مرتبات ${fmtMonth(p.payroll_due)} لسه متجهزتش`, `${fmtMonth(p.payroll_due)} not prepared yet`)}` : L('لسه متجهزتش', 'not prepared yet');
   return `<div class="sec" style="margin-top:0"><h2>${L('نبض الشركة', 'Company pulse')}</h2></div><div class="grid g4" style="margin-bottom:16px">
     ${tile('#/people', 'users', p.headcount, L('زميل في الشركة', 'People in the company'), L(`${p.probation} في فترة الاختبار · ${p.joiners_month} انضموا الشهر ده`, `${p.probation} on probation · ${p.joiners_month} joined this month`))}
-    ${tile('#/company-attendance', 'clock', `${p.present_today}/${p.expected_today}`, L('حاضرين النهارده', 'Present today'), L(`${p.late_today} متأخر · ${p.on_leave_today} في إجازة`, `${p.late_today} late · ${p.on_leave_today} on leave`), 'g')}
+    ${p.att_counts === false ? tile('#/settings/attendance', 'clock', p.go_live ? fmtDate(p.go_live) : '—', L('الحضور بيبدأ يتحسب', 'Attendance starts counting'), p.go_live ? L('قبله محدش بيتحسب عليه تأخير أو غياب', 'before it nobody is late or absent') : L('لسه متحددش اليوم', 'the day is not set yet'), 'w')
+      : tile('#/company-attendance', 'clock', `${p.present_today}/${p.expected_today}`, L('حاضرين النهارده', 'Present today'), L(`${p.late_today} متأخر · ${p.on_leave_today} في إجازة`, `${p.late_today} late · ${p.on_leave_today} on leave`), 'g')}
     ${tile('#/approvals', 'check', p.approvals_waiting, L('موافقات مستنية', 'Approvals waiting'), p.approvals_waiting ? L(`أقدم واحدة من ${p.oldest_waiting_days} يوم`, `oldest ${p.oldest_waiting_days} days`) : L('مفيش حاجة مستنية', 'nothing waiting'), p.oldest_waiting_days > 2 ? 'w' : '')}
     ${tile('#/cases', 'shield', p.open_cases, L('قضايا مفتوحة', 'Open cases'), '')}
     ${tile('#/papers', 'folder', p.papers_missing_people, L('زملاء ناقصهم ورق', 'People with papers missing'), '')}
@@ -108,6 +109,7 @@ App.pages.attendance = async (el) => {
       <div class="clock num" id="clk"></div>
       <div class="muted">${L('الشيفت', 'Shift')} <span class="num">${td.shift[0]} – ${td.shift[1]}</span>${td.field_work ? ` · <span class="chip info">${L('عمل ميداني', 'Field work')}</span>` : ''}</div>
       ${restLine}
+      ${!td.go_live || td.go_live > todayISO() ? `<div class="note good" style="max-width:380px;text-align:start">🌱 ${td.go_live ? L(`أيام تجربة: الحضور بيبدأ يتحسب يوم ${fmtDate(td.go_live)}. لحد اليوم ده جرب براحتك، محدش بيتحسب عليه تأخير أو غياب.`, `Practice days: attendance starts counting on ${fmtDate(td.go_live)}. Until then try it freely; nobody is marked late or absent.`) : L('أيام تجربة: الحضور لسه مبدأش يتحسب. جرب براحتك، محدش بيتحسب عليه تأخير أو غياب.', 'Practice days: attendance has not started counting yet. Try it freely; nobody is marked late or absent.')}</div>` : ''}
       ${td.leave ? `<div class="chip info">${L('انت في إجازة النهارده', 'You are on leave today')}</div>` : ''}
       ${!offline && !td.workday && !td.leave ? `<div class="chip">${L('النهارده يوم راحتك. لو اشتغلت سجل عادي، وبيتحسب لك يوم شغل في يوم راحة.', 'Today is your rest day. If you work, check in as usual and it counts as rest day work.')}</div>` : ''}
       ${rec && rec.check_in ? `<div>${L('حضور', 'In')} <b class="num">${fmtTime(rec.check_in)}</b>${rec.site ? ' · ' + esc(rec.site) : ''}${rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''}${rec.check_out ? ` · ${L('انصراف', 'Out')} <b class="num">${fmtTime(rec.check_out)}</b>` : ''}</div>` : ''}
@@ -168,7 +170,7 @@ App.pages.attendance = async (el) => {
     try {
       const r = await api('punch', body);
       const rough = (r.flags || []).some(f => ['low_accuracy', 'uncertain_location', 'no_photo'].includes(f));
-      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة. يومك سعيد`, `Checked in, ${r.late_minutes} min late. Have a good day`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) + (rough ? L('. اتعلم للموارد البشرية علشان يتأكدوا', '. Marked for HR to double check') : '') : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك. شكرا على مجهودك', 'Checked out. Thank you for today')));
+      toast(r.action === 'in' && r.practice ? L('اتسجل حضورك. ده يوم تجربة ومش بيتحسب، فبراحتك', 'Checked in. This is a practice day and does not count, so no pressure') : r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة. يومك سعيد`, `Checked in, ${r.late_minutes} min late. Have a good day`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) + (rough ? L('. اتعلم للموارد البشرية علشان يتأكدوا', '. Marked for HR to double check') : '') : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك. شكرا على مجهودك', 'Checked out. Thank you for today')));
       stop(); App.go(); App.refreshBadges();
     } catch (e) {
       if (e instanceof TypeError || !navigator.onLine) { OffQ.add({ kind, ...body }); stop(); toast(L('النت فصل. اتحفظ وهيتبعت أول ما يرجع', 'The connection dropped. It is saved and will be sent when you are back online')); return App.go(); }

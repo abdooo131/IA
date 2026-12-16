@@ -8,7 +8,7 @@ const DICT = {
   login: ['تسجيل الدخول', 'Sign in'], code: ['كود الموظف', 'Employee code'], pin: ['الرقم السري أو كود التفعيل', 'Password or activation code'],
   enter: ['دخول', 'Sign in'], firstTime: ['أول مرة؟ اكتب كودك وكود التفعيل اللي إداهولك قسم الموارد البشرية، وبعدها هتختار رقمك السري.', 'First time? Enter your code and the activation code from HR, then choose your own password.'],
   forgot: ['نسيت الرقم السري؟ اطلب من الموارد البشرية كود تفعيل جديد.', 'Forgot your password? Ask HR for a new activation code.'],
-  setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (8 حروف أو أرقام على الأقل)', 'New password (at least 8 characters)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
+  setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (8 حروف أو أرقام على الأقل، من غير كودك ومن غير كلمة سهلة زي shiply)', 'New password (at least 8 characters, not your code and not an easy word like shiply)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
   save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
   approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
   // menu
@@ -88,6 +88,7 @@ const ERR = {
   wrong_status: ['الحالة اتغيرت. حدث الصفحة', 'This changed in the meantime. Refresh the page'], not_approved: ['لسه متوافقش عليه', 'Not approved yet'],
   too_big: ['الملف كبير. الحد 10 ميجا', 'The file is too big (10 MB max)'], too_many: ['كتير شوية. جرب على دفعات', 'That is a lot at once. Try in smaller batches'],
   save_failed: ['محصلش حفظ. جرب تاني', 'That did not save. Please try again'], template_not_found: ['القالب مش موجود', 'Template not found'],
+  draft_note: ['المقال لسه فيه ملاحظة "إجابة مبدئية". عدله، راجع الإجابة، امسح الملاحظة وبعدين انشره', 'This article still has the note "Draft answer for the CEO to confirm". Edit it, check the answer, remove the note, then publish'],
   missing_title: ['اكتب العنوان', 'Please add a title'], missing_name: ['اكتب الاسم', 'Please add a name'], missing_text: ['اكتب الرسالة', 'Please write something'],
   missing_client: ['اكتب اسم العميل', 'Please add the client'], missing_company: ['اكتب اسم الشركة', 'Please add the company'],
   no_slack_token: ['سلاك لسه مش متوصل', 'Slack is not connected yet'], unknown_action: ['حصلت مشكلة. حدث الصفحة', 'Something went wrong. Refresh the page'],

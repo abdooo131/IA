@@ -120,14 +120,16 @@ function a_employeeSave(): array {
   $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
   $row['status'] = 'probation';
   $row['probation_end'] = addMonths($row['hire_date'], (int) $row['probation_months']);
+  // the CEO is not on probation and does not check in with the app (the setting can be changed later on their file)
+  if ($row['role'] === 'ceo') { $row['status'] = 'active'; $row['probation_months'] = 0; $row['probation_end'] = null; $row['track_attendance'] = 0; $row['contract_signed'] = 1; }
   $row['activation_code'] = newActivationCode();
   $row['activation_at'] = now();
   $row['created_at'] = now();
   $newId = insert('employees', $row);
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
-  createChecklist('onboarding', $newId, $row['hire_date']);
+  if ($row['role'] !== 'ceo') createChecklist('onboarding', $newId, $row['hire_date']);
   audit('employee_created', $row['code']);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
+  if ($u['role'] !== 'ceo' && $row['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
   if (!empty($row['manager_id'])) notify((int) $row['manager_id'], tx('Someone new is joining your team: ' . nameEn($row), 'زميل جديد في فريقك: ' . nameAr($row)), tx('Starts on ' . $row['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $row['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $newId);
   return ['id' => $newId, 'activation_code' => $row['activation_code']];
 }

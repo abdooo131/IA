@@ -71,6 +71,7 @@ App.pages.mymonth = async (el, arg) => {
   setTitle(j.self ? t('m_mymonth') : nm(e) + ' · ' + m);
   const jt = j.job.title, g = j.job.grade, nx = j.job.next, sc = j.schedule, s = j.attendance;
   const line = j.line, d = line?.details || {}, sc2 = j.score;
+  const noPay = j.see_pay && line && !(+line.gross > 0); // a new person whose pay the CEO has not entered yet: no scary 0 EGP
   const lateRows = (d.late && d.late.length) ? d.late : j.days.filter(x => x.state === 'late').map(x => ({ day: x.day, minutes: x.late_minutes }));
   const base = '#/mymonth/';
   el.innerHTML = `${!j.self ? `<a class="btn ghost sm" href="#/people/${e.id}">← ${esc(nm(e))}</a>` : ''}
@@ -82,7 +83,7 @@ App.pages.mymonth = async (el, arg) => {
       ${nx ? `<div class="muted small" style="margin-top:10px">${L('الخطوة الجاية في مسارك', 'Next step on your ladder')}: <b>${esc(L(nx.title_ar, nx.title))}</b> (${esc(nx.grade)}${nx.grade_info ? ' · ' + esc(L(nx.grade_info.meaning_ar, nx.grade_info.meaning)) : ''})</div>` : ''}</div>
 
     <div class="stats" style="margin:14px 0">
-      ${j.see_pay ? `<div class="stat"><div class="v num">${money(line.net)}</div><div class="l">${j.line_status === 'estimate' ? L('صافي متوقع لحد النهارده', 'Estimated net so far') : L('صافي الشهر', 'Net for the month')}</div></div>` : ''}
+      ${j.see_pay ? `<div class="stat"><div class="v num">${noPay ? '—' : money(line.net)}</div><div class="l">${j.line_status === 'estimate' ? L('صافي متوقع لحد النهارده', 'Estimated net so far') : L('صافي الشهر', 'Net for the month')}</div></div>` : ''}
       <div class="stat"><div class="v">${sc2 ? pctTxt(sc2.score, 1) : (j.kpis.length ? '—' : '·')}</div><div class="l">${L('نتيجة المؤشرات', 'KPI score')}</div></div>
       ${j.see_pay ? `<div class="stat"><div class="v num">${money(sc2?.amount || 0)}</div><div class="l">${L('مكافأة المؤشرات', 'KPI bonus')}</div></div>` : ''}
       ${j.see_pay && j.commission?.eligible ? `<div class="stat"><div class="v num">${money(j.commission.amount)}</div><div class="l">${L('العمولة', 'Commission')}</div></div>` : ''}
@@ -120,7 +121,7 @@ App.pages.mymonth = async (el, arg) => {
 
     ${j.see_pay ? `<div class="card" style="margin-bottom:14px"><h3>${L('المرتب بالتفصيل', 'Pay in detail')} ${j.line_status === 'estimate' ? `<span class="chip warn">${L('تقدير لحد النهارده', 'Estimate so far')}</span>` : runChip(j.line_status)}</h3>
       <p class="muted small">${L('ده نفس الحساب اللي المالية بتستخدمه. لو حاجة مش مظبوطة كلم مديرك أو الموارد البشرية قبل نهاية الشهر.', 'This is the same calculation finance uses. If something looks wrong, tell your manager or HR before the month closes.')}</p>
-      ${slipBody(line, { details: false })}<p class="muted small">${L('أجر اليوم', 'Day rate')}: ${egpTxt(line.daily_rate)} · ${planSentence(j.plan)}</p></div>` : ''}`;
+      ${noPay ? `<div class="note">${L('مرتبك لسه بيتسجل في النظام. أول ما يتسجل هتشوف هنا حسابه يوم بيوم. لو عندك سؤال كلم الموارد البشرية.', 'Your pay is still being entered in the system. Once it is, you will see it worked out here day by day. Any question, HR is happy to help.')}</div>` : `${slipBody(line, { details: false })}<p class="muted small">${L('أجر اليوم', 'Day rate')}: ${egpTxt(line.daily_rate)} · ${planSentence(j.plan)}</p>`}</div>` : ''}`;
   $('#mm').onchange = ev => location.hash = base + ev.target.value + (idArg ? '/' + idArg : '');
   $$('[data-ack]', el).forEach(b => b.onclick = async () => { try { await api('warningAck', { id: b.dataset.ack }); App.go(); } catch (er) { fail(er); } });
 };

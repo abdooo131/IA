@@ -130,7 +130,7 @@ function createDeal(array $owner, string $client, ?int $leadId): int {
   $data['client']['name'] = $client;
   if (isset($data['contract']['party'])) $data['contract']['party']['name'] = $client;
   $data['contract']['no'] = 'DRAFT';
-  if (isset($data['closing'])) { $data['closing']['name'] = $owner['name']; if ($owner['email']) $data['closing']['email'] = $owner['email']; if ($owner['mobile']) $data['closing']['phone'] = $owner['mobile']; }
+  if (isset($data['closing'])) { $data['closing']['name'] = $owner['name']; if ($owner['email']) $data['closing']['email'] = $owner['email']; if ($owner['mobile']) $data['closing']['phone'] = $owner['mobile']; elseif (str_contains((string) ($data['closing']['phone'] ?? ''), 'X')) $data['closing']['phone'] = ''; } // never the sample number on a real offer
   $num = nextDealNumber('number', 'DL');
   $id = insert('deals', ['number' => $num, 'client' => $client, 'owner_id' => $owner['id'], 'status' => 'draft', 'data' => json_encode($data, JSON_UNESCAPED_UNICODE),
     'revision' => 1, 'locked' => 0, 'lead_id' => $leadId, 'created_at' => now(), 'updated_at' => now()]);

@@ -77,8 +77,9 @@ function whoToAsk(j) {
   const w = j.who || {}; const cards = [];
   const card = (p, role, about) => p && p.id !== App.me.id ? `<div class="hb-person"><div class="avatar">${esc(initials(p))}</div><div style="min-width:0"><b>${esc(nm(p))}</b><div class="s">${esc(role)}${p.title ? ' · ' + esc(p.title) : ''}</div><div class="s">${esc(about)}</div></div></div>` : '';
   const mgrIsCeo = w.manager && (w.ceo || []).some(p => p.id === w.manager.id); // one card when the CEO is also the line manager
-  cards.push(card(w.manager, mgrIsCeo ? L('مديرك المباشر والمدير التنفيذي', 'Your line manager and CEO') : L('مديرك المباشر', 'Your line manager'), L('شغلك اليومي، الإجازات، الوقت الإضافي، أي حاجة محيراك في الشغل', 'Your day to day work, leave, overtime, anything unclear at work')));
-  (w.hr || []).slice(0, 2).forEach(p => cards.push(card(p, L('الموارد البشرية', 'HR'), L('العقود، الورق، الخطابات، السياسات، ملفك', 'Contracts, papers, letters, policies, your file'))));
+  const mgrIsHr = w.manager && (w.hr || []).some(p => p.id === w.manager.id); // and when HR is the line manager
+  cards.push(card(w.manager, mgrIsCeo ? L('مديرك المباشر والمدير التنفيذي', 'Your line manager and CEO') : mgrIsHr ? L('مديرك المباشر والموارد البشرية', 'Your line manager and HR') : L('مديرك المباشر', 'Your line manager'), mgrIsHr ? L('شغلك اليومي، الإجازات، العقود، الورق، الخطابات، ملفك', 'Your day to day work, leave, contracts, papers, letters, your file') : L('شغلك اليومي، الإجازات، الوقت الإضافي، أي حاجة محيراك في الشغل', 'Your day to day work, leave, overtime, anything unclear at work')));
+  (w.hr || []).filter(p => !w.manager || p.id !== w.manager.id).slice(0, 2).forEach(p => cards.push(card(p, L('الموارد البشرية', 'HR'), L('العقود، الورق، الخطابات، السياسات، ملفك', 'Contracts, papers, letters, policies, your file'))));
   (w.finance || []).slice(0, 1).forEach(p => cards.push(card(p, L('المالية', 'Finance'), L('المرتب، القسائم، السلف، المصروفات', 'Pay, payslips, advances, expenses'))));
   (w.admin || []).slice(0, 1).forEach(p => cards.push(card(p, L('مسؤول النظام', 'System admin'), L('مشاكل الدخول والتطبيق نفسه', 'Sign in problems and the app itself'))));
   (w.ceo || []).slice(0, 1).filter(p => !w.manager || p.id !== w.manager.id).forEach(p => cards.push(card(p, L('المدير التنفيذي', 'CEO'), L('أي حاجة متحلتش، أو موضوع عن الموارد البشرية نفسها', 'Anything not solved, or a concern about HR itself'))));
@@ -492,15 +493,22 @@ async function hubManage(el) {
   if (!(App.me.perms || []).includes('hub.edit')) { location.hash = '#/hub'; return; }
   const j = await get('hubArticles');
   const secs = Object.keys(SECTIONS);
+  const canPub = (App.me.perms || []).includes('policies.publish');
+  const draftNote = a => /Draft answer for the CEO to confirm|إجابة مبدئية، محتاجة موافقة/.test((a.body || '') + (a.body_ar || ''));
+  const ready = j.articles.filter(a => a.status === 'draft' && !draftNote(a) && ['start', 'guide', 'faq'].includes(a.section));
   el.innerHTML = `<div class="hb">${backLink('#/hub', t('m_hub'))}
-    <div class="card"><div class="row sb"><div><h2 style="margin:0">${L('مقالات الدليل', 'Hub articles')}</h2><div class="muted small">${L('المسودة محدش من الفريق بيشوفها. المنشور بيظهر للناس اللي اخترتهم بس، بنفس قواعد السياسات.', 'Drafts are never shown to staff. Published articles appear only for the people you choose, with the same rules as policies.')}</div></div><button class="btn pri" id="newArt">${L('مقال جديد', 'New article')}</button></div></div>
+    <div class="card"><div class="row sb"><div><h2 style="margin:0">${L('مقالات الدليل', 'Hub articles')}</h2><div class="muted small">${L('المسودة محدش من الفريق بيشوفها. المنشور بيظهر للناس اللي اخترتهم بس، بنفس قواعد السياسات.', 'Drafts are never shown to staff. Published articles appear only for the people you choose, with the same rules as policies.')}</div></div><button class="btn pri" id="newArt">${L('مقال جديد', 'New article')}</button></div>
+      ${ready.length ? `<div class="note ${canPub ? 'info' : ''}" style="margin-top:12px">${canPub
+        ? `${L(`فيه ${ready.length} دليل وسؤال عن استخدام التطبيق جاهزين كمسودة. اقراهم (دوس على أي واحد يفتح معاينة)، وبعدين انشرهم مرة واحدة.`, `${ready.length} guides and questions about using the app are ready as drafts. Read them (tap any one for a preview), then publish them in one go.`)} <button class="btn pri sm" id="pubReady" style="margin-inline-start:8px">${L(`انشر الـ ${ready.length}`, `Publish the ${ready.length}`)}</button>`
+        : L('المقالات بتوصل للزملاء لما المدير التنفيذي ينشرها. انت تقدر تكتب وتعدل.', 'Articles reach staff when the CEO publishes them. You can write and edit them.')}</div>` : ''}</div>
     ${secs.map(s => { const list = j.articles.filter(a => a.section === s); if (!list.length) return '';
       return `<div class="hb-sec"><h2>${esc(L(...SECTIONS[s]))}</h2><span class="hint num">${list.filter(a => a.status === 'published').length}/${list.length}</span></div><div class="pl-group">${list.map(a => `<div class="pl-row"><div class="grow" data-prev="${a.id}"><div class="t">${esc(tx(a, 'title'))}</div>
         <div class="s">${esc(audienceLine(a.audience, j.people))}${a.policy_ids.length ? ' · ' + L('مرتبط بسياسة', 'linked to a policy') : ''}${a.updated_by_name ? ' · ' + L('آخر تعديل', 'last edit') + ' ' + esc(bi(a.updated_by_name)) + ' ' + fmtDate(a.updated_at) : ''}</div></div>
         <div class="chips">${a.status === 'published' ? `<span class="chip good">${L('منشور', 'Published')}</span>` : `<span class="chip">${L('مسودة', 'Draft')}</span>`}</div>
-        <button class="btn ghost sm" data-edit="${a.id}">${t('edit')}</button><button class="btn ${a.status === 'published' ? 'ghost' : 'pri'} sm" data-pub="${a.id}">${a.status === 'published' ? L('رجعه مسودة', 'Back to draft') : L('انشر', 'Publish')}</button></div>`).join('')}</div>`; }).join('')}</div>`;
+        <button class="btn ghost sm" data-edit="${a.id}">${t('edit')}</button>${canPub ? `<button class="btn ${a.status === 'published' ? 'ghost' : 'pri'} sm" data-pub="${a.id}">${a.status === 'published' ? L('رجعه مسودة', 'Back to draft') : L('انشر', 'Publish')}</button>` : ''}</div>`).join('')}</div>`; }).join('')}</div>`;
   $$('[data-prev]', el).forEach(r => r.addEventListener('click', () => location.hash = '#/hub/a/' + r.dataset.prev));
   $$('[data-pub]', el).forEach(b => b.addEventListener('click', async () => { const a = j.articles.find(x => x.id === +b.dataset.pub); try { await api('hubArticleStatus', { id: a.id, status: a.status === 'published' ? 'draft' : 'published' }); toast(a.status === 'published' ? L('رجع مسودة', 'Back to draft') : L('اتنشر', 'Published')); hubManage(el); } catch (e) { fail(e); } }));
+  $('#pubReady') && $('#pubReady').addEventListener('click', async ev => { busy(ev.target, true); try { const r = await api('hubArticleStatus', { ids: ready.map(a => a.id), status: 'published' }); toast(L(`اتنشر ${r.published}`, `${r.published} published`)); hubManage(el); } catch (e) { fail(e); busy(ev.target, false); } });
   $$('[data-edit]', el).forEach(b => b.addEventListener('click', () => articleEdit(j.articles.find(x => x.id === +b.dataset.edit), j, () => hubManage(el))));
   $('#newArt').addEventListener('click', () => articleEdit(null, j, () => hubManage(el)));
 }

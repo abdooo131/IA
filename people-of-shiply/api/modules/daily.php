@@ -137,11 +137,14 @@ function a_importTemplate(): void {
   $u = requireUser(); need(can($u, 'people.edit'));
   header('Content-Type: text/csv; charset=utf-8');
   header('Content-Disposition: attachment; filename="people-import-template.csv"');
-  $job = (setting('job_titles') ?? [])[0]['key'] ?? '';
+  // the example row shows the format and is skipped by the import (code EXAMPLE), so it can never become a real person
+  $jobs = array_values(array_filter(setting('job_titles') ?? [], fn($t) => !in_array($t['key'] ?? '', ['ceo'], true)));
+  usort($jobs, fn($a, $b) => strnatcmp((string) ($a['grade'] ?? ''), (string) ($b['grade'] ?? '')));
+  $job = $jobs[0]['key'] ?? '';
   $dept = (string) (val('SELECT name FROM departments ORDER BY id') ?? '');
   echo "\xEF\xBB\xBF" . implode(',', IMPORT_COLS) . "\n";
-  $ex = ['S-101', 'Mona Adel', 'منى عادل', '', $job, $dept, 'S-002', 'employee', 'mona@example.com', '01000000000', '29001011234567', '1990-01-01', 'female',
-    date('Y-m-d'), 'full_time', '3', 'office', '0', '1', '09:00', '17:00', '', '', '', '', ''];
+  $ex = ['EXAMPLE', 'Example row: replace it with your first person', 'سطر مثال: اكتب مكانه أول زميل', '', $job, $dept, $u['code'], 'employee', 'name@example.com', '01000000000', '', '1995-05-20', 'female',
+    date('Y-m-d'), 'full_time', '3', '', '0', '1', '09:00', '17:00', '', '', '', '', ''];
   $f = fopen('php://output', 'w'); fputcsv($f, $ex); fclose($f);
 }
 /** Rows from a CSV text or an .xlsx file (first sheet), header row first. */
@@ -225,6 +228,7 @@ function importCheck(array $u, array $rows): array {
   $fileCodes = []; $fileIds = []; $fileEmails = []; $out = [];
   foreach (array_slice($rows, 1) as $i => $raw) {
     $r = []; foreach ($head as $j => $h) if (in_array($h, IMPORT_COLS, true)) $r[$h] = trim((string) ($raw[$j] ?? ''));
+    if (strtoupper($r['code'] ?? '') === 'EXAMPLE') continue; // the template's example row
     $err = []; $e = function (string $en, string $ar) use (&$err): void { $err[] = tx($en, $ar); }; // by reference: an arrow function would only fill a copy
     $row = [];
     $code = strtoupper($r['code'] ?? '');
@@ -242,12 +246,12 @@ function importCheck(array $u, array $rows): array {
     }
     if (!isset($row['hire_date']) && importDate($r['hire_date'] ?? '') === '') $e('The hire date is missing', 'تاريخ التعيين ناقص');
     if (isset($row['birth_date'], $row['hire_date']) && $row['birth_date'] >= $row['hire_date']) $e('The birth date is after the hire date', 'تاريخ الميلاد بعد تاريخ التعيين');
-    if (($r['job_key'] ?? '') !== '') { $t = jobTitle($r['job_key']); if (!$t) $e('Unknown job key: ' . $r['job_key'], 'وظيفة مش موجودة في الهيكل: ' . $r['job_key']); else { $row['job_key'] = $t['key']; $row['title'] = $t['title']; $row['level'] = $t['grade']; $row['schedule'] = $t['schedule'] ?? null; $row['on_call'] = !empty($t['on_call']) ? 1 : 0; } }
+    if (($r['job_key'] ?? '') !== '') { $t = jobTitle($r['job_key']); if (!$t) $e('Unknown job key: ' . $r['job_key'] . '. The list of job keys is on the import page', 'وظيفة مش موجودة في الهيكل: ' . $r['job_key'] . '. قايمة الوظايف في صفحة الاستيراد'); else { $row['job_key'] = $t['key']; $row['title'] = $t['title']; $row['level'] = $t['grade']; $row['schedule'] = $t['schedule'] ?? null; $row['on_call'] = !empty($t['on_call']) ? 1 : 0; } }
     if (($r['title'] ?? '') !== '') $row['title'] = mb_substr($r['title'], 0, 150);
     if (($r['department'] ?? '') !== '') {
       $want = mb_strtolower($r['department']); $hit = null;
       foreach ($depts as $d) if ((string) $d['id'] === $r['department'] || mb_strtolower((string) $d['name']) === $want || mb_strtolower((string) $d['name_ar']) === $want) $hit = $d;
-      if (!$hit) $e('Unknown department: ' . $r['department'], 'قسم مش موجود: ' . $r['department']); else $row['department_id'] = (int) $hit['id'];
+      if (!$hit) $e('Unknown department: ' . $r['department'] . ($depts ? '. Use one of: ' . implode(', ', array_column($depts, 'name')) : '. Add the departments first (People, Departments)'), 'قسم مش موجود: ' . $r['department'] . ($depts ? '. اكتب واحد من: ' . implode('، ', array_map(fn($d) => $d['name_ar'] ?: $d['name'], $depts)) : '. ضيف الإدارات الأول (الموظفين، الإدارات)')); else $row['department_id'] = (int) $hit['id'];
     }
     if (($r['manager_code'] ?? '') !== '') {
       $mc = strtoupper($r['manager_code']);
@@ -256,7 +260,7 @@ function importCheck(array $u, array $rows): array {
       else $row['_manager'] = $mc;
     }
     $role = strtolower($r['role'] ?? '') ?: 'employee';
-    if (!in_array($role, ROLES, true)) $e('Unknown role: ' . $role, 'دور مش موجود: ' . $role);
+    if (!in_array($role, ROLES, true)) $e('Unknown role: ' . $role . '. Use one of: ' . implode(', ', ROLES), 'دور مش موجود: ' . $role . '. اكتب واحد من: ' . implode('، ', ROLES));
     elseif ($role === 'ceo' && $hasCeo) $e('A CEO account cannot be imported', 'حساب الرئيس التنفيذي مينفعش يتعمل باستيراد');
     elseif (in_array($role, PRIVILEGED_ROLES, true) && !$isCeo && $hasCeo) $e('Only the CEO gives HR, finance or admin powers', 'صلاحيات الموارد البشرية والمالية ومسؤول النظام بيديها الرئيس التنفيذي بس');
     else $row['role'] = $role;
@@ -278,10 +282,10 @@ function importCheck(array $u, array $rows): array {
     if (($r['gender'] ?? '') !== '') { $g = ['male' => 'male', 'm' => 'male', 'ذكر' => 'male', 'female' => 'female', 'f' => 'female', 'أنثى' => 'female', 'انثى' => 'female'][mb_strtolower($r['gender'])] ?? null; if (!$g) $e('Gender is male or female', 'النوع ذكر أو أنثى'); else $row['gender'] = $g; }
     if (($r['contract_type'] ?? '') !== '') { if (!in_array($r['contract_type'], ['full_time', 'part_time', 'temporary'], true)) $e('Contract type is full_time, part_time or temporary', 'نوع التعاقد full_time أو part_time أو temporary'); else $row['contract_type'] = $r['contract_type']; }
     if (($r['probation_months'] ?? '') !== '') { if (!ctype_digit($r['probation_months']) || (int) $r['probation_months'] > 6) $e('Probation is 0 to 6 months', 'فترة الاختبار من 0 لـ 6 شهور'); else $row['probation_months'] = (int) $r['probation_months']; }
-    if (($r['schedule'] ?? '') !== '') { if (!isset(setting('schedules')[$r['schedule']])) $e('Unknown work pattern: ' . $r['schedule'], 'نظام عمل مش موجود: ' . $r['schedule']); else $row['schedule'] = $r['schedule']; }
+    if (($r['schedule'] ?? '') !== '') { if (!isset(setting('schedules')[$r['schedule']])) $e('Unknown work pattern: ' . $r['schedule'] . '. Use one of: ' . implode(', ', array_keys(setting('schedules') ?: [])), 'نظام عمل مش موجود: ' . $r['schedule'] . '. اكتب واحد من: ' . implode('، ', array_keys(setting('schedules') ?: []))); else $row['schedule'] = $r['schedule']; }
     foreach (['field_work', 'track_attendance'] as $k) if (($r[$k] ?? '') !== '') { $b = ['1' => 1, '0' => 0, 'yes' => 1, 'no' => 0, 'true' => 1, 'false' => 0, 'نعم' => 1, 'لا' => 0][mb_strtolower($r[$k])] ?? null; if ($b === null) $e($k . ' is 1 or 0', $k . ' لازم 1 أو 0'); else $row[$k] = $b; }
     foreach (['shift_start', 'shift_end'] as $k) if (($r[$k] ?? '') !== '') { if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $r[$k])) $e('Shift times look like 09:00', 'مواعيد الشيفت زي 09:00'); else $row[$k] = $r[$k]; }
-    if (($r['site'] ?? '') !== '') { $hit = null; foreach ($sites as $s) if ((string) $s['id'] === $r['site'] || mb_strtolower((string) $s['name']) === mb_strtolower($r['site'])) $hit = $s; if (!$hit) $e('Unknown site: ' . $r['site'], 'موقع مش موجود: ' . $r['site']); else $row['site_id'] = (int) $hit['id']; }
+    if (($r['site'] ?? '') !== '') { $hit = null; foreach ($sites as $s) if ((string) $s['id'] === $r['site'] || mb_strtolower((string) $s['name']) === mb_strtolower($r['site'])) $hit = $s; if (!$hit) $e('Unknown site: ' . $r['site'] . ($sites ? '. Use one of: ' . implode(', ', array_column($sites, 'name')) : '. Add the sites first'), 'موقع مش موجود: ' . $r['site'] . ($sites ? '. اكتب واحد من: ' . implode('، ', array_column($sites, 'name')) : '. ضيف المواقع الأول')); else $row['site_id'] = (int) $hit['id']; }
     $pay = array_values(array_filter(IMPORT_PAY, fn($k) => ($r[$k] ?? '') !== '' && (float) cleanDigits($r[$k]) != 0.0));
     if ($pay && !$isCeo) $e('Pay columns (' . implode(', ', $pay) . ') can only be imported by the CEO. Leave them empty and the CEO adds pay later', 'خانات المرتب (' . implode('، ', $pay) . ') بيستوردها الرئيس التنفيذي بس. سيبها فاضية والرئيس التنفيذي يضيف المرتب بعدين');
     foreach (IMPORT_PAY as $k) if (($r[$k] ?? '') !== '') { $v = str_replace(',', '', cleanDigits($r[$k])); if (!is_numeric($v) || (float) $v < 0) $e($k . ' must be a number', $k . ' لازم رقم'); elseif ($isCeo) $row[$k] = (float) $v; }
@@ -317,7 +321,7 @@ function a_importRun(): array {
       if ($mgr) $managers[$id] = $mgr;
       recordScheduleChange(null, employeeRow($id), (int) $u['id']);
       createChecklist('onboarding', $id, $row['hire_date']);
-      $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date']];
+      $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? ''];
     }
     foreach ($managers as $id => $mc) { $mid = val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); if ($mid) update('employees', (int) $id, ['manager_id' => (int) $mid]); }
     db()->commit();
@@ -348,7 +352,9 @@ function todoFor(array $u): array {
     $add('policy', tx('Read and agree: ' . ($p['title'] ?: $p['title_ar']), 'اقرا ووافق: ' . ($p['title_ar'] ?: $p['title'])), null, '#/hub/policy/' . $p['id'], 4);
   foreach (all("SELECT d.id, d.number, d.title, d.status, d.issued_at, t.title AS t_en, t.title_ar AS t_ar FROM documents d LEFT JOIN doc_templates t ON t.tkey = d.tkey WHERE d.employee_id = ? AND d.status IN ('waiting','rejected')", [$u['id']]) as $d)
     $add('sign', tx('Sign and hand in: ' . ($d['t_en'] ?: $d['title']), 'وقع وسلم: ' . ($d['t_ar'] ?: $d['title'])), date('Y-m-d', strtotime(substr((string) $d['issued_at'], 0, 10) . ' +7 days')), '#/documents/' . $d['id'], 3, $d['number']);
-  if (function_exists('papersOf')) {
+  $setupAcct = function_exists('isSetupAccount') && isSetupAccount($u); // the setup account is not a person: no papers, no policies
+  $pendingPol = function_exists('pendingPolicies') ? count(pendingPolicies($u)) : 0;
+  if (function_exists('papersOf') && !$setupAcct) {
     $missing = [];
     foreach (papersOf($u) as $p) {
       if ($p['scan'] === 'missing') $missing[] = $p;
@@ -366,6 +372,11 @@ function todoFor(array $u): array {
     $mine = ($c['owner_role'] === $u['role'] && in_array($u['role'], ['hr', 'admin', 'finance'], true)) || ($c['owner_role'] === 'employee' && (int) $c['employee_id'] === (int) $u['id'])
       || ($c['owner_role'] === 'manager' && (int) $c['manager_id'] === (int) $u['id']);
     if (!$mine) continue;
+    // "read and agree to all policies" is the policy lines above: with none waiting it is not a task (none published yet, or all read)
+    if ($c['owner_role'] === 'employee' && str_starts_with((string) $c['item'], 'Read and agree to all policies') && !$pendingPol) {
+      if ((int) val("SELECT COUNT(*) FROM policies WHERE status = 'published'")) q('UPDATE checklists SET done_at = ? WHERE id = ?', [now(), $c['id']]);
+      continue;
+    }
     [$en, $ar] = array_pad(explode('||', (string) $c['item']), 2, (string) $c['item']);
     $who = (int) $c['employee_id'] === (int) $u['id'] ? '' : ' · ' . $c['code'];
     $add('task', tx($en . $who, $ar . $who), $c['due'] ?: null, (int) $c['employee_id'] === (int) $u['id'] ? '#/me' : '#/people/' . $c['employee_id'], 5, tx(ucfirst((string) $c['kind']), $c['kind'] === 'onboarding' ? 'استقبال' : 'إنهاء خدمة'));
@@ -407,6 +418,7 @@ function a_pulse(): array {
     if (!(int) ($e['track_attendance'] ?? 1) || ($e['hire_date'] && $e['hire_date'] > $t)) continue;
     if (onLeave((int) $e['id'], $t)) { $leave++; continue; }
     if (!isWorkDay($t, $e)) continue;
+    if (!attCounts($t)) continue; // before the go live day nobody is expected
     $expected++;
     $r = one('SELECT check_in, late_minutes, source FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $t]);
     if ($r && ($r['check_in'] || $r['source'] === 'wfh')) { $present++; if ((int) $r['late_minutes'] > 0) $late++; }
@@ -420,6 +432,9 @@ function a_pulse(): array {
   $sales = can($u, 'crm.all') || hasRole($u, 'ceo');
   $leads = one("SELECT COUNT(*) AS n, SUM(CASE WHEN monthly_volume > 0 AND revenue_per_shipment > 0 THEN monthly_volume * revenue_per_shipment ELSE 0 END) AS rev FROM leads WHERE stage NOT IN ('won','lost')");
   $pushPeople = function_exists('pushReady') ? (int) val("SELECT COUNT(DISTINCT s.employee_id) FROM push_subscriptions s JOIN employees e ON e.id = s.employee_id WHERE e.status != 'left'") : 0;
+  // a new company: before its first payroll the tile names the first month to pay, not a past month nobody worked
+  $firstPay = null;
+  if (!$run) { $fm = substr((string) val("SELECT MIN(hire_date) FROM employees WHERE status != 'left' AND role != 'ceo'") ?: today(), 0, 7); if ($fm > prevMonth($m)) $firstPay = $fm; }
   $hasCol = fn(string $t, string $c) => in_array($c, isMysql() ? array_column(all("SHOW COLUMNS FROM $t"), 'Field') : array_column(all("PRAGMA table_info($t)"), 'name'), true);
   return ['pulse' => [
     'headcount' => count($staff), 'probation' => count(array_filter($staff, fn($e) => $e['status'] === 'probation')),
@@ -430,10 +445,10 @@ function a_pulse(): array {
     'papers_missing_people' => $papersMissing,
     'contracts_expiring' => $hasCol('employees', 'contract_end') ? (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left' AND contract_end IS NOT NULL AND contract_end != '' AND contract_end <= ?", [$soon]) : 0,
     'payroll' => $run ? ['month' => $run['month'], 'status' => $run['status'], 'net' => hasRole($u, 'ceo') || can($u, 'pay.view') ? (float) ((json_decode((string) $run['totals'], true) ?: [])['net'] ?? 0) : null] : null,
-    'payroll_due' => prevMonth($m), 'payroll_due_ready' => (bool) val('SELECT COUNT(*) FROM payroll_runs WHERE month = ?', [prevMonth($m)]),
+    'payroll_due' => $firstPay ?: prevMonth($m), 'payroll_due_ready' => $firstPay ? true : (bool) val('SELECT COUNT(*) FROM payroll_runs WHERE month = ?', [prevMonth($m)]), 'payroll_first' => (bool) $firstPay,
     'pipeline_leads' => $sales ? (int) ($leads['n'] ?? 0) : null, 'pipeline_revenue' => $sales ? round((float) ($leads['rev'] ?? 0), 2) : null, // sales numbers: the CEO and the sales manager only
     'alerts_on' => $pushPeople, 'alerts_ready' => function_exists('pushReady') && pushReady(),
-    'flags_week' => count(a_attFlagsQuiet($u)),
+    'flags_week' => count(a_attFlagsQuiet($u)), 'go_live' => goLive(), 'att_counts' => attCounts($t),
   ], 'can_pay' => can($u, 'pay.view'), 'can_sales' => $sales];
 }
 

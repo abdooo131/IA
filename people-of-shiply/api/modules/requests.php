@@ -105,6 +105,12 @@ function resolveChain(string $type, array $data, array $emp): array {
     $steps[] = $role;
   }
   $steps = array_values(array_unique($steps));
+  // a line manager who is also the only HR (or finance) person approves once: a second click by the same person adds no check
+  foreach ($steps as $s) if (str_starts_with($s, 'manager:')) {
+    $mr = (string) val('SELECT role FROM employees WHERE id = ?', [(int) substr($s, 8)]);
+    if ($mr !== '' && $mr !== 'ceo' && in_array($mr, $steps, true) && (int) val("SELECT COUNT(*) FROM employees WHERE role = ? AND status != 'left'", [$mr]) === 1)
+      $steps = array_values(array_filter($steps, fn($x) => $x !== $mr));
+  }
   if (!$steps) $steps = [$emp['role'] === 'ceo' ? 'hr' : 'ceo'];
   return $steps;
 }
