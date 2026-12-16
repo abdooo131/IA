@@ -340,7 +340,7 @@ function a_policyGet(): array {
 function a_audienceCount(): array {
   $u = requireUser(); need(policyEditor($u) || can($u, 'hub.edit'));
   $a = policyAudience(json_encode((array) arg('audience', [])));
-  $people = array_values(array_filter(all("SELECT id, code, name, name_ar, role, department_id, schedule, job_key FROM employees WHERE status != 'left' ORDER BY code"), fn($e) => audienceApplies($a, $e)));
+  $people = array_values(array_filter(all("SELECT id, code, name, name_ar, role, department_id, schedule, job_key FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code"), fn($e) => audienceApplies($a, $e)));
   return ['count' => count($people), 'everyone' => !array_filter($a), 'sample' => array_map(fn($e) => ['code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar']], array_slice($people, 0, 12))];
 }
 
