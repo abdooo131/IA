@@ -104,10 +104,16 @@ $ROUTES = [
   'setup' => ['a_setup', true, false], 'setupMark' => ['a_setupMark', true, true], 'welcomeInfo' => ['a_welcomeInfo', true, false], 'welcomeSend' => ['a_welcomeSend', true, true], 'firstWeek' => ['a_firstWeek', true, false],
   // the Apps home (modules/apps.php): what waits behind each tile, what Home shows, pinned tiles
   'apps' => ['a_apps', true, false], 'appsPrefs' => ['a_appsPrefs', true, true],
+  // hiring beyond the board (modules/recruit.php): the public careers page and apply form, interviews, the offer letter accepted online, candidate messages
+  'careers' => ['a_careers', false, false], 'careersApply' => ['a_careersApply', false, false], 'offerView' => ['a_offerView', false, false], 'offerAnswer' => ['a_offerAnswer', false, false],
+  'openingPublish' => ['a_openingPublish', true, true], 'recruitSettings' => ['a_recruitSettings', true, false], 'recruitSettingsSave' => ['a_recruitSettingsSave', true, true],
+  'interviewSave' => ['a_interviewSave', true, true], 'interviewCancel' => ['a_interviewCancel', true, true], 'myInterviews' => ['a_myInterviews', true, false], 'interviewFeedback' => ['a_interviewFeedback', true, true],
+  'offerPreview' => ['a_offerPreview', true, true], 'offerSend' => ['a_offerSend', true, true], 'offerWithdraw' => ['a_offerWithdraw', true, true], 'offerLetter' => ['a_offerLetter', true, false],
+  'candidateMessage' => ['a_candidateMessage', true, true],
 ];
 
 try {
-  $schemaV = 21;
+  $schemaV = 22;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();

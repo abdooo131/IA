@@ -16,7 +16,7 @@ const APP_TONE_OF = {
   mymonth: 'violet', attendance: 'green', requests: 'blue', documents: 'deep', hub: 'teal', policies: 'navy', kpis: 'amber', payslips: 'lime', cases: 'violet', me: 'sky', papers: 'deep',
   speakup: 'teal', reviews: 'amber', training: 'green', assets: 'navy', approvals: 'blue', team: 'teal', crm: 'violet', deals: 'amber', portfolio: 'teal', commission: 'lime',
   people: 'blue', org: 'navy', ladder: 'sky', reports: 'violet', 'company-attendance': 'green', restdays: 'teal', payroll: 'lime', register: 'deep', cfiles: 'amber', ctemplates: 'violet',
-  contracts: 'navy', hiring: 'blue', settlement: 'green', templates: 'sky', announcements: 'amber', sites: 'teal', settings: 'navy', audit: 'sky', roles: 'deep', servercheck: 'violet',
+  contracts: 'navy', hiring: 'blue', interviews: 'teal', settlement: 'green', templates: 'sky', announcements: 'amber', sites: 'teal', settings: 'navy', audit: 'sky', roles: 'deep', servercheck: 'violet',
 };
 const appTone = k => APP_TONES[APP_TONE_OF[k]] || APP_TONES[Object.keys(APP_TONES)[[...k].reduce((a, c) => a + c.charCodeAt(0), 0) % 9]];
 /** Both spellings match: lower case, Arabic letter forms folded, no diacritics. */

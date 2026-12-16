@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="same-origin">
+<title>Your offer from Shiply · عرض العمل من شيبلي</title>
+<meta name="theme-color" content="#023FFC">
+<link rel="icon" href="assets/icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#023FFC;--yel:#B4D712;--ink:#0B1A3E;--muted:#64708A;--line:#E3E8F2;--bad:#C2362B;--good:#1E8E3E;--soft:#F4F6FB}
+  *{box-sizing:border-box}
+  html,body{overflow-x:hidden}
+  body{margin:0;font-family:Tajawal,system-ui,sans-serif;color:var(--ink);background:var(--soft);min-height:100vh;overflow-wrap:anywhere}
+  .hero{background:var(--navy);color:#fff;padding:26px 20px 80px}
+  .wrap{max-width:860px;margin:0 auto}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+  .top img{height:34px;width:auto}
+  .lang{background:transparent;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:99px;padding:6px 14px;cursor:pointer;font:inherit}
+  h1{font-size:28px;line-height:1.3;margin:0 0 6px}
+  .sub{opacity:.9;margin:0}
+  .main{max-width:860px;margin:-50px auto 40px;padding:0 12px}
+  .card{background:#fff;border-radius:18px;box-shadow:0 10px 40px rgba(20,33,61,.12);padding:24px;margin-bottom:16px}
+  .letter{line-height:1.8}
+  .letter table{border-collapse:collapse;width:100%;margin:10px 0;display:block;overflow-x:auto}
+  .letter th,.letter td{border:1px solid var(--line);padding:6px 8px;text-align:start;vertical-align:top}
+  .letter hr.lang-split{border:0;border-top:2px dashed var(--line);margin:26px 0}
+  .letter .accept-record{margin-top:24px;border:2px solid var(--good);border-radius:12px;padding:12px}
+  .letter img{max-width:100%;height:auto}
+  .lhead{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--navy);padding-bottom:10px;margin-bottom:14px;gap:10px}
+  .lhead img{height:36px}
+  .btns{display:flex;gap:10px;flex-wrap:wrap}
+  .go{background:var(--yel);color:var(--navy);border:0;border-radius:12px;padding:12px 22px;font:inherit;font-weight:800;font-size:16px;cursor:pointer}
+  .ghost{background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:12px 22px;font:inherit;font-weight:700;cursor:pointer}
+  .go:disabled,.ghost:disabled{opacity:.6}
+  label{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px;margin:12px 0}
+  input,textarea{font:inherit;font-weight:400;border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-width:0}
+  textarea{min-height:80px}
+  .err{color:var(--bad);font-weight:700;margin-top:10px;min-height:1em}
+  .note{color:var(--muted);font-size:14px}
+  .state{text-align:center;padding:16px 6px}
+  .state .ic{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;margin:0 auto 12px;font-size:30px;font-weight:800;background:var(--soft)}
+  .state.ok .ic{background:var(--yel);color:var(--navy)}
+  .hidden{display:none!important}
+  @media(max-width:620px){.card{padding:16px}h1{font-size:23px}.btns>*{flex:1 1 100%}}
+  @media print{.hero,.no-print{display:none!important}body{background:#fff}.main{margin:0;max-width:none;padding:0}.card{box-shadow:none;padding:0}}
+</style>
+</head>
+<body>
+<div class="hero no-print"><div class="wrap">
+  <div class="top"><img src="assets/brand/logo-white.png" alt="Shiply"><button class="lang" id="lang" type="button">عربي</button></div>
+  <h1 id="h1"></h1>
+  <p class="sub" id="sub"></p>
+</div></div>
+<div class="main" id="main"><div class="card"><div class="state note" id="loading">Loading…</div></div></div>
+<script src="assets/js/offer.js"></script>
+</body>
+</html>

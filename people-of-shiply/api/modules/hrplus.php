@@ -114,7 +114,8 @@ function a_hpAccess(): array {
   $u = requireUser();
   return ['hr' => isHR($u), 'assets_manage' => canManageAssets($u), 'assets_view' => canManageAssets($u) || $u['role'] === 'ceo',
     'pay' => can($u, 'pay.view'), 'templates' => can($u, 'docs.issue'), 'is_manager' => isManager($u),
-    'hiring' => isHR($u) || (bool) val("SELECT COUNT(*) FROM job_openings WHERE hiring_manager_id = ?", [$u['id']])];
+    'hiring' => isHR($u) || (bool) val("SELECT COUNT(*) FROM job_openings WHERE hiring_manager_id = ?", [$u['id']]),
+    'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0];
 }
 
 /* ================= 1. contract end dates and renewal ================= */
@@ -499,7 +500,8 @@ function a_hiring(): array {
   unset($o);
   return ['openings' => $ops, 'hr' => isHR($u), 'stages' => CAND_STAGES,
     'managers' => isHR($u) ? all("SELECT id, code, name, name_ar FROM employees WHERE status != 'left' ORDER BY code") : [],
-    'departments' => isHR($u) ? all('SELECT id, name, name_ar FROM departments ORDER BY name') : [], 'jobs' => setting('job_titles') ?? []];
+    'departments' => isHR($u) ? all('SELECT id, name, name_ar FROM departments ORDER BY name') : [], 'jobs' => setting('job_titles') ?? [],
+    'recruit' => function_exists('rset') ? ['needs_ceo' => (bool) rset('publish_needs_ceo'), 'base' => rcBaseUrl(), 'is_ceo' => $u['role'] === 'ceo'] : null];
 }
 function a_openingSave(): array {
   $u = requireUser(); need(isHR($u));
@@ -509,6 +511,8 @@ function a_openingSave(): array {
   $mgr = (int) arg('hiring_manager_id', 0) ?: null;
   if ($mgr && !one("SELECT id FROM employees WHERE id = ? AND status != 'left'", [$mgr])) fail('bad_manager');
   $row = ['title' => $title, 'job_key' => $jk ?: null, 'department_id' => (int) arg('department_id', 0) ?: null, 'hires' => max(1, min(100, (int) arg('hires', 1))), 'hiring_manager_id' => $mgr, 'notes' => str('notes', 2000)];
+  // what the public careers page shows (modules/recruit.php)
+  foreach (['title_ar' => 200, 'location' => 120, 'about' => 3000, 'about_ar' => 3000] as $k => $max) if (arg($k) !== null) $row[$k] = str($k, $max) ?: null;
   $st = str('status', 20); if (in_array($st, ['open', 'closed', 'filled'], true)) $row['status'] = $st;
   if ($id) { openingRow($id); update('job_openings', $id, $row); }
   else { $id = insert('job_openings', $row + ['status' => 'open', 'created_by' => $u['id'], 'created_at' => now()]); if ($mgr && $mgr !== (int) $u['id']) notify($mgr, tx('You are the hiring manager: ' . $title, 'انت مدير التعيين: ' . $title), tx('Candidates will show on the hiring board.', 'المرشحين هيظهروا في لوحة التعيين'), '#/hiring'); }
@@ -523,6 +527,7 @@ function a_candidateSave(): array {
   $o = openingRow($c ? (int) $c['opening_id'] : (int) arg('opening_id'));
   need(canSeeOpening($u, $o));
   $row = ['name' => str('name', 150), 'name_ar' => str('name_ar', 150), 'phone' => str('phone', 40), 'email' => str('email', 190), 'source' => str('source', 60), 'updated_at' => now()];
+  if (arg('lang') !== null) $row['lang'] = str('lang', 2) === 'ar' ? 'ar' : 'en'; // the language of the messages the candidate gets
   if ($row['name'] === '') fail('missing_name');
   if ($row['email'] !== '' && !filter_var($row['email'], FILTER_VALIDATE_EMAIL)) fail('bad_email');
   $up = hpUpload('cv', 'cv', false); if ($up) [$row['cv_file'], $row['cv_mime']] = $up;
@@ -536,11 +541,13 @@ function a_candidate(): array {
   $c = candidateRow((int) arg('id')); $o = openingRow((int) $c['opening_id']); need(canSeeOpening($u, $o));
   return ['candidate' => candOut($c), 'opening' => $o, 'hr' => isHR($u), 'stages' => CAND_STAGES,
     'notes' => all('SELECT n.*, e.name AS author, e.name_ar AS author_ar FROM candidate_notes n LEFT JOIN employees e ON e.id = n.author_id WHERE n.candidate_id = ? ORDER BY n.id DESC', [$c['id']]),
-    'employee' => $c['employee_id'] ? hpPerson((int) $c['employee_id']) : null, 'departments' => isHR($u) ? all('SELECT id, name, name_ar FROM departments ORDER BY name') : []];
+    'employee' => $c['employee_id'] ? hpPerson((int) $c['employee_id']) : null, 'departments' => isHR($u) ? all('SELECT id, name, name_ar FROM departments ORDER BY name') : []]
+    + (function_exists('rcCandidateExtras') ? rcCandidateExtras($u, $c) : []);
 }
 function a_candidateFile(): void {
   $u = requireUser();
-  $c = candidateRow((int) ($_GET['id'] ?? 0)); need(canSeeOpening($u, openingRow((int) $c['opening_id'])));
+  $c = candidateRow((int) ($_GET['id'] ?? 0));
+  need(canSeeOpening($u, openingRow((int) $c['opening_id'])) || (function_exists('rcIsInterviewer') && rcIsInterviewer($u, (int) $c['id']))); // an interviewer reads the CV of the people they interview
   audit('candidate_cv_viewed', 'CAND-' . $c['id']);
   hpSendFile($c['cv_file'], $c['cv_mime'], 'cv');
 }
@@ -553,11 +560,14 @@ function a_candidateStage(): array {
   if ($st === 'offer' && empty($offer['sent_at'])) fail('offer_first', 409);  // the offer step fills the terms first
   if ($st === 'hired' && empty($offer['accepted_at'])) fail('offer_not_accepted', 409);
   $row = ['stage' => $st, 'updated_at' => now()];
-  if ($st === 'rejected') { $why = str('reason', 300); if ($why === '') fail('missing_reason'); $row['reject_reason'] = $why; } else $row['reject_reason'] = null;
+  if ($st === 'rejected') { $why = str('reason', 300); if ($why === '') fail('missing_reason'); $row['reject_reason'] = $why; $row['rejected_at'] = now(); } else $row['reject_reason'] = null;
+  if ($st === 'hired' && $c['stage'] !== 'hired') $row['hired_at'] = now();
   update('candidates', (int) $c['id'], $row);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => $st . ($st === 'rejected' ? ': ' . $row['reject_reason'] : ''), 'author_id' => $u['id'], 'at' => now()]);
   audit('candidate_stage', 'CAND-' . $c['id'], ['from' => $c['stage'], 'to' => $st]);
-  return [];
+  // the kind rejection message goes only when HR or the CEO ticks "send" (modules/recruit.php)
+  $msg = $st === 'rejected' && arg('send_message') && isHR($u) && function_exists('rcSend') ? rcSend(candidateRow((int) $c['id']), 'rejected', [], (int) $u['id']) : null;
+  return ['message' => $msg];
 }
 function a_candidateNote(): array {
   $u = requireUser();
@@ -580,7 +590,7 @@ function a_candidateOffer(): array {
   if ($act === 'accepted' || $act === 'declined') {
     if (empty($offer['sent_at'])) fail('offer_first', 409);
     $offer[$act . '_at'] = now();
-    update('candidates', (int) $c['id'], ['offer' => json_encode($offer, JSON_UNESCAPED_UNICODE), 'updated_at' => now()] + ($act === 'declined' ? ['stage' => 'rejected', 'reject_reason' => 'Declined the offer'] : []));
+    update('candidates', (int) $c['id'], ['offer' => json_encode($offer, JSON_UNESCAPED_UNICODE), 'updated_at' => now()] + ($act === 'declined' ? ['stage' => 'rejected', 'reject_reason' => 'Declined the offer', 'rejected_at' => now()] : []));
     audit('offer_' . $act, 'CAND-' . $c['id']);
     return ['offer' => $offer];
   }
@@ -589,6 +599,11 @@ function a_candidateOffer(): array {
     'basic' => max(0, round((float) arg('basic', 0), 2)), 'allowances' => max(0, round((float) arg('allowances', 0), 2)), 'probation_months' => max(0, min(6, (int) arg('probation_months', 3))),
     'contract_end' => hpDate('contract_end', false), 'notes' => str('notes', 1000), 'sent_at' => now(), 'by' => $u['id']];
   if ($offer['contract_end'] && $offer['contract_end'] <= $start) fail('bad_date');
+  // new terms: a letter still waiting online would show the old ones, so it is withdrawn (HR sends the new letter)
+  if (val("SELECT COUNT(*) FROM offer_letters WHERE candidate_id = ? AND status = 'sent'", [$c['id']])) {
+    q("UPDATE offer_letters SET status = 'withdrawn', withdrawn_at = ?, withdrawn_by = ? WHERE candidate_id = ? AND status = 'sent'", [now(), $u['id'], $c['id']]);
+    insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'offer', 'body' => 'withdrawn', 'author_id' => $u['id'], 'at' => now()]);
+  }
   update('candidates', (int) $c['id'], ['offer' => json_encode($offer, JSON_UNESCAPED_UNICODE), 'stage' => 'offer', 'updated_at' => now()]);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => 'offer', 'author_id' => $u['id'], 'at' => now()]);
   audit('offer_made', 'CAND-' . $c['id'], ['basic' => $offer['basic'], 'allowances' => $offer['allowances']]);
@@ -615,9 +630,10 @@ function a_candidateConvert(): array {
   update('candidates', (int) $c['id'], ['employee_id' => $newId, 'updated_at' => now()]);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => 'employee ' . $emp['code'], 'author_id' => $u['id'], 'at' => now()]);
   audit('candidate_converted', $emp['code'] ?? '', ['candidate' => (int) $c['id']]);
+  $letterDoc = function_exists('rcLetterToDocuments') ? rcLetterToDocuments($c, $newId, (int) $u['id']) : null; // the accepted offer letter joins the new employee's documents
   $hired = (int) val("SELECT COUNT(*) FROM candidates WHERE opening_id = ? AND employee_id IS NOT NULL", [$o['id']]);
   if ($hired >= (int) $o['hires']) update('job_openings', (int) $o['id'], ['status' => 'filled']);
-  return ['employee_id' => $newId, 'activation_code' => $r['activation_code'] ?? null];
+  return ['employee_id' => $newId, 'activation_code' => $r['activation_code'] ?? null, 'offer_document_id' => $letterDoc];
 }
 
 /* ================= 6. end of service settlement ================= */
@@ -907,6 +923,7 @@ function clawbackDeductions(array $e, string $month): array {
 /** Runs with the other reminders (tick). */
 function hrplusReminders(): void {
   contractReminders(); trainingReminders(); renewalReminders();
+  if (function_exists('interviewReminders')) interviewReminders(); // the morning of, one hour before, and the score afterwards (modules/recruit.php)
   foreach (all("SELECT DISTINCT employee_id FROM checklists WHERE kind = 'offboarding' AND done_at IS NULL AND item LIKE 'Return laptop%'") as $r) custodyAutoTick((int) $r['employee_id']);
 }
 
@@ -927,8 +944,13 @@ function hrplusSeed(): void {
   insert('trainings', ['employee_id' => $id('S-007'), 'name' => 'First aid at work (demo)', 'provider' => 'Demo Training Centre', 'start_on' => $ago('-11 months'), 'end_on' => $ago('-11 months'), 'hours' => 8,
     'cert_expiry' => $ago('+20 days'), 'created_by' => $hr, 'created_at' => now()]);
   insert('trainings', ['employee_id' => $id('S-006'), 'name' => 'Consultative selling (demo)', 'provider' => 'Demo Sales Academy', 'start_on' => $ago('-3 months'), 'end_on' => $ago('-3 months'), 'hours' => 12, 'created_by' => $hr, 'created_at' => now()]);
+  $sup = (int) val("SELECT id FROM departments WHERE name LIKE 'Customer%'");
+  insert('job_openings', ['title' => 'Customer Support Agent', 'title_ar' => 'أخصائي خدمة عملاء', 'job_key' => 'qc_agent', 'department_id' => $sup, 'hires' => 1, 'hiring_manager_id' => $id('S-001'), 'status' => 'open',
+    'notes' => 'Phone and chat support for merchants (demo).', 'location' => 'Nasr City, Cairo', 'about' => 'Help our merchants by phone and chat, follow up on their shipments and solve problems with a smile. Arabic and good English.',
+    'about_ar' => 'هتساعد التجار بالتليفون والشات، وتتابع شحناتهم وتحل مشاكلهم بابتسامة. عربي وإنجليزي كويس.', 'public_state' => 'live', 'public_slug' => bin2hex(random_bytes(5)), 'published_by' => $id('S-001'), 'published_at' => now(), 'created_by' => $hr, 'created_at' => now()]);
   $dept = (int) val("SELECT id FROM departments WHERE name LIKE 'Sales%'");
-  $op = insert('job_openings', ['title' => 'Junior Sales Executive', 'job_key' => 'junior_sales', 'department_id' => $dept, 'hires' => 2, 'hiring_manager_id' => $id('S-004'), 'status' => 'open', 'notes' => 'Two new people for the Giza area (demo).', 'created_by' => $hr, 'created_at' => now()]);
+  $op = insert('job_openings', ['title' => 'Junior Sales Executive', 'job_key' => 'junior_sales', 'department_id' => $dept, 'hires' => 2, 'hiring_manager_id' => $id('S-004'), 'status' => 'open', 'notes' => 'Two new people for the Giza area (demo).', 'location' => 'Giza', 'about' => 'Visit online shops and stores in Giza and win them as Shiply merchants. Field work with a monthly commission.',
+    'about_ar' => 'هتزور المتاجر الأونلاين والمحلات في الجيزة وتكسبهم كتجار مع شيبلي. شغل ميداني بعمولة شهرية.', 'public_state' => 'live', 'public_slug' => bin2hex(random_bytes(5)), 'published_by' => $id('S-001'), 'published_at' => now(), 'created_by' => $hr, 'created_at' => now()]);
   foreach ([['Demo Candidate One', 'مرشح تجريبي ١', 'applied'], ['Demo Candidate Two', 'مرشح تجريبي ٢', 'interview'], ['Demo Candidate Three', 'مرشح تجريبي ٣', 'screening']] as $i => [$n, $na, $st])
     insert('candidates', ['opening_id' => $op, 'name' => $n, 'name_ar' => $na, 'phone' => '0100000010' . $i, 'email' => 'candidate' . ($i + 1) . '@example.com', 'source' => 'referral', 'stage' => $st, 'created_by' => $hr, 'created_at' => now(), 'updated_at' => now()]);
 }
