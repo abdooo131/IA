@@ -268,6 +268,7 @@ function payLine(array $e, string $month, array $adjust = []): array {
     if ($i >= 0 && $i < $n) $ded[] = ['k' => 'advance', 'amount' => round((float) $d['amount'] / $n, 2), 'note' => ($i + 1) . '/' . $n];
   }
   foreach (shortageDeductions($e, $month, $daily) as $x) $ded[] = $x; // cash shortages decided in a case
+  if (function_exists('clawbackDeductions')) foreach (clawbackDeductions($e, $month) as $x) $ded[] = $x; // commission clawback (modules/hrplus.php)
   $comm = commissionFor($e, $month);
   if (!empty($comm['amount'])) $earn[] = ['k' => 'commission', 'amount' => $comm['amount'], 'note' => count(array_filter($comm['lines'], fn($l) => $l['amount'] > 0))];
   if ($comm['eligible']) $details['commission'] = ['lines' => array_values(array_filter($comm['lines'], fn($l) => $l['amount'] > 0 || $l['revenue'] > 0)), 'plan' => $comm['plan']];

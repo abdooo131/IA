@@ -82,6 +82,7 @@ function migrate(): void {
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
   addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
   addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
+  if (function_exists('hrplusMigrate')) hrplusMigrate(); // contracts, custody, reviews, training, hiring, templates, client contacts (modules/hrplus.php)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);

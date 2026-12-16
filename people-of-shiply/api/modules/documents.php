@@ -8,14 +8,8 @@ function a_templates(): array {
   $u = requireUser(); need(can($u, 'docs.issue'));
   return ['templates' => all('SELECT * FROM doc_templates ORDER BY id')];
 }
-function a_templateSave(): array {
-  $u = requireUser(); need(can($u, 'docs.issue'));
-  $id = (int) arg('id', 0);
-  $row = ['title' => str('title', 200), 'title_ar' => str('title_ar', 200), 'body' => (string) arg('body', ''), 'prefix' => strtoupper(str('prefix', 10)) ?: 'DOC', 'signers' => str('signers', 100), 'active' => arg('active', 1) ? 1 : 0];
-  if ($id) update('doc_templates', $id, $row); else { $row['tkey'] = 'custom_' . bin2hex(random_bytes(4)); $row['unlocks'] = ''; $id = insert('doc_templates', $row); }
-  audit('template_saved', $row['title_ar'] ?: $row['title']);
-  return ['id' => $id];
-}
+/** Saved through the template editor: cleaned of anything that can run code, versioned and audited (hrplus.php). */
+function a_templateSave(): array { return templateEditorSave(); }
 
 function money($n): string { return number_format((float) $n, 0, '.', ','); }
 function docVars(array $e, array $extra = []): array {
@@ -30,7 +24,7 @@ function docVars(array $e, array $extra = []): array {
     'manager_name_ar' => $mgr ? ($mgr['name_ar'] ?: $mgr['name']) : '', 'hire_date' => $e['hire_date'] ?? '', 'probation_months' => (string) ($e['probation_months'] ?? 3),
     'probation_end' => $e['probation_end'] ?? '', 'shift_start' => $e['shift_start'] ?? '', 'shift_end' => $e['shift_end'] ?? '',
     'basic' => money((float) ($e['basic'] ?? 0)), 'allowances' => money((float) ($e['allowances'] ?? 0)), 'total' => money((float) ($e['basic'] ?? 0) + (float) ($e['allowances'] ?? 0)),
-    'insured_wage' => money((float) ($e['insured_wage'] ?? 0)), 'contract_type_ar' => ['full_time' => 'دوام كامل', 'part_time' => 'دوام جزئي', 'temporary' => 'مؤقت'][$e['contract_type'] ?? 'full_time'] ?? '',
+    'insured_wage' => money((float) ($e['insured_wage'] ?? 0)), 'contract_end' => $e['contract_end'] ?? '', 'contract_type_ar' => ['full_time' => 'دوام كامل', 'part_time' => 'دوام جزئي', 'temporary' => 'مؤقت'][$e['contract_type'] ?? 'full_time'] ?? '',
   ];
   foreach ($extra as $k => $x) if (is_scalar($x)) $v[$k] = (string) $x;
   return $v;
@@ -56,7 +50,7 @@ function issueDocument(string $tkey, int $empId, array $extra = [], ?int $reques
   $vars = docVars($e, $extra + ['number' => $number . ($revision > 1 ? ' / R' . $revision : '')]);
   $needsSign = trim((string) $t['signers']) !== '';
   $id = insert('documents', ['number' => $number, 'revision' => $revision, 'tkey' => $tkey, 'title' => $t['title_ar'] ?: $t['title'], 'employee_id' => $empId,
-    'request_id' => $requestId, 'body' => renderTemplate((string) $t['body'], $vars), 'status' => $needsSign ? 'waiting' : 'verified', 'issued_by' => $issuer ?? ($_SESSION['uid'] ?? null),
+    'request_id' => $requestId, 'body' => renderTemplate((string) $t['body'], $vars) . (trim((string) ($t['body_en'] ?? '')) !== '' ? '<hr class="lang-split"><div dir="ltr" lang="en">' . renderTemplate((string) $t['body_en'], $vars) . '</div>' : ''), 'status' => $needsSign ? 'waiting' : 'verified', 'issued_by' => $issuer ?? ($_SESSION['uid'] ?? null),
     'issued_at' => now(), 'meta' => json_encode($extra, JSON_UNESCAPED_UNICODE)] + ($needsSign ? [] : ['verified_at' => now()]));
   audit('document_issued', $number, ['employee' => $e['code'], 'template' => $tkey]);
   notify($empId, ($needsSign ? 'مستند في انتظار توقيعك: ' : 'مستند جديد: ') . ($t['title_ar'] ?: $t['title']), $number, '#/documents/' . $id);

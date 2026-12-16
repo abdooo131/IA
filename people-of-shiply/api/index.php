@@ -55,10 +55,24 @@ $ROUTES = [
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
   'shortageUpload' => ['a_shortageUpload', true, true], 'disciplineCheck' => ['a_disciplineCheck', true, true],
   'cron' => ['a_cron', false, false],
+  // HR plus (modules/hrplus.php): contracts, custody, reviews, training, hiring, settlement, template versions, client contacts and documents, clawback
+  'hpAccess' => ['a_hpAccess', true, false], 'contracts' => ['a_contracts', true, false], 'contractSave' => ['a_contractSave', true, true], 'contractRenew' => ['a_contractRenew', true, true],
+  'assets' => ['a_assets', true, false], 'assetPerson' => ['a_assetPerson', true, false], 'assetSave' => ['a_assetSave', true, true], 'assetHandOver' => ['a_assetHandOver', true, true],
+  'assetReturn' => ['a_assetReturn', true, true], 'assetAck' => ['a_assetAck', true, true],
+  'reviews' => ['a_reviews', true, false], 'review' => ['a_review', true, false], 'reviewCycle' => ['a_reviewCycle', true, false], 'reviewCycleSave' => ['a_reviewCycleSave', true, true],
+  'reviewSelf' => ['a_reviewSelf', true, true], 'reviewManager' => ['a_reviewManager', true, true], 'reviewAck' => ['a_reviewAck', true, true], 'reviewSettings' => ['a_reviewSettings', true, true],
+  'trainings' => ['a_trainings', true, false], 'trainingSave' => ['a_trainingSave', true, true], 'trainingFile' => ['a_trainingFile', true, false], 'trainingDelete' => ['a_trainingDelete', true, true],
+  'hiring' => ['a_hiring', true, false], 'openingSave' => ['a_openingSave', true, true], 'candidate' => ['a_candidate', true, false], 'candidateSave' => ['a_candidateSave', true, true],
+  'candidateFile' => ['a_candidateFile', true, false], 'candidateStage' => ['a_candidateStage', true, true], 'candidateNote' => ['a_candidateNote', true, true],
+  'candidateOffer' => ['a_candidateOffer', true, true], 'candidateConvert' => ['a_candidateConvert', true, true],
+  'settlement' => ['a_settlement', true, false], 'settlementSave' => ['a_settlementSave', true, true], 'templateVersions' => ['a_templateVersions', true, false],
+  'clientContactSave' => ['a_clientContactSave', true, true], 'clientContactDelete' => ['a_clientContactDelete', true, true], 'clientDocUpload' => ['a_clientDocUpload', true, true],
+  'clientDocFile' => ['a_clientDocFile', true, false], 'clientDocDelete' => ['a_clientDocDelete', true, true], 'clientRenewalSave' => ['a_clientRenewalSave', true, true],
+  'clientMark' => ['a_clientMark', true, true], 'clawbackSetting' => ['a_clawbackSetting', true, true],
 ];
 
 try {
-  $schemaV = 11;
+  $schemaV = 12;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();
