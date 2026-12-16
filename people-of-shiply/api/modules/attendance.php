@@ -21,6 +21,12 @@ function scheduleHistory(int $empId, bool $forget = false): array {
   return $c[$empId] ??= all('SELECT schedule, from_day FROM employee_schedules WHERE employee_id = ? ORDER BY from_day, id', [$empId]);
 }
 function scheduleAt(array $e, string $day): array {
+  $s = schedulePatternAt($e, $day);
+  // the person's own rest days (fixed or a weekly rota, dated in rest_days, modules/rota.php) replace the pattern's weekend
+  if (function_exists('restWeekendAt') && ($w = restWeekendAt($e, $day)) !== null) { $s['weekend'] = $w; $s['own_rest'] = true; }
+  return $s;
+}
+function schedulePatternAt(array $e, string $day): array {
   if ($day >= today() || empty($e['id'])) return scheduleOf($e);
   $rows = scheduleHistory((int) $e['id']); if (!$rows) return scheduleOf($e);
   $k = $rows[0]['schedule'];
@@ -100,40 +106,59 @@ function saveSelfie(string $dataUrl, string $code): ?string {
   return substr($file, strlen(POS_ROOT) + 1);
 }
 
-function a_punch(): array {
-  $u = requireUser();
-  $lat = arg('lat'); $lng = arg('lng'); $acc = (int) arg('accuracy', 0);
+function a_punch(): array { return punchAt(requireUser(), time(), false); }
+/**
+ * One check in or check out at time $ts. $offline: taken on the phone without signal and sent later (daily.php a_punchLate).
+ * Field trust (daily.php): live camera selfie stamped with the server time, GPS accuracy, outside the site, impossible travel
+ * and the same phone used by two people the same day are flagged for HR and the manager. A genuine person is never blocked by a flag.
+ */
+function punchAt(array $u, int $ts, bool $offline): array {
+  $lat = arg('lat'); $lng = arg('lng'); $acc = (int) round((float) arg('accuracy', 0));
   if (!is_numeric($lat) || !is_numeric($lng)) fail('location_required');
   $lat = (float) $lat; $lng = (float) $lng;
+  if (abs($lat) > 90 || abs($lng) > 180) fail('bad_location');
   $best = null; $bestD = INF;
   foreach (all('SELECT * FROM sites WHERE active = 1') as $s) { $d = haversine($lat, $lng, (float) $s['lat'], (float) $s['lng']); if ($d < $bestD) { $bestD = $d; $best = $s; } }
   $flags = [];
   $inside = $best && $bestD <= (int) $best['radius'];
-  $day = shiftDayFor($u);
+  // a rough reading that could still be inside the site is let in and flagged, never refused
+  $maybe = !$inside && $best && $acc > 0 && $bestD - $acc <= (int) $best['radius'];
+  $day = shiftDayFor($u, $ts);
   $rec = one('SELECT * FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], $day]);
   $checkingOut = $rec && $rec['check_in'];
   if (!$inside) {
     // check in needs the site (field staff excepted); check out is allowed anywhere and flagged for HR
-    if (!$u['field_work'] && !$checkingOut) fail('outside_site:' . ($best ? round($bestD) . ':' . $best['name'] : '0:'), 422);
-    $flags[] = $u['field_work'] ? 'field' : 'out_away';
+    if (!$u['field_work'] && !$checkingOut && !$maybe && !$offline) fail('outside_site:' . ($best ? round($bestD) . ':' . $best['name'] : '0:'), 422);
+    $flags[] = $checkingOut ? 'out_away' : ($u['field_work'] ? 'field' : ($maybe ? 'uncertain_location' : 'outside_site'));
   }
-  if ($acc > 150) $flags[] = 'low_accuracy';
-  $now = now();
+  $flags = array_merge($flags, function_exists('trustFlags') ? trustFlags($u, $lat, $lng, $acc, $ts, $offline, $checkingOut) : ($acc > 150 ? ['low_accuracy'] : []));
+  $now = date('Y-m-d H:i:s', $ts);
   if (!$checkingOut) {
     $selfie = null;
-    if (setting('attendance')['selfie_required'] ?? true) { $selfie = saveSelfie((string) arg('selfie', ''), $u['code']); if (!$selfie) fail('selfie_required'); }
+    if (setting('attendance')['selfie_required'] ?? true) {
+      $selfie = saveSelfie((string) arg('selfie', ''), $u['code']);
+      // no working camera: the person can still check in, and HR sees there is no photo
+      if (!$selfie) { if (arg('no_camera')) $flags[] = 'no_photo'; else fail('selfie_required'); }
+      elseif (function_exists('stampSelfie')) stampSelfie($selfie, $u, $ts, $offline);
+      if ($selfie && arg('capture') !== 'live') $flags[] = 'not_live';
+    }
     $late = lateMinutes($u, $day, $now);
     $row = ['check_in' => $now, 'in_lat' => $lat, 'in_lng' => $lng, 'in_site_id' => $inside ? $best['id'] : null, 'in_distance' => (int) round($bestD), 'in_accuracy' => $acc,
-      'selfie' => $selfie, 'late_minutes' => $late, 'flags' => implode(',', $flags), 'source' => 'app'];
+      'selfie' => $selfie, 'late_minutes' => $late, 'flags' => implode(',', array_unique($flags)), 'source' => $offline ? 'offline' : 'app'];
+    if (function_exists('trustColumns')) $row += trustColumns($u, $ts, 'in');
     if ($rec) update('attendance', (int) $rec['id'], $row); else insert('attendance', $row + ['employee_id' => $u['id'], 'day' => $day]);
-    audit('check_in', $u['code'], ['site' => $inside ? $best['name'] : 'outside', 'distance' => (int) round($bestD), 'late' => $late]);
-    return ['action' => 'in', 'at' => $now, 'late_minutes' => $late, 'site' => $inside ? $best['name'] : null, 'distance' => (int) round($bestD)];
+    audit('check_in', $u['code'], ['site' => $inside ? $best['name'] : 'outside', 'distance' => (int) round($bestD), 'late' => $late] + ($flags ? ['flags' => $flags] : []) + ($offline ? ['taken_at' => $now] : []));
+    if (function_exists('trustAfterPunch')) trustAfterPunch($u, $day, $flags);
+    return ['action' => 'in', 'at' => $now, 'late_minutes' => $late, 'site' => $inside ? $best['name'] : null, 'distance' => (int) round($bestD), 'flags' => array_values(array_unique($flags)), 'day' => $day];
   }
   if ($rec['check_out']) fail('already_checked_out', 409);
-  update('attendance', (int) $rec['id'], ['check_out' => $now, 'out_lat' => $lat, 'out_lng' => $lng, 'out_distance' => (int) round($bestD),
-    'flags' => trim($rec['flags'] . ($flags ? ',' . implode(',', $flags) : ''), ',')]);
-  audit('check_out', $u['code'], ['day' => $day] + (in_array('out_away', $flags, true) ? ['away' => (int) round($bestD)] : []));
-  return ['action' => 'out', 'at' => $now, 'day' => $day, 'away' => in_array('out_away', $flags, true)];
+  if ($ts < strtotime((string) $rec['check_in'])) fail('bad_time');
+  $up = ['check_out' => $now, 'out_lat' => $lat, 'out_lng' => $lng, 'out_distance' => (int) round($bestD),
+    'flags' => trim(implode(',', array_unique(array_filter(array_merge(explode(',', (string) $rec['flags']), $flags)))), ',')];
+  if (function_exists('trustColumns')) $up += trustColumns($u, $ts, 'out');
+  update('attendance', (int) $rec['id'], $up);
+  audit('check_out', $u['code'], ['day' => $day] + (in_array('out_away', $flags, true) ? ['away' => (int) round($bestD)] : []) + ($offline ? ['taken_at' => $now] : []));
+  return ['action' => 'out', 'at' => $now, 'day' => $day, 'away' => in_array('out_away', $flags, true), 'flags' => array_values(array_unique($flags))];
 }
 
 function attSummary(int $empId, string $month): array {
@@ -226,14 +251,14 @@ function attendanceReminders(): void {
     $r = one('SELECT check_in, check_out, source FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $sd]);
     $in = $r && ($r['check_in'] || $r['source'] === 'wfh');
     if (!$in) {
-      if ($nowTs >= $start - 60 * $cfg['remind_before_min'] && $nowTs < $start && $mark((int) $e['id'], 'before' . $sfx)) notify((int) $e['id'], 'صباح الخير، متنساش تسجل حضورك', 'الشيفت بيبدأ ' . $s, '#/attendance');
-      if ($nowTs >= $start + 60 * $cfg['remind_after_min'] && $nowTs < $end && $mark((int) $e['id'], 'late' . $sfx)) notify((int) $e['id'], 'لسه مسجلتش حضورك', 'هتتسجل متأخر', '#/attendance');
+      if ($nowTs >= $start - 60 * $cfg['remind_before_min'] && $nowTs < $start && $mark((int) $e['id'], 'before' . $sfx)) notify((int) $e['id'], tx('Good morning! Remember to check in', 'صباح الخير، متنساش تسجل حضورك'), tx('Your shift starts at ' . $s, 'الشيفت بيبدأ ' . $s), '#/attendance');
+      if ($nowTs >= $start + 60 * $cfg['remind_after_min'] && $nowTs < $end && $mark((int) $e['id'], 'late' . $sfx)) notify((int) $e['id'], tx('You have not checked in yet', 'لسه مسجلتش حضورك'), tx('Check in when you arrive; it will show as late.', 'سجل أول ما توصل، هيتسجل متأخر'), '#/attendance');
       if ($nowTs >= $start + 60 * $cfg['final_remind_min'] && $nowTs < $end && $mark((int) $e['id'], 'final' . $sfx)) {
-        notify((int) $e['id'], 'تذكير أخير: سجل حضورك', '', '#/attendance');
-        if ($e['manager_id']) notify((int) $e['manager_id'], 'لسه مسجلش حضور: ' . ($e['name_ar'] ?: $e['name']), '', '#/team');
+        notify((int) $e['id'], tx('Last reminder: please check in', 'تذكير أخير: سجل حضورك'), tx('If something stopped you, tell your manager. We hope all is well.', 'لو في حاجة منعتك، قول لمديرك. نتمنى تكون بخير'), '#/attendance');
+        if ($e['manager_id']) notify((int) $e['manager_id'], tx('Not checked in yet: ' . nameEn($e), 'لسه مسجلش حضور: ' . nameAr($e)), tx('Maybe check in on them and make sure all is well.', 'اطمن عليه وشوف لو كله تمام'), '#/team');
       }
     } elseif ($r['check_in'] && !$r['check_out'] && $nowTs >= $end + 60 * $cfg['checkout_remind_min'] && $mark((int) $e['id'], 'out' . $sfx)) {
-      notify((int) $e['id'], 'متنساش تسجل انصرافك', '', '#/attendance');
+      notify((int) $e['id'], tx('Remember to check out', 'متنساش تسجل انصرافك'), tx('Thank you for today.', 'شكرا على مجهودك النهارده'), '#/attendance');
     }
   }
   if ($changed) setSetting($logKey, $log);

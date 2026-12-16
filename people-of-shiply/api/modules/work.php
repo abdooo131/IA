@@ -1,6 +1,6 @@
 <?php
 // People of Shiply: the company structure (one grade scale, a ladder per department), each person's own pay plan,
-// the monthly merchant numbers, the discipline register, the live work rules policy and "My month",
+// the monthly merchant numbers, the discipline register, the live work rules policy and "My work",
 // the page where every employee sees everything that decides their pay.
 declare(strict_types=1);
 
@@ -72,7 +72,7 @@ function a_merchantUpload(): array {
   }
   audit('merchant_upload', $month, ['rows' => $ok, 'errors' => count($errors)]);
   if ($ok) foreach (all("SELECT DISTINCT e.id FROM employees e JOIN deals d ON (d.owner_id = e.id OR d.am_id = e.id) WHERE d.status = 'won' AND e.status != 'left'") as $p)
-    notify((int) $p['id'], 'أرقام تجارك لشهر ' . $month . ' نزلت', 'عمولتك ومؤشراتك اتحسبت. افتح شهري', '#/mymonth/' . $month);
+    notify((int) $p['id'], tx('Your merchants\' numbers for ' . $month . ' are in', 'أرقام تجارك لشهر ' . $month . ' نزلت'), tx('Your commission and KPIs are worked out. Open My work to see them.', 'عمولتك ومؤشراتك اتحسبت. افتح شغلي تشوفها'), '#/mymonth/' . $month);
   return ['saved' => $ok, 'errors' => $errors];
 }
 function a_merchants(): array {
@@ -91,7 +91,7 @@ function a_dealAm(): array {
   if ($to) need((bool) one("SELECT id FROM employees WHERE id = ? AND status != 'left'", [$to]), 'bad_owner');
   update('deals', (int) $d['id'], ['am_id' => $to ?: null, 'updated_at' => now()]);
   audit('deal_am_assigned', $d['number'], ['from' => $d['am_id'] ?? null, 'to' => $to]);
-  if ($to && $to !== (int) $u['id']) notify($to, 'تاجر جديد في حساباتك: ' . $d['client'], $d['contract_no'] ?: $d['number'], '#/portfolio');
+  if ($to && $to !== (int) $u['id']) notify($to, tx('A new merchant in your accounts: ' . $d['client'], 'تاجر جديد في حساباتك: ' . $d['client']), $d['contract_no'] ?: $d['number'], '#/portfolio');
   return [];
 }
 function accountManagers(): array {
@@ -146,6 +146,7 @@ function a_warningCancel(): array {
   update('warnings', (int) $w['id'], ['status' => 'cancelled']); audit('warning_cancelled', (string) $w['id'], ['note' => str('note', 500)]);
   return [];
 }
+function warningLabelEn(string $s): string { return ['verbal' => 'Verbal warning', 'written_1' => 'First written warning', 'written_2' => 'Second written warning', 'final' => 'Final warning', 'termination' => 'Termination'][$s] ?? $s; }
 function warningLabelAr(string $s): string { return ['verbal' => 'لفت نظر شفهي', 'written_1' => 'إنذار كتابي أول', 'written_2' => 'إنذار كتابي تاني', 'final' => 'إنذار نهائي', 'termination' => 'إنهاء خدمة'][$s] ?? $s; }
 
 /* ================= the live work rules policy ================= */
@@ -196,8 +197,8 @@ function rulesText(): array {
   $ar[] = '• الساعات الزيادة محتاجة موافقة ' . $chain('overtime', 1) . ' قبل ما تتعمل. بتتحسب ' . $p['ot_day'] . ' من أجر الساعة نهارا و' . $p['ot_night'] . ' بالليل.';
   $en[] = ''; $ar[] = '';
   $en[] = '5. KPIs and bonus'; $ar[] = '5. مؤشرات الأداء والمكافأة';
-  $en[] = '• Everyone has their own KPIs, weights and bonus share, shown on the "My month" page with the exact calculation. Targets are set every month.';
-  $ar[] = '• كل موظف ليه مؤشراته وأوزانها ونسبة مكافأته، وبتظهر في صفحة "شهري" بالحساب بالظبط. الأهداف بتتحدد كل شهر.';
+  $en[] = '• Everyone has their own KPIs, weights and bonus share, shown on the "My work" page with the exact calculation. Targets are set every month.';
+  $ar[] = '• كل موظف ليه مؤشراته وأوزانها ونسبة مكافأته، وبتظهر في صفحة "شغلي" بالحساب بالظبط. الأهداف بتتحدد كل شهر.';
   $en[] = '• Bonus = your bonus share × basic salary × KPI score. Below ' . $pct($b['gate']) . ' there is no bonus. Each KPI counts up to ' . $pct($b['kpi_cap']) . '.';
   $ar[] = '• المكافأة = نسبة مكافأتك × المرتب الأساسي × نتيجة المؤشرات. تحت ' . $pct($b['gate']) . ' مفيش مكافأة. كل مؤشر بيتحسب لحد ' . $pct($b['kpi_cap']) . '.';
   $en[] = ''; $ar[] = '';
@@ -230,16 +231,16 @@ function syncRulesPolicyText(): void {
   $row = one("SELECT * FROM policies WHERE category = 'work_rules' ORDER BY id LIMIT 1");
   $by = me()['id'] ?? null;
   if (!$row) { insert('policies', ['title' => 'Work rules', 'title_ar' => 'قواعد العمل', 'category' => 'work_rules', 'body' => $en, 'body_ar' => $ar, 'version' => 1, 'published_at' => now(), 'published_by' => $by, 'active' => $pub ? 1 : 0]);
-    if ($pub) foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتنشرت', 'دي القواعد اللي بنشتغل بيها كلنا. اقراها على مهلك ووافق عليها', '#/policies'); return; }
+    if ($pub) foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], tx('Our work rules are published', 'قواعد العمل اتنشرت'), tx('These are the rules we all work by. Read them at your own pace and agree.', 'دي القواعد اللي بنشتغل بيها كلنا. اقراها على مهلك ووافق عليها'), '#/policies'); return; }
   $changed = $row['body'] !== $en || $row['body_ar'] !== $ar;
   $set = ['active' => $pub ? 1 : 0];
   if ($changed) $set += ['body' => $en, 'body_ar' => $ar, 'version' => (int) $row['version'] + 1, 'published_at' => now(), 'published_by' => $by];
   update('policies', (int) $row['id'], $set);
   if ($pub && ($changed || !$row['active'])) { audit('rules_policy_updated', 'v' . ($set['version'] ?? $row['version']));
-    foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], 'قواعد العمل اتحدثت', 'في حاجات اتغيرت. اقرا النسخة الجديدة على مهلك ووافق عليها', '#/policies'); }
+    foreach (all("SELECT id FROM employees WHERE status != 'left'") as $e) notify((int) $e['id'], tx('Our work rules were updated', 'قواعد العمل اتحدثت'), tx('A few things changed. Read the new version at your own pace and agree.', 'في حاجات اتغيرت. اقرا النسخة الجديدة على مهلك ووافق عليها'), '#/policies'); }
 }
 
-/* ================= My month: everything that decides an employee's pay, in one place ================= */
+/* ================= My work: everything that decides an employee's pay, in one place ================= */
 function a_myMonth(): array {
   $u = requireUser(); $month = monthArg();
   $e = arg('employee_id') ? employeeRow((int) arg('employee_id')) : $u;
@@ -288,7 +289,7 @@ function a_payPlanSave(): array {
   $p = arg('plan');
   update('employees', (int) $e['id'], ['pay_plan' => $p === null ? null : json_encode(normalizePlan($p), JSON_UNESCAPED_UNICODE)]);
   audit('pay_plan_saved', $e['code'], $p === null ? ['reset' => true] : normalizePlan($p));
-  notify((int) $e['id'], 'خطة المرتب والمكافأة بتاعتك اتحدثت', 'شوف التفاصيل في شهري', '#/mymonth');
-  if (!hasRole($u, 'ceo')) notifyRole('ceo', 'خطة مرتب اتغيرت: ' . ($e['name_ar'] ?: $e['name']), 'غيرها ' . ($u['name_ar'] ?: $u['name']) . '. راجعها في ملفه.', '#/people/' . $e['id']);
+  notify((int) $e['id'], tx('Your pay and bonus plan was updated', 'خطة المرتب والمكافأة بتاعتك اتحدثت'), tx('See the details in My work.', 'شوف التفاصيل في شغلي'), '#/mymonth');
+  if (!hasRole($u, 'ceo')) notifyRole('ceo', tx('Pay plan changed: ' . nameEn($e), 'خطة مرتب اتغيرت: ' . nameAr($e)), tx('Changed by ' . nameEn($u) . '. Check it on their file.', 'غيرها ' . nameAr($u) . '. راجعها في ملفه.'), '#/people/' . $e['id']);
   return ['plan' => employeePlan(employeeRow((int) $e['id']))];
 }

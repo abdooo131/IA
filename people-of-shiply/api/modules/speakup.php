@@ -58,7 +58,7 @@ function a_speakupSend(): array {
     'ceo_only' => arg('ceo_only') ? 1 : 0, 'status' => 'new', 'created_at' => $anon ? date('Y-m-d') . ' 00:00:00' : now(), 'updated_at' => $anon ? date('Y-m-d') . ' 00:00:00' : now()]);
   $r = one('SELECT * FROM speakup_reports WHERE id = ?', [$id]);
   speakupAudit('speakup_received', $ref);
-  speakupNotifyHandlers($r, 'Speak up: a new concern was raised');
+  speakupNotifyHandlers($r, tx('Speak up: a new concern was raised', 'اتكلم بأمان: في بلاغ جديد'));
   return ['ref' => $ref, 'key' => $key];
 }
 
@@ -87,7 +87,7 @@ function a_speakupReply(): array {
   $body = str('body', 4000); if ($body === '') fail('missing_body');
   insert('speakup_messages', ['report_id' => $r['id'], 'who' => 'reporter', 'author_id' => null, 'body' => $body, 'at' => $r['reporter_id'] === null ? date('Y-m-d') . ' 00:00:00' : now()]);
   update('speakup_reports', (int) $r['id'], ['updated_at' => $r['reporter_id'] === null ? date('Y-m-d') . ' 00:00:00' : now()]);
-  speakupNotifyHandlers($r, 'Speak up: the reporter added information');
+  speakupNotifyHandlers($r, tx('Speak up: the reporter added information', 'اتكلم بأمان: صاحب البلاغ ضاف معلومات'));
   return ['report' => speakupOut(one('SELECT * FROM speakup_reports WHERE id = ?', [$r['id']]), false)];
 }
 
@@ -111,7 +111,7 @@ function a_speakupAct(): array {
   update('speakup_reports', (int) $r['id'], $row);
   $msg = str('message', 4000);
   if ($msg !== '') insert('speakup_messages', ['report_id' => $r['id'], 'who' => 'handler', 'author_id' => $u['id'], 'body' => $msg, 'at' => now()]);
-  if ($r['reporter_id'] !== null && ($msg !== '' || isset($row['status']))) notify((int) $r['reporter_id'], 'Update on your Speak up report', $r['ref'], '#/speakup');
+  if ($r['reporter_id'] !== null && ($msg !== '' || isset($row['status']))) notify((int) $r['reporter_id'], tx('An update on your Speak up report', 'في جديد في بلاغك'), $r['ref'], '#/speakup');
   audit('speakup_updated', $r['ref'], ['status' => $row['status'] ?? null]);
   return a_speakupInbox();
 }

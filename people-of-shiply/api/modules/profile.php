@@ -30,7 +30,7 @@ function a_profileSave(): array {
       q("UPDATE profile_changes SET status = 'replaced', decided_at = ? WHERE employee_id = ? AND field = 'email' AND status = 'pending'", [now(), $u['id']]);
       insert('profile_changes', ['employee_id' => $u['id'], 'field' => 'email', 'old_value' => $u['email'], 'new_value' => $v, 'status' => 'pending', 'created_at' => now()]);
       foreach (all("SELECT id FROM employees WHERE role IN ('hr','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $h)
-        notify((int) $h['id'], 'تأكيد إيميل جديد: ' . ($u['name_ar'] ?: $u['name']), $u['code'] . ' asked to change their email to ' . $v . '. Please confirm it.', '#/people/' . $u['id']);
+        notify((int) $h['id'], tx('New email to confirm: ' . nameEn($u), 'تأكيد إيميل جديد: ' . nameAr($u)), tx($u['code'] . ' asked to change their email to ' . $v . '. Please confirm it.', $u['code'] . ' طلب يغير إيميله لـ ' . $v . '. أكده من فضلك'), '#/people/' . $u['id']);
     } else {
       update('employees', (int) $u['id'], [$k => $v]);
       insert('profile_changes', ['employee_id' => $u['id'], 'field' => $k, 'old_value' => $u[$k], 'new_value' => $v, 'status' => 'applied', 'created_at' => now()]);
@@ -62,12 +62,12 @@ function a_profileChangeDecide(): array {
     update('employees', (int) $e['id'], ['email' => $c['new_value'], 'slack_id' => null]); // Slack finds the person again by the new email
     update('profile_changes', (int) $c['id'], ['status' => 'confirmed', 'decided_by' => $u['id'], 'decided_at' => now()]);
     audit('profile_email_confirmed', $e['code'], ['old' => $c['old_value'], 'new' => $c['new_value']]);
-    notify((int) $e['id'], 'إيميلك الجديد اتأكد', 'HR confirmed your new email: ' . $c['new_value'], '#/me');
+    notify((int) $e['id'], tx('Your new email is confirmed', 'إيميلك الجديد اتأكد'), tx('HR confirmed your new email: ' . $c['new_value'], 'الموارد البشرية أكدت إيميلك الجديد: ' . $c['new_value']), '#/me');
   } else {
     $why = str('note', 300); if ($why === '') fail('missing_reason');
     update('profile_changes', (int) $c['id'], ['status' => 'rejected', 'decided_by' => $u['id'], 'decided_at' => now(), 'note' => $why]);
     audit('profile_email_rejected', $e['code'], ['new' => $c['new_value'], 'reason' => $why]);
-    notify((int) $e['id'], 'الإيميل الجديد متأكدش', 'HR did not confirm the new email: ' . $why, '#/me');
+    notify((int) $e['id'], tx('Your new email was not confirmed', 'الإيميل الجديد متأكدش'), tx('HR did not confirm the new email: ' . $why, 'الموارد البشرية مأكدتش الإيميل الجديد: ' . $why), '#/me');
   }
   return a_profileChanges();
 }
@@ -86,22 +86,34 @@ function emailWorthy(string $link): bool {
   foreach (['#/approvals', '#/requests', '#/documents', '#/cases', '#/papers', '#/payslips', '#/payroll', '#/policies', '#/people', '#/me'] as $p) if (str_starts_with($link, $p)) return true;
   return false;
 }
-function mailQueue(int $empId, string $title, string $body, string $link): void {
+function mailQueue(int $empId, string $title, string $body, string $link, string $kind = ''): void {
   static $hooked = false;
-  if (!emailWorthy($link) || !emailAvailable()) return;
-  $e = one("SELECT email, notify_email FROM employees WHERE id = ? AND status != 'left'", [$empId]);
-  if (!$e || !(int) $e['notify_email'] || !filter_var((string) $e['email'], FILTER_VALIDATE_EMAIL)) return;
-  $GLOBALS['MAIL_OUT'][] = [$e['email'], $title, $body, $link];
+  if (!emailAvailable()) return;
+  $e = one("SELECT id, email, notify_email, lang, mail_off FROM employees WHERE id = ? AND status != 'left'", [$empId]);
+  if (!$e || !filter_var((string) $e['email'], FILTER_VALIDATE_EMAIL)) return;
+  // the types the CEO chose always go by email to everyone with an email (a non essential type can be turned off by the person);
+  // on top of that, people who chose email get every important notice
+  $always = function_exists('mailAlways') && mailAlways($kind, $e);
+  if (!$always && !((int) $e['notify_email'] && emailWorthy($link))) return;
+  $GLOBALS['MAIL_OUT'][] = [(int) $e['id'], $e['email'], $title, $body, $link, $kind];
   if (!$hooked) { $hooked = true; register_shutdown_function('mailFlush'); }
 }
 function mailFlush(): void {
   if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
-  foreach ($GLOBALS['MAIL_OUT'] ?? [] as [$to, $title, $body, $link]) {
-    $url = rtrim((string) cfg('app_url', ''), '/');
-    $text = $title . "\n\n" . ($body !== '' ? $body . "\n\n" : '') . ($url && $link ? 'افتح / Open: ' . $url . '/' . $link . "\n\n" : '') . 'People of Shiply';
-    try { sendMail($to, 'People of Shiply: ' . mb_substr($title, 0, 120), $text); } catch (Throwable $ex) { error_log('[pos mail] ' . $ex->getMessage()); }
+  foreach ($GLOBALS['MAIL_OUT'] ?? [] as [$empId, $to, $title, $body, $link, $kind]) {
+    try { [$subject, $text] = mailCompose($empId, $title, $body, $link, $kind); sendMail($to, $subject, $text); } catch (Throwable $ex) { error_log('[pos mail] ' . $ex->getMessage()); }
   }
   $GLOBALS['MAIL_OUT'] = [];
+}
+/** Subject and text in the person's own language, with a link to the page and, for a type that is not essential, a way to stop it. */
+function mailCompose(int $empId, string $title, string $body, string $link, string $kind = ''): array {
+  $lang = langOf($empId); $ar = $lang === 'ar';
+  $title = inLang($title, $lang); $body = inLang($body, $lang);
+  $url = rtrim((string) cfg('app_url', ''), '/');
+  $text = $title . "\n\n" . ($body !== '' ? $body . "\n\n" : '') . ($url && $link ? ($ar ? 'افتح: ' : 'Open: ') . $url . '/' . $link . "\n\n" : '')
+    . ($ar ? 'مع حب، فريق شيبلي' : 'With care, the Shiply family') . "\nPeople of Shiply";
+  if ($kind !== '' && function_exists('mailUnsubLine')) $text .= mailUnsubLine($empId, $kind, $lang);
+  return ['People of Shiply: ' . mb_substr($title, 0, 120), $text];
 }
 function sendMail(string $to, string $subject, string $text): bool {
   $from = (string) (cfg('mail_from') ?: (cfg('smtp')['user'] ?? 'no-reply@localhost'));

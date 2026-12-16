@@ -103,6 +103,7 @@ function migrate(): void {
   if (function_exists('hrplusMigrate')) hrplusMigrate(); // contracts, custody, reviews, training, hiring, templates, client contacts (modules/hrplus.php)
   if (function_exists('pushMigrate')) pushMigrate(); // phone alerts (modules/push.php)
   if (function_exists('hubMigrate')) hubMigrate(); // policy lifecycle, categories and the knowledge hub (modules/hub.php)
+  foreach (['rotaMigrate', 'dailyMigrate'] as $fn) if (function_exists($fn)) $fn(); // rest days and rotas (rota.php); import, field trust, email rules, offline check ins (daily.php)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);

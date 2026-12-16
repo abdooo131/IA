@@ -78,7 +78,7 @@ function a_announce(): array {
   if (arg('delete')) { q('DELETE FROM announcements WHERE id = ?', [(int) arg('delete')]); audit('announcement_deleted', (string) arg('delete')); return []; }
   $t = str('title', 300); if (!$t) fail('missing_title');
   $id = insert('announcements', ['title' => $t, 'body' => str('body', 5000), 'pinned' => arg('pinned') ? 1 : 0, 'created_by' => $u['id'], 'created_at' => now()]);
-  foreach (all("SELECT id FROM employees WHERE status != 'left' AND id != ?", [$u['id']]) as $e) notify((int) $e['id'], 'إعلان: ' . $t, '', '#/home');
+  foreach (all("SELECT id FROM employees WHERE status != 'left' AND id != ?", [$u['id']]) as $e) notify((int) $e['id'], tx('Announcement: ' . $t, 'إعلان: ' . $t), '', '#/home');
   audit('announcement', $t);
   return ['id' => $id];
 }

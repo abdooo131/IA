@@ -141,7 +141,7 @@ function requestActor(array $r, array $u): ?array {
 function notifyDelegates(string $step, int $requesterId, string $title, string $link): void {
   foreach (stepHolders($step) as $h) foreach (activeDelegationsFrom($h) as $d) {
     $del = one("SELECT * FROM employees WHERE id = ? AND status != 'left'", [$d['delegate_id']]);
-    if ($del && (int) $del['id'] !== $requesterId && delegateFitsStep($step, $del)) notify((int) $del['id'], $title, 'بالنيابة عن / On behalf of ' . (string) val('SELECT name FROM employees WHERE id = ?', [$h]), $link);
+    if ($del && (int) $del['id'] !== $requesterId && delegateFitsStep($step, $del)) notify((int) $del['id'], $title, tx('On behalf of ' . nameEn(one('SELECT name, name_ar FROM employees WHERE id = ?', [$h])), 'بالنيابة عن ' . nameAr(one('SELECT name, name_ar FROM employees WHERE id = ?', [$h]))), $link);
   }
 }
 
@@ -197,10 +197,10 @@ function approvalReminders(): void {
     $since = $r['step_at'] ?: $r['updated_at'] ?: $r['created_at']; if (!$since) continue;
     $days = workDaysSince($since);
     $chain = json_decode((string) $r['chain'], true) ?: []; $step = $chain[(int) $r['step']] ?? null; if ($step === null) continue;
-    $who = $r['name_ar'] ?: $r['name'];
+    $who = $r['name_ar'] ?: $r['name']; $whoEn = $r['name'] ?: $who;
     if ($days >= $remind && (string) $r['reminded_step'] !== (string) $r['step']) {
-      $title = 'تذكير: طلب مستني موافقتك من ' . $days . ' أيام عمل · ' . typeLabelAr($r['type']) . ' · ' . $who;
-      foreach (stepHolders($step) as $h) if ($h !== (int) $r['employee_id']) notify($h, $title, 'Reminder: a request has been waiting for you for ' . $days . ' working days.', '#/approvals');
+      $title = tx('Reminder: a request has waited ' . $days . ' working days for you · ' . typeLabelEn($r['type']) . ' · ' . $whoEn, 'تذكير: طلب مستني موافقتك من ' . $days . ' أيام عمل · ' . typeLabelAr($r['type']) . ' · ' . $who);
+      foreach (stepHolders($step) as $h) if ($h !== (int) $r['employee_id']) notify($h, $title, tx('Your colleague is waiting for an answer. A quick yes or no helps them plan.', 'زميلك مستني رد. موافقة أو رفض سريع بيساعده يخطط'), '#/approvals', 'approval_wait');
       notifyDelegates($step, (int) $r['employee_id'], $title, '#/approvals');
       update('requests', (int) $r['id'], ['reminded_step' => (int) $r['step']]);
       insert('request_actions', ['request_id' => $r['id'], 'actor_id' => null, 'action' => 'reminded', 'note' => $step, 'at' => now()]);
@@ -214,9 +214,9 @@ function approvalReminders(): void {
       update('requests', (int) $r['id'], ['esc' => json_encode($have), 'esc_level' => $level + 1]);
       insert('request_actions', ['request_id' => $r['id'], 'actor_id' => null, 'action' => 'escalated', 'note' => $next, 'at' => now()]);
       audit('request_escalated', $r['type'] . '#' . $r['id'], ['to' => $next, 'waiting_days' => $days]);
-      $title = 'طلب اتصعد ليك بعد ' . $days . ' أيام عمل من غير رد · ' . typeLabelAr($r['type']) . ' · ' . $who;
-      foreach (stepHolders($next) as $h) if ($h !== (int) $r['employee_id']) notify($h, $title, 'Escalated to you: the first approver has not answered for ' . $days . ' working days.', '#/approvals');
-      foreach (stepHolders($step) as $h) if ($h !== (int) $r['employee_id']) notify($h, 'الطلب اتصعد للمستوى الأعلى: ' . typeLabelAr($r['type']) . ' · ' . $who, 'Escalated one level up. You can still decide it.', '#/approvals');
+      $title = tx('A request came up to you after ' . $days . ' working days with no answer · ' . typeLabelEn($r['type']) . ' · ' . $whoEn, 'طلب اتصعد ليك بعد ' . $days . ' أيام عمل من غير رد · ' . typeLabelAr($r['type']) . ' · ' . $who);
+      foreach (stepHolders($next) as $h) if ($h !== (int) $r['employee_id']) notify($h, $title, tx('The first approver has not answered for ' . $days . ' working days, so you can decide it now.', 'أول موافق مردش بقاله ' . $days . ' أيام عمل، فتقدر تقرر انت دلوقتي'), '#/approvals', 'approval_wait');
+      foreach (stepHolders($step) as $h) if ($h !== (int) $r['employee_id']) notify($h, tx('A request went one level up: ' . typeLabelEn($r['type']) . ' · ' . $whoEn, 'الطلب اتصعد للمستوى الأعلى: ' . typeLabelAr($r['type']) . ' · ' . $who), tx('You can still decide it.', 'لسه تقدر تقرر فيه'), '#/approvals');
     }
   }
 }
@@ -276,8 +276,8 @@ function a_delegationSave(): array {
   if (val('SELECT COUNT(*) FROM delegations WHERE employee_id = ? AND cancelled_at IS NULL AND from_day <= ? AND to_day >= ?', [$u['id'], $to, $from])) fail('delegation_overlap');
   $id = insert('delegations', ['employee_id' => $u['id'], 'delegate_id' => $del['id'], 'from_day' => $from, 'to_day' => $to, 'note' => str('note', 300), 'created_at' => now(), 'created_by' => $u['id']]);
   audit('delegation_created', $u['code'] . '>' . $del['code'], ['from' => $from, 'to' => $to, 'covers' => $covers]);
-  notify((int) $del['id'], ($u['name_ar'] ?: $u['name']) . ' سابك تعتمد الطلبات بداله من ' . $from . ' لحد ' . $to,
-    $u['name'] . ' asked you to approve requests for them from ' . $from . ' to ' . $to . '. You will never see your own requests there.', '#/approvals');
+  notify((int) $del['id'], tx(nameEn($u) . ' asked you to approve for them from ' . $from . ' to ' . $to, nameAr($u) . ' سابك تعتمد الطلبات بداله من ' . $from . ' لحد ' . $to),
+    tx('Thank you for covering. You will never see your own requests there.', 'شكرا إنك شايل معاه. طلباتك انت عمرها ما هتظهر لك هناك'), '#/approvals');
   return ['delegation' => delegationRow(one('SELECT * FROM delegations WHERE id = ?', [$id]))];
 }
 function a_delegationCancel(): array {
@@ -287,6 +287,7 @@ function a_delegationCancel(): array {
   if ($d['cancelled_at']) fail('wrong_status', 409);
   update('delegations', (int) $d['id'], ['cancelled_at' => now(), 'cancelled_by' => $u['id']]);
   audit('delegation_cancelled', '#' . $d['id']);
-  notify((int) $d['delegate_id'], 'اتلغى التفويض بالموافقة', 'The delegation to approve on behalf of ' . (string) val('SELECT name FROM employees WHERE id = ?', [$d['employee_id']]) . ' was cancelled.', '#/approvals');
+  $of = one('SELECT name, name_ar FROM employees WHERE id = ?', [$d['employee_id']]);
+  notify((int) $d['delegate_id'], tx('A delegation to approve was cancelled', 'اتلغى التفويض بالموافقة'), tx('You no longer approve on behalf of ' . nameEn($of) . '.', 'مبقتش تعتمد بالنيابة عن ' . nameAr($of) . '.'), '#/approvals');
   return [];
 }

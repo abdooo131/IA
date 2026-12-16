@@ -194,7 +194,7 @@ function issueDealContract(int $id, int $by): void {
     'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'signed_file' => null, 'reject_reason' => null, 'updated_at' => now()]);
   audit('deal_contract_issued', $d['number'], ['contract' => $no, 'revision' => (int) $d['revision']]);
   leadSyncDeal($id);
-  if ($d['owner_id'] != $by) notify((int) $d['owner_id'], 'العقد اتصدر: ' . $d['client'], $no . ' · اطبعه للتوقيع وارفع النسخة الموقعة', '#/deals/' . $id);
+  if ($d['owner_id'] != $by) notify((int) $d['owner_id'], tx('The contract is issued: ' . $d['client'], 'العقد اتصدر: ' . $d['client']), tx($no . ' · print it for signing and upload the signed copy', $no . ' · اطبعه للتوقيع وارفع النسخة الموقعة'), '#/deals/' . $id);
 }
 
 /** Called by the approval engine when a deal request is decided. */
@@ -207,7 +207,7 @@ function dealDecided(array $req, string $status): void {
     update('deals', (int) $deal['id'], ['status' => 'draft', 'updated_at' => now()]);
     audit('deal_approval_rejected', $deal['number']);
     leadSyncDeal((int) $deal['id']);
-    notify((int) $deal['owner_id'], 'التعديلات على عرض ' . $deal['client'] . ' اترفضت', 'راجع الملاحظات وعدل العرض', '#/deals/' . $deal['id']);
+    notify((int) $deal['owner_id'], tx('The changes to the offer for ' . $deal['client'] . ' were not approved', 'التعديلات على عرض ' . $deal['client'] . ' اترفضت'), tx('Read the notes and adjust the offer.', 'راجع الملاحظات وعدل العرض'), '#/deals/' . $deal['id']);
   }
 }
 
@@ -227,7 +227,7 @@ function a_dealUpload(): array {
   update('deals', (int) $d['id'], ['signed_file' => substr($name, strlen(POS_ROOT) + 1), 'signed_mime' => $mime, 'status' => 'contract_uploaded', 'uploaded_at' => now(), 'updated_at' => now()]);
   audit('deal_signed_uploaded', $d['number'], ['contract' => $d['contract_no']]);
   foreach (all("SELECT id FROM employees WHERE role IN ('sales_manager','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r)
-    notify((int) $r['id'], 'عقد عميل موقع محتاج مراجعة', $d['contract_no'] . ' · ' . $d['client'], '#/deals/' . $d['id']);
+    notify((int) $r['id'], tx('A signed client contract to check', 'عقد عميل موقع محتاج مراجعة'), $d['contract_no'] . ' · ' . $d['client'], '#/deals/' . $d['id']);
   return [];
 }
 
@@ -238,7 +238,7 @@ function a_dealVerify(): array {
   update('deals', (int) $d['id'], ['status' => 'won', 'verified_at' => now(), 'verified_by' => $u['id'], 'updated_at' => now()]);
   audit('deal_won', $d['number'], ['contract' => $d['contract_no']]);
   leadSyncDeal((int) $d['id']);
-  notify((int) $d['owner_id'], 'مبروك! عقد ' . $d['client'] . ' اتعتمد', $d['contract_no'], '#/deals/' . $d['id']);
+  notify((int) $d['owner_id'], tx('Congratulations! The ' . $d['client'] . ' contract is approved', 'مبروك! عقد ' . $d['client'] . ' اتعتمد'), $d['contract_no'], '#/deals/' . $d['id']);
   return [];
 }
 
@@ -249,7 +249,7 @@ function a_dealReject(): array {
   $reason = str('reason', 500); if ($reason === '') fail('missing_reason');
   update('deals', (int) $d['id'], ['status' => 'contract_waiting', 'reject_reason' => $reason, 'updated_at' => now()]);
   audit('deal_signed_rejected', $d['number'], ['reason' => $reason]);
-  notify((int) $d['owner_id'], 'النسخة الموقعة اترفضت: ' . $d['client'], $reason, '#/deals/' . $d['id']);
+  notify((int) $d['owner_id'], tx('The signed copy was sent back: ' . $d['client'], 'النسخة الموقعة اترفضت: ' . $d['client']), $reason, '#/deals/' . $d['id']);
   return [];
 }
 

@@ -85,10 +85,16 @@ $ROUTES = [
   'policyReviewDecide' => ['a_policyReviewDecide', true, true], 'policyPublish' => ['a_policyPublish', true, true], 'policyHide' => ['a_policyHide', true, true],
   'policyDiscard' => ['a_policyDiscard', true, true], 'policyCategorySave' => ['a_policyCategorySave', true, true], 'audienceCount' => ['a_audienceCount', true, true],
   'hub' => ['a_hub', true, false], 'hubArticles' => ['a_hubArticles', true, false], 'hubArticleSave' => ['a_hubArticleSave', true, true], 'hubArticleStatus' => ['a_hubArticleStatus', true, true],
+  // daily use (modules/rota.php, daily.php): rest days, bulk import, for you to do, company pulse, payroll check, email rules
+  'restDays' => ['a_restDays', true, false], 'restDaysSave' => ['a_restDaysSave', true, true], 'myDaysOff' => ['a_myDaysOff', true, false],
+  'importTemplate' => ['a_importTemplate', true, false], 'importPreview' => ['a_importPreview', true, true], 'importRun' => ['a_importRun', true, true],
+  'todo' => ['a_todo', true, false], 'pulse' => ['a_pulse', true, false], 'payrollCompare' => ['a_payrollCompare', true, false],
+  'mailRules' => ['a_mailRules', true, false], 'mailRulesSave' => ['a_mailRulesSave', true, true], 'mailUnsub' => ['a_mailUnsub', false, false],
+  'attFlags' => ['a_attFlags', true, false], 'punchLate' => ['a_punchLate', true, true],
 ];
 
 try {
-  $schemaV = 17;
+  $schemaV = 18;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();

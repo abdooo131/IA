@@ -55,7 +55,7 @@ function issueDocument(string $tkey, int $empId, array $extra = [], ?int $reques
     'request_id' => $requestId, 'body' => advanceNote($tkey, renderTemplate((string) $t['body'], $vars) . (trim((string) ($t['body_en'] ?? '')) !== '' ? '<hr class="lang-split"><div dir="ltr" lang="en">' . renderTemplate((string) $t['body_en'], $vars) . '</div>' : ''), $extra), 'status' => $needsSign ? 'waiting' : 'verified', 'issued_by' => $issuer ?? ($_SESSION['uid'] ?? null),
     'issued_at' => now(), 'meta' => json_encode($extra, JSON_UNESCAPED_UNICODE)] + ($needsSign ? [] : ['verified_at' => now()]));
   audit('document_issued', $number, ['employee' => $e['code'], 'template' => $tkey]);
-  notify($empId, ($needsSign ? 'مستند في انتظار توقيعك: ' : 'مستند جديد: ') . ($t['title_ar'] ?: $t['title']), $number, '#/documents/' . $id);
+  notify($empId, tx(($needsSign ? 'A document is waiting for your signature: ' : 'A new document for you: ') . ($t['title'] ?: $t['title_ar']), ($needsSign ? 'مستند في انتظار توقيعك: ' : 'مستند جديد: ') . ($t['title_ar'] ?: $t['title'])), $number, '#/documents/' . $id, $needsSign ? 'sign' : '');
   return $id;
 }
 
@@ -122,7 +122,7 @@ function a_docUpload(): array {
   if (!move_uploaded_file($f['tmp_name'], $name)) { if (!rename($f['tmp_name'], $name)) fail('save_failed', 500); }
   update('documents', (int) $d['id'], ['signed_file' => substr($name, strlen(POS_ROOT) + 1), 'signed_mime' => $mime, 'uploaded_by' => $u['id'], 'uploaded_at' => now(), 'status' => 'uploaded', 'reject_reason' => null]);
   audit('signed_copy_uploaded', $d['number']);
-  foreach (all("SELECT id FROM employees WHERE role IN ('hr','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r) notify((int) $r['id'], 'نسخة موقعة محتاجة مراجعة', $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
+  foreach (all("SELECT id FROM employees WHERE role IN ('hr','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r) notify((int) $r['id'], tx('A signed copy to check', 'نسخة موقعة محتاجة مراجعة'), $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
   return [];
 }
 
@@ -151,7 +151,7 @@ function a_docVerify(): array {
   update('documents', (int) $d['id'], ['status' => 'verified', 'verified_by' => $u['id'], 'verified_at' => now()]);
   audit('document_verified', $d['number']);
   applyDocumentEffects($d);
-  notify((int) $d['employee_id'], 'تم اعتماد المستند الموقع', $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
+  notify((int) $d['employee_id'], tx('Your signed document is approved', 'تم اعتماد المستند الموقع'), $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
   return [];
 }
 
@@ -200,7 +200,7 @@ function a_docReject(): array {
     update('documents', (int) $d['id'], ['status' => 'voided']);
     $newId = issueDocument($d['tkey'], (int) $d['employee_id'], json_decode((string) $d['meta'], true) ?: [], $d['request_id'] ? (int) $d['request_id'] : null, (int) $u['id'], $d['number'], (int) $d['revision'] + 1);
   }
-  if ($d['issued_by'] && $d['issued_by'] != $u['id']) notify((int) $d['issued_by'], 'النسخة الموقعة اترفضت: ' . $d['number'], $reason, '#/documents/' . ($newId ?: $d['id']));
+  if ($d['issued_by'] && $d['issued_by'] != $u['id']) notify((int) $d['issued_by'], tx('The signed copy was sent back: ' . $d['number'], 'النسخة الموقعة اترفضت: ' . $d['number']), $reason, '#/documents/' . ($newId ?: $d['id']));
   return ['new_id' => $newId];
 }
 
@@ -221,9 +221,9 @@ function docReminders(): void {
     $step = $d['issued_at'] < $mgrCut ? 2 : 1;
     $done = (int) (json_decode((string) $d['reminded_at'], true) ?? 0);
     if ($done >= $step) continue;
-    notify((int) $d['employee_id'], 'تذكير: مستند لسه مستني النسخة الموقعة', $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
-    if ($d['issued_by']) notify((int) $d['issued_by'], 'تذكير: ارفع النسخة الموقعة', $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
-    if ($step === 2 && $d['manager_id']) notify((int) $d['manager_id'], 'مستند متأخر من فريقك من غير توقيع', $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
+    notify((int) $d['employee_id'], tx('A gentle reminder: a document is still waiting for your signed copy', 'تذكير: مستند لسه مستني النسخة الموقعة'), $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id'], 'sign');
+    if ($d['issued_by']) notify((int) $d['issued_by'], tx('Reminder: please upload the signed copy', 'تذكير: ارفع النسخة الموقعة'), $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
+    if ($step === 2 && $d['manager_id']) notify((int) $d['manager_id'], tx('A document from your team is still not signed', 'مستند متأخر من فريقك من غير توقيع'), $d['number'] . ' · ' . $d['title'], '#/documents/' . $d['id']);
     update('documents', (int) $d['id'], ['reminded_at' => (string) $step]);
   }
 }

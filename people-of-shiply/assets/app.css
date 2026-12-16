@@ -283,7 +283,7 @@ table.slip tr.tot td{font-weight:800;background:#FAFBFE}
 .net-line{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--navy);color:#fff;font-size:18px}
 .net-line b{color:var(--lime)}
 .slip-print{padding:24px;font-family:Tajawal,sans-serif}
-/* My month, notes, ladder */
+/* My work, notes, ladder */
 .note{display:block;padding:10px 14px;border-radius:var(--r);background:var(--info-bg);color:var(--ink,inherit);border:1px solid rgba(0,0,0,.04);font-size:14px;line-height:1.6}
 .note.warn{background:var(--warn-bg)}.note.good{background:var(--good-bg)}.note.bad{background:var(--bad-bg)}
 a.note{text-decoration:none}
@@ -505,3 +505,11 @@ body.lead-dragging,body.lead-dragging *{cursor:grabbing!important;user-select:no
   .board{gap:10px;scroll-snap-type:x mandatory;margin-inline:-14px;padding-inline:14px;scroll-padding-inline:14px}
   .board .col{flex-basis:82vw;width:82vw;max-width:320px;scroll-snap-align:start;max-height:max(360px,calc(100dvh - 230px))}
 }
+/* phones: the page title replaces the logo in the top bar, so people always know where they are */
+@media(max-width:960px){
+  .topbar .tb-logo{display:none}
+  .topbar .title{display:block;font-size:16px;font-weight:800;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-inline-end:auto}
+}
+.punch .note{text-align:start}
+.grid>*,.stack>*{min-width:0}
+@media(max-width:600px){.li{flex-wrap:wrap}}

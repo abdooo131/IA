@@ -102,15 +102,15 @@ function a_employeeSave(): array {
     // sensitive changes are never silent: the person and finance hear about them
     $who = $u['name_ar'] ?: $u['name'];
     if (in_array('bank_account', $changed, true)) {
-      notify($id, 'تم تغيير حساب البنك بتاعك', 'غيّره ' . $who . '. لو مش انت اللي طلبت ده كلم الإدارة فورا.', '#/me');
-      notifyRole('finance', 'تغيير حساب بنك: ' . ($old['name_ar'] ?: $old['name']), 'غيّره ' . $who . '. راجعه قبل المرتب.', '#/people/' . $id);
-      notifyRole('ceo', 'تغيير حساب بنك: ' . ($old['name_ar'] ?: $old['name']), 'غيّره ' . $who, '#/people/' . $id);
+      notify($id, tx('Your bank account was changed', 'تم تغيير حساب البنك بتاعك'), tx('Changed by ' . nameEn($u) . '. If you did not ask for this, please tell HR or the CEO right away.', 'غيّره ' . $who . '. لو مش انت اللي طلبت ده كلم الإدارة فورا.'), '#/me', 'security');
+      notifyRole('finance', tx('Bank account changed: ' . nameEn($old), 'تغيير حساب بنك: ' . nameAr($old)), tx('Changed by ' . nameEn($u) . '. Check it before payroll.', 'غيّره ' . $who . '. راجعه قبل المرتب.'), '#/people/' . $id);
+      notifyRole('ceo', tx('Bank account changed: ' . nameEn($old), 'تغيير حساب بنك: ' . nameAr($old)), tx('Changed by ' . nameEn($u), 'غيّره ' . $who), '#/people/' . $id);
     }
     // pay, approvals and attendance rules changed by someone other than the CEO: the CEO always hears about it
     $watch = array_values(array_intersect($changed, ['pay_plan', 'manager_id', 'schedule', 'track_attendance', 'carried_leave', 'shift_start', 'shift_end', 'job_key', 'level']));
-    if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', 'Profile change: ' . $old['name'], 'Changed by ' . $u['name'] . ': ' . implode(', ', $watch), '#/people/' . $id);
-    foreach (['role' => 'دورك في النظام', 'basic' => 'مرتبك الأساسي', 'carried_leave' => 'رصيد إجازاتك', 'level' => 'درجتك', 'job_key' => 'وظيفتك', 'manager_id' => 'مديرك المباشر'] as $k => $label)
-      if (in_array($k, $changed, true)) notify($id, 'تحديث في ملفك: ' . $label, 'اتعدل بواسطة ' . $who, '#/me');
+    if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', tx('Profile change: ' . nameEn($old), 'تعديل في ملف: ' . nameAr($old)), tx('Changed by ' . nameEn($u) . ': ' . implode(', ', $watch), 'عدله ' . $who . ': ' . implode('، ', $watch)), '#/people/' . $id);
+    foreach (['role' => ['your role in the system', 'دورك في النظام'], 'basic' => ['your basic pay', 'مرتبك الأساسي'], 'carried_leave' => ['your leave balance', 'رصيد إجازاتك'], 'level' => ['your grade', 'درجتك'], 'job_key' => ['your job', 'وظيفتك'], 'manager_id' => ['your line manager', 'مديرك المباشر']] as $k => $label)
+      if (in_array($k, $changed, true)) notify($id, tx('An update on your file: ' . $label[0], 'تحديث في ملفك: ' . $label[1]), tx('Updated by ' . nameEn($u), 'اتعدل بواسطة ' . $who), '#/me');
     return ['id' => $id];
   }
   foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);
@@ -124,8 +124,8 @@ function a_employeeSave(): array {
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
   createChecklist('onboarding', $newId, $row['hire_date']);
   audit('employee_created', $row['code']);
-  if ($u['role'] !== 'ceo') notifyRole('ceo', 'New person added: ' . $row['name'], 'Added by ' . $u['name'] . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), '#/people/' . $newId);
-  if (!empty($row['manager_id'])) notify((int) $row['manager_id'], 'موظف جديد في فريقك: ' . ($row['name_ar'] ?: $row['name']), 'يبدأ ' . $row['hire_date'], '#/people/' . $newId);
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
+  if (!empty($row['manager_id'])) notify((int) $row['manager_id'], tx('Someone new is joining your team: ' . nameEn($row), 'زميل جديد في فريقك: ' . nameAr($row)), tx('Starts on ' . $row['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $row['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $newId);
   return ['id' => $newId, 'activation_code' => $row['activation_code']];
 }
 
@@ -141,14 +141,14 @@ function a_employeeActivation(): array {
   $active = !empty($e['pin_hash']);
   $sent = false;
   if ($active && $u['role'] !== 'ceo') {
-    $r = slackDM((int) $e['id'], 'Your new People of Shiply activation code', 'Code: ' . $code . '. If you did not ask for this, tell the CEO.', '');
+    $r = slackDM((int) $e['id'], tx('Your new People of Shiply activation code', 'كود التفعيل الجديد بتاعك في People of Shiply'), tx('Code: ' . $code . '. If you did not ask for this, tell the CEO.', 'الكود: ' . $code . '. لو مش انت اللي طلبته كلم المدير التنفيذي.'), '');
     $sent = !empty($r['ok']);
     if (!$sent) fail('ceo_only', 403);
   }
   update('employees', (int) $e['id'], ['activation_code' => $code, 'activation_at' => now(), 'pin_hash' => null]);
   audit('activation_reset', $e['code']);
-  notify((int) $e['id'], 'تم عمل كود تفعيل جديد لحسابك', 'عمله ' . ($u['name_ar'] ?: $u['name']) . '. لو مش انت اللي طلبت كلم الإدارة.', '');
-  if ($e['role'] !== 'ceo') notifyRole('ceo', 'كود تفعيل جديد: ' . ($e['name_ar'] ?: $e['name']), 'عمله ' . ($u['name_ar'] ?: $u['name']), '#/people/' . $e['id']);
+  notify((int) $e['id'], tx('A new activation code was made for your account', 'تم عمل كود تفعيل جديد لحسابك'), tx('Made by ' . nameEn($u) . '. If you did not ask for it, please tell HR or the CEO.', 'عمله ' . nameAr($u) . '. لو مش انت اللي طلبت كلم الإدارة.'), '#/me', 'security');
+  if ($e['role'] !== 'ceo') notifyRole('ceo', tx('New activation code: ' . nameEn($e), 'كود تفعيل جديد: ' . nameAr($e)), tx('Made by ' . nameEn($u), 'عمله ' . nameAr($u)), '#/people/' . $e['id']);
   return $sent ? ['sent_to_slack' => true] : ['activation_code' => $code];
 }
 
@@ -202,7 +202,7 @@ function a_offboard(): array {
   if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$e['id']])) createChecklist('offboarding', (int) $e['id'], $last);
   update('employees', (int) $e['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));
   audit('offboarding_started', $e['code'], ['last_day' => $last, 'reason' => str('reason', 300)]);
-  notifyRole('admin', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'آخر يوم ' . $last . '. اقفل الحسابات في النظامين.', '#/people/' . $e['id']);
+  notifyRole('admin', tx('Leaving: ' . nameEn($e), 'إنهاء خدمة: ' . nameAr($e)), tx('Last day ' . $last . '. Please close their accounts in both systems.', 'آخر يوم ' . $last . '. اقفل الحسابات في النظامين.'), '#/people/' . $e['id']);
   return [];
 }
 

@@ -6,70 +6,118 @@ const reqTiles = keys => `<div class="rtiles">${keys.map(k => { const m = REQ_ME
 /* ---------- home ---------- */
 App.pages.home = async (el) => {
   setTitle(t('m_home'));
-  const j = await get('home'); const me = App.me; const td = j.today; const rec = td.record;
+  const me = App.me, ceo = me.role === 'ceo';
+  const [j, todo, pulse] = await Promise.all([get('home'), get('todo').catch(() => ({ items: [] })), ceo ? get('pulse').catch(() => null) : null]);
+  const td = j.today; const rec = td.record; const tracks = +me.track_attendance !== 0;
   const hour = new Date().getHours();
   const hello = hour < 12 ? L('صباح الخير', 'Good morning') : L('مساء الخير', 'Good evening');
   let attLine, attBtn;
-  if (td.leave) { attLine = L('انت في إجازة النهارده', 'You are on leave today'); attBtn = ''; }
-  else if (!td.workday) { attLine = L('النهارده إجازة رسمية أو عطلة أسبوعية', 'Today is a day off'); attBtn = ''; }
+  if (td.leave) { attLine = L('انت في إجازة النهارده. استمتع بوقتك', 'You are on leave today. Enjoy your time'); attBtn = ''; }
+  else if (!td.workday) { attLine = L('النهارده يوم راحتك أو إجازة رسمية. ارتاح كويس', 'Today is your rest day or a public holiday. Rest well'); attBtn = ''; }
   else if (!rec || !rec.check_in) { attLine = L(`الشيفت ${td.shift[0]} إلى ${td.shift[1]}. لسه مسجلتش حضور.`, `Shift ${td.shift[0]} to ${td.shift[1]}. Not checked in yet.`); attBtn = `<a class="btn pri" href="#/attendance">${L('سجل حضورك', 'Check in')}</a>`; }
   else if (!rec.check_out) { attLine = L(`حضرت ${fmtTime(rec.check_in)}`, `Checked in at ${fmtTime(rec.check_in)}`) + (rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''); attBtn = `<a class="btn yel" href="#/attendance">${L('سجل انصرافك', 'Check out')}</a>`; }
   else { attLine = L(`حضور ${fmtTime(rec.check_in)} · انصراف ${fmtTime(rec.check_out)}`, `In ${fmtTime(rec.check_in)} · Out ${fmtTime(rec.check_out)}`); attBtn = ''; }
+  const items = todo.items || []; const late = items.filter(i => i.overdue).length;
+  // people who do not check in (the CEO by default) see what is waiting for them instead of a check in card
+  const todayCard = tracks
+    ? `<div class="today"><span class="ico ${rec && rec.check_in ? 'ok' : (!td.workday || td.leave ? 'off' : '')}">${icon('clock')}</span><div class="grow"><div class="t">${L('النهارده', 'Today')}</div><div class="s">${attLine}</div></div>${attBtn}</div>`
+    : `<a class="today" href="#todo"><span class="ico ${items.length ? '' : 'ok'}">${icon('check')}</span><div class="grow"><div class="t">${L('مستنيك', 'Waiting for you')}</div><div class="s">${items.length ? L(`${items.length} حاجة`, `${items.length} things`) + (late ? ` · <span class="chip bad">${late} ${L('متأخر', 'overdue')}</span>` : '') : L('كله تمام', 'All clear')}</div></div></a>`;
   const lv = j.leave;
   el.innerHTML = `
     <div class="hello"><div><div class="d">${new Date().toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <h1>${hello}${L('، ', ', ')}${esc((nm(me) || '').split(' ')[0])} 👋</h1></div>
-      <div class="today"><span class="ico ${rec && rec.check_in ? 'ok' : (!td.workday || td.leave ? 'off' : '')}">${icon('clock')}</span><div class="grow"><div class="t">${L('النهارده', 'Today')}</div><div class="s">${attLine}</div></div>${attBtn}</div></div>
+      <h1>${hello}${L('، ', ', ')}${esc((nm(me) || '').split(' ')[0])} 👋</h1></div>${todayCard}</div>
     ${j.probation ? `<div class="note warn" style="margin-bottom:14px">🌱 <b>${L('انت لسه في أول الطريق معانا', 'You are in your first months with us')}</b> · ${L('فترة الاختبار بتخلص', 'probation ends')} ${fmtDate(j.probation.end)} (${j.probation.days_left} ${t('days')})</div>` : ''}
-    <div class="grid g4">
+    ${pulse ? pulseTiles(pulse) : ''}
+    <div class="card" id="todo" style="margin-bottom:16px"><h3>${L('مطلوب منك', 'For you to do')}${items.length ? ` <span class="chip ${late ? 'bad' : 'navy'}">${items.length}</span>` : ''}</h3>${todoList(items)}</div>
+    ${ceo ? '' : `<div class="grid g4">
       <a class="card stat" href="#/requests"><span class="si g">${icon('calendar')}</span><span class="v num">${lv.remaining}</span><span class="l">${L('أيام إجازة متاحة', 'Leave days available')} · ${L('عارضة', 'casual')} ${lv.casual_used}/${lv.casual_limit}</span></a>
-      ${j.inbox.length || me.is_manager || ['hr', 'ceo', 'finance'].includes(me.role) ? `<a class="card stat" href="#/approvals"><span class="si w">${icon('check')}</span><span class="v num">${j.inbox.length}</span><span class="l">${L('مستنيين موافقتك', 'Waiting for your approval')}</span></a>` : `<a class="card stat" href="#/mymonth"><span class="si p">${icon('star')}</span><span class="v">${L('شوف', 'See')} →</span><span class="l">${L('مرتبك وأداءك الشهر ده', 'Your pay and progress this month')}</span></a>`}
+      ${j.inbox.length || me.is_manager || ['hr', 'finance'].includes(me.role) ? `<a class="card stat" href="#/approvals"><span class="si w">${icon('check')}</span><span class="v num">${j.inbox.length}</span><span class="l">${L('مستنيين موافقتك', 'Waiting for your approval')}</span></a>` : `<a class="card stat" href="#/mymonth"><span class="si p">${icon('star')}</span><span class="v">${L('شوف', 'See')} →</span><span class="l">${L('مرتبك وأداءك الشهر ده', 'Your pay and progress this month')}</span></a>`}
       <a class="card stat" href="#/documents"><span class="si">${icon('file')}</span><span class="v num">${j.my_documents.length}</span><span class="l">${L('مستندات محتاجة توقيعك', 'Documents to sign')}</span></a>
       <a class="card stat" href="#/hub/policies"><span class="si p">${icon('book')}</span><span class="v num">${j.policies.length}</span><span class="l">${L('سياسات تقراها وتوافق عليها', 'Policies to read and agree')}</span></a>
-    </div>
-    ${j.hr ? `<div class="sec"><h2>${L('نظرة الموارد البشرية', 'HR overview')}</h2></div><div class="grid g4">
-      <a class="card stat" href="#/people"><span class="l">${L('عدد الموظفين', 'Headcount')}</span><span class="v num">${j.hr.headcount}</span><span class="l">${L('حاضر النهارده', 'present today')} ${j.hr.present_today}</span></a>
+    </div>`}
+    ${j.hr && !ceo ? `<div class="sec"><h2>${L('نظرة الموارد البشرية', 'HR overview')}</h2></div><div class="grid g4">
+      <a class="card stat" href="#/people"><span class="l">${L('عدد الزملاء', 'Headcount')}</span><span class="v num">${j.hr.headcount}</span><span class="l">${L('حاضر النهارده', 'present today')} ${j.hr.present_today}</span></a>
       <a class="card stat" href="#/documents/status=waiting"><span class="l">${L('في انتظار نسخة موقعة', 'Waiting for signed copy')}</span><span class="v num">${j.hr.waiting_signature}</span><span class="l">${L('محتاج مراجعة', 'to verify')} ${j.hr.to_verify}</span></a>
-      <div class="card stat"><span class="l">${L('عقود لسه متمضتش', 'Contracts not signed')}</span><span class="v num">${j.hr.unsigned_contracts}</span><span class="l">${L('في فترة اختبار', 'on probation')} ${j.hr.on_probation}</span></div>
+      <a class="card stat" href="#/contracts"><span class="l">${L('عقود لسه متمضتش', 'Contracts not signed')}</span><span class="v num">${j.hr.unsigned_contracts}</span><span class="l">${L('في فترة اختبار', 'on probation')} ${j.hr.on_probation}</span></a>
       <div class="card"><h3>${L('فترات اختبار قربت تخلص', 'Probation ending soon')}</h3>${j.hr.probation_ending.length ? j.hr.probation_ending.map(p => `<a class="li" href="#/people/${p.id}"><div class="grow"><div class="t">${esc(nm(p))}</div><div class="s">${fmtDate(p.probation_end)}</div></div></a>`).join('') : `<div class="muted small">${L('مفيش', 'None')}</div>`}</div>
     </div>` : ''}
     ${j.team ? `<div class="sec"><h2>${t('m_team')}</h2><div class="sp"></div><a class="btn ghost sm" href="#/team">${L('التفاصيل', 'Details')}</a></div><div class="grid g3">
-      <div class="card stat"><span class="l">${L('حجم الفريق', 'Team size')}</span><span class="v num">${j.team.size}</span></div>
-      <div class="card stat"><span class="l">${L('حاضر النهارده', 'Present today')}</span><span class="v num">${j.team.present}</span></div>
-      <div class="card stat"><span class="l">${L('متأخر', 'Late')}</span><span class="v num">${j.team.late}</span></div></div>` : ''}
+      <a class="card stat" href="#/team"><span class="l">${L('حجم الفريق', 'Team size')}</span><span class="v num">${j.team.size}</span></a>
+      <a class="card stat" href="#/team"><span class="l">${L('حاضر النهارده', 'Present today')}</span><span class="v num">${j.team.present}</span></a>
+      <a class="card stat" href="#/team"><span class="l">${L('متأخر', 'Late')}</span><span class="v num">${j.team.late}</span></a></div>` : ''}
     <div class="grid g2" style="margin-top:16px">
-      <div class="card"><h3>${L('مطلوب منك', 'For you to do')}</h3>
-        ${j.inbox.map(r => `<a class="li" href="#/approvals"><span class="chip warn">${t('rt_' + r.type)}</span><div class="grow"><div class="t">${esc(nm(r))}</div><div class="s">${reqSummary(r)}</div></div></a>`).join('')}
-        ${j.my_documents.map(d => `<a class="li" href="#/documents/${d.id}">${chip(d.status)}<div class="grow"><div class="t">${esc(d.title)}</div><div class="s num">${esc(d.number)}</div></div></a>`).join('')}
-        ${j.policies.map(p => `<a class="li" href="#/hub/policy/${p.id}"><span class="chip yel">${L('سياسة', 'Policy')}</span><div class="grow"><div class="t">${esc(L(p.title_ar, p.title))}</div><div class="s">${L('اقرأ ووافق', 'Read and agree')}</div></div></a>`).join('')}
-        ${!j.inbox.length && !j.my_documents.length && !j.policies.length ? `<div class="muted">${L('كله تمام، مفيش حاجة مستنياك', 'All clear, nothing waiting for you')}</div>` : ''}
-      </div>
       <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
-    </div>
-    <div class="sec"><h2>${L('طلبات سريعة', 'Quick requests')}</h2></div>
-    ${reqTiles(['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'])}`;
+      <div class="card"><h3>${L('طلبات سريعة', 'Quick requests')}</h3>${reqTiles(tracks ? ['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'] : ['leave', 'advance', 'letter', 'expense'])}</div>
+    </div>`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
+  const tl = $('a.today[href="#todo"]', el); if (tl) tl.onclick = e => { e.preventDefault(); $('#todo', el).scrollIntoView({ behavior: 'smooth' }); };
 };
+const TODO_IC = { approval: 'check', case_reply: 'shield', case_appeal: 'shield', policy: 'book', sign: 'file', paper: 'folder', task: 'list', review: 'star', custody: 'brief', warning: 'shield', alerts: 'bell', flags: 'pin' };
+/** Everything waiting for this person, most urgent first, each with its due date and a link. */
+function todoList(items) {
+  if (!items.length) return `<div class="muted">${L('كله تمام، مفيش حاجة مستنياك. يومك حلو 🌿', 'All clear, nothing is waiting for you. Have a lovely day 🌿')}</div>`;
+  const due = i => !i.due ? '' : i.overdue ? `<span class="chip bad">${L('متأخر من', 'overdue since')} ${fmtDate(i.due)}</span>` : i.today ? `<span class="chip warn">${L('النهارده', 'today')}</span>` : `<span class="chip">${L('لحد', 'by')} ${fmtDate(i.due)}</span>`;
+  const show = items.slice(0, 12);
+  return show.map(i => `<a class="li" href="${esc(i.link)}"><span class="si" style="width:30px;height:30px;flex:none">${icon(TODO_IC[i.kind] || 'list')}</span><div class="grow"><div class="t">${esc(bi(i.title))}</div>${i.note ? `<div class="s">${esc(bi(i.note))}</div>` : ''}</div>${due(i)}</a>`).join('')
+    + (items.length > show.length ? `<div class="muted small" style="margin-top:6px">${L(`وكمان ${items.length - show.length} حاجة تانية`, `and ${items.length - show.length} more`)}</div>` : '');
+}
+/** The CEO's company pulse: each tile opens the page behind it. */
+function pulseTiles(j) {
+  const p = j.pulse;
+  const tile = (href, ic, v, l, sub, cls = '') => `<a class="card stat" href="${href}"><span class="si ${cls}">${icon(ic)}</span><span class="v num">${v}</span><span class="l">${l}</span>${sub ? `<span class="l">${sub}</span>` : ''}</a>`;
+  const payTxt = p.payroll ? `${esc(p.payroll.month)} · ${t('pr_' + p.payroll.status)}` : L('لسه مفيش', 'none yet');
+  return `<div class="sec" style="margin-top:0"><h2>${L('نبض الشركة', 'Company pulse')}</h2></div><div class="grid g4" style="margin-bottom:16px">
+    ${tile('#/people', 'users', p.headcount, L('زميل في الشركة', 'People in the company'), L(`${p.probation} في فترة الاختبار · ${p.joiners_month} انضموا الشهر ده`, `${p.probation} on probation · ${p.joiners_month} joined this month`))}
+    ${tile('#/company-attendance', 'clock', `${p.present_today}/${p.expected_today}`, L('حاضرين النهارده', 'Present today'), L(`${p.late_today} متأخر · ${p.on_leave_today} في إجازة`, `${p.late_today} late · ${p.on_leave_today} on leave`), 'g')}
+    ${tile('#/approvals', 'check', p.approvals_waiting, L('موافقات مستنية', 'Approvals waiting'), p.approvals_waiting ? L(`أقدم واحدة من ${p.oldest_waiting_days} يوم`, `oldest ${p.oldest_waiting_days} days`) : L('مفيش حاجة مستنية', 'nothing waiting'), p.oldest_waiting_days > 2 ? 'w' : '')}
+    ${tile('#/cases', 'shield', p.open_cases, L('قضايا مفتوحة', 'Open cases'), '')}
+    ${tile('#/papers', 'folder', p.papers_missing_people, L('زملاء ناقصهم ورق', 'People with papers missing'), '')}
+    ${tile('#/contracts', 'file', p.contracts_expiring, L('عقود بتخلص خلال 60 يوم', 'Contracts ending in 60 days'), '')}
+    ${j.can_pay ? tile('#/payroll', 'money', payTxt, L('المرتبات', 'Payroll'), p.payroll_due_ready ? '' : L(`مرتبات ${p.payroll_due} لسه متجهزتش`, `${p.payroll_due} payroll not prepared yet`), p.payroll_due_ready ? '' : 'w') : ''}
+    ${j.can_sales ? tile('#/crm', 'target', p.pipeline_leads, L('عملاء محتملين مفتوحين', 'Open leads'), L(`إيراد متوقع ${money(p.pipeline_revenue)} جنيه في الشهر`, `expected ${money(p.pipeline_revenue)} EGP a month`), 'p') : ''}
+    ${tile('#/settings', 'bell', `${p.alerts_on}/${p.headcount}`, L('مشغلين تنبيهات التليفون', 'Phone alerts on'), '')}
+    ${p.flags_week ? tile('#/company-attendance/flags', 'pin', p.flags_week, L('تسجيلات حضور محتاجة نظرة', 'Check ins to look at'), L('آخر 7 أيام', 'last 7 days'), 'w') : ''}
+  </div>`;
+}
 
 /* ---------- attendance (check in with location and selfie) ---------- */
 App.pages.attendance = async (el) => {
   setTitle(t('m_att'));
   const month = (location.hash.split('month=')[1] || '').slice(0, 7) || todayISO().slice(0, 7);
-  const [td, m] = await Promise.all([get('attToday'), get('attMonth', { month })]);
-  const rec = td.record; const done = rec && rec.check_out; const isIn = rec && rec.check_in;
-  el.innerHTML = `<div class="grid g2">
+  let td, m, rest = null, offline = false;
+  try {
+    [td, m, rest] = await Promise.all([get('attToday'), get('attMonth', { month }), get('restDays', { employee_id: App.me.id }).catch(() => null)]);
+    localStorage.setItem('pos_att_' + App.me.code, JSON.stringify({ sites: td.sites, field_work: td.field_work, selfie_required: td.selfie_required, shift: td.shift, at: Date.now() }));
+  } catch (e) {
+    // no signal: check in still works from the phone and is sent later (offline queue)
+    const c = JSON.parse(localStorage.getItem('pos_att_' + App.me.code) || 'null');
+    if (!c || (e.code && e.code !== 'server_error')) throw e;
+    offline = true; td = { ...c, record: null, workday: true, leave: null }; m = null;
+  }
+  const queued = OffQ.mine();
+  const rec = td.record; const qIn = queued.find(q => q.kind === 'in'), qOut = queued.find(q => q.kind === 'out');
+  const isIn = (rec && rec.check_in) || !!qIn; const done = (rec && rec.check_out) || !!qOut;
+  const wk = d => (d || []).map(x => t('wd_' + new Date(x.day + 'T00:00:00').getDay())).join(L(' و', ' and ')) || L('مفيش', 'none');
+  const restLine = rest && rest.preview ? `<div class="muted small">${L('أيام راحتك', 'Your rest days')}: ${L('الأسبوع ده', 'this week')} <b>${wk(rest.preview[0].off)}</b>${rest.preview[1] ? ` · ${L('الأسبوع الجاي', 'next week')} <b>${wk(rest.preview[1].off)}</b>` : ''}${rest.current.mode === 'rota' ? ` <span class="chip info">${L('بالتناوب', 'rota')} ${esc(rest.current.letter || '')}</span>` : ''}</div>` : '';
+  el.innerHTML = `${offline ? `<div class="note warn" style="margin-bottom:12px">📶 <b>${L('مفيش إنترنت دلوقتي', 'No internet right now')}</b> · ${L('تقدر تسجل حضورك عادي، وهيتبعت بالوقت اللي سجلت فيه أول ما النت يرجع.', 'You can still check in. It is saved with the time you took it and sent as soon as you are back online.')}</div>` : ''}
+    ${queued.length ? `<div class="note" style="margin-bottom:12px">⏳ ${L('مستني النت علشان يتبعت', 'Waiting for signal to send')}: ${queued.map(q => `${q.kind === 'in' ? L('حضور', 'check in') : L('انصراف', 'check out')} <b class="num">${clockOf(q.taken_at)}</b>`).join(' · ')}</div>` : ''}
+    <div class="grid g2">
     <div class="card"><div class="punch">
       <div class="clock num" id="clk"></div>
       <div class="muted">${L('الشيفت', 'Shift')} <span class="num">${td.shift[0]} – ${td.shift[1]}</span>${td.field_work ? ` · <span class="chip info">${L('عمل ميداني', 'Field work')}</span>` : ''}</div>
+      ${restLine}
       ${td.leave ? `<div class="chip info">${L('انت في إجازة النهارده', 'You are on leave today')}</div>` : ''}
-      ${isIn ? `<div>${L('حضور', 'In')} <b class="num">${fmtTime(rec.check_in)}</b>${rec.site ? ' · ' + esc(rec.site) : ''}${rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''}${done ? ` · ${L('انصراف', 'Out')} <b class="num">${fmtTime(rec.check_out)}</b>` : ''}</div>` : ''}
+      ${!offline && !td.workday && !td.leave ? `<div class="chip">${L('النهارده يوم راحتك. لو اشتغلت سجل عادي، وبيتحسب لك يوم شغل في يوم راحة.', 'Today is your rest day. If you work, check in as usual and it counts as rest day work.')}</div>` : ''}
+      ${rec && rec.check_in ? `<div>${L('حضور', 'In')} <b class="num">${fmtTime(rec.check_in)}</b>${rec.site ? ' · ' + esc(rec.site) : ''}${rec.late_minutes ? ` · <span class="chip warn">${L('متأخر', 'late')} ${rec.late_minutes} ${t('minutes')}</span>` : ''}${rec.check_out ? ` · ${L('انصراف', 'Out')} <b class="num">${fmtTime(rec.check_out)}</b>` : ''}</div>` : ''}
       <div class="geo"><span class="ring wait" id="ring"></span><span id="geoTxt">${L('بنحدد موقعك…', 'Finding your location…')}</span></div>
+      <div class="muted small" id="accTxt"></div>
       <div class="cam hidden" id="cam"><video id="vid" playsinline autoplay muted></video></div>
-      <input type="file" accept="image/*" capture="user" id="camFile" class="hidden">
-      ${done ? `<div class="chip good">${L('يومك اتسجل كامل', 'Your day is recorded')}</div>` : `<button class="btn ${isIn ? 'pri' : 'yel'} lg" id="punchBtn" disabled>${isIn ? L('سجل انصراف', 'Check out') : L('سجل حضور', 'Check in')}</button>`}
-      <p class="muted small" style="max-width:360px">${L('الموقع والصورة بيتسجلوا لحظة الحضور بس، ومحدش بيشوفهم غير مديرك المباشر والموارد البشرية.', 'Location and selfie are taken only at check in and seen only by your manager and HR.')}</p>
+      <div class="note warn hidden" id="camHelp" style="max-width:380px;text-align:start"></div>
+      ${done ? `<div class="chip good">${L('يومك اتسجل كامل. شكرا على مجهودك', 'Your day is recorded. Thank you for today')}</div>` : `<button class="btn ${isIn ? 'pri' : 'yel'} lg" id="punchBtn" disabled>${isIn ? L('سجل انصراف', 'Check out') : L('سجل حضور', 'Check in')}</button>`}
+      <button class="btn ghost sm hidden" id="noCamBtn">${L('سجل من غير صورة (هيتعلم للموارد البشرية)', 'Check in without a photo (HR will see it)')}</button>
+      <p class="muted small" style="max-width:380px">${L('الصورة بتتاخد من الكاميرا جوه التطبيق لحظة الحضور، وعليها كودك ووقت السيرفر. الموقع والصورة محدش بيشوفهم غير مديرك المباشر والموارد البشرية.', 'The photo is taken live from the camera inside the app when you check in, stamped with your code and the server time. Only your manager and HR see your location and photo.')}</p>
     </div></div>
-    <div class="card"><h3>${L('ملخص الشهر', 'This month')}<span class="sp"></span><input type="month" class="i" id="mon" value="${month}" style="width:auto;padding:4px 8px"></h3>
+    ${m ? `<div class="card"><h3>${L('ملخص الشهر', 'This month')}<span class="sp"></span><input type="month" class="i" id="mon" value="${month}" style="width:auto;padding:4px 8px"></h3>
       <div class="grid g3">
         <div class="stat"><span class="v num">${m.summary.present}</span><span class="l">${t('present')}</span></div>
         <div class="stat"><span class="v num">${m.summary.late}</span><span class="l">${t('late')} (${L('مسموح', 'allowed')} ${m.summary.late_allowed})</span></div>
@@ -78,49 +126,94 @@ App.pages.attendance = async (el) => {
         <div class="stat"><span class="v num">${m.summary.late_minutes}</span><span class="l">${L('دقايق تأخير', 'late minutes')}</span></div>
         <div class="stat"><span class="v num">${m.summary.rate}%</span><span class="l">${L('نسبة الالتزام', 'attendance rate')}</span></div>
       </div>
-      <div class="row" style="margin-top:14px"><button class="btn ghost sm" data-new="correction">${t('rt_correction')}</button><button class="btn ghost sm" data-new="wfh">${t('rt_wfh')}</button><button class="btn ghost sm" data-new="early_leave">${t('rt_early_leave')}</button><button class="btn ghost sm" data-new="overtime">${t('rt_overtime')}</button></div>
-    </div></div>
-    <div class="sec"><h2>${L('أيام الشهر', 'Days')}</h2></div>
-    <div class="card">${calendar(m.days)}</div>`;
+      <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ghost sm" data-new="correction">${t('rt_correction')}</button><button class="btn ghost sm" data-new="wfh">${t('rt_wfh')}</button><button class="btn ghost sm" data-new="early_leave">${t('rt_early_leave')}</button><button class="btn ghost sm" data-new="overtime">${t('rt_overtime')}</button></div>
+    </div>` : ''}</div>
+    ${m ? `<div class="sec"><h2>${L('أيام الشهر', 'Days')}</h2></div><div class="card">${calendar(m.days)}</div>` : ''}`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
-  $('#mon').onchange = e => { location.hash = '#/attendance/month=' + e.target.value; };
+  $('#mon') && ($('#mon').onchange = e => { location.hash = '#/attendance/month=' + e.target.value; });
   const clk = $('#clk'); const tick = () => { if (clk.isConnected) { clk.textContent = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); setTimeout(tick, 1000); } }; tick();
   if (done || !$('#punchBtn')) { $('#ring').className = 'ring ok'; $('#geoTxt').textContent = ''; return; }
-  // location
-  let pos = null, stream = null, selfie = null;
+  // location: wait for a good reading, but never stop a genuine person (a rough reading is let through and marked for HR)
+  let pos = null, stream = null, selfie = null, noCam = false, watch = null;
+  const maxAcc = 150;
   const near = (p) => { let best = null; for (const s of td.sites) { const d = dist(p.latitude, p.longitude, s.lat, s.lng); if (!best || d < best.d) best = { s, d }; } return best; };
   const setGeo = (p) => {
-    pos = p; const n = near(p.coords); const inside = n && n.d <= n.s.radius; const ok = td.field_work || inside || isIn; // check out is allowed anywhere
-    $('#ring').className = 'ring ' + (ok ? 'ok' : 'no');
-    $('#geoTxt').innerHTML = n ? (ok && n.d <= n.s.radius ? L(`انت في ${esc(n.s.name)} (${Math.round(n.d)} م)`, `You are at ${esc(n.s.name)} (${Math.round(n.d)} m)`) : td.field_work ? L('عمل ميداني: الحضور مسموح من أي مكان', 'Field work: check in allowed anywhere') : isIn ? L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. تقدر تسجل انصراف، وده هيتعلم للموارد البشرية.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You can check out; HR will see it was away from the site.`) : L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. لازم تبقى في حدود ${n.s.radius} متر.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You must be within ${n.s.radius} m.`)) : L('مفيش مواقع متسجلة', 'No sites set up');
+    if (!el.isConnected) { if (watch !== null) navigator.geolocation.clearWatch(watch); return; }
+    if (pos && pos.coords.accuracy < p.coords.accuracy && Date.now() - pos.timestamp < 30000) return; // keep the better reading
+    pos = p; const acc = Math.round(p.coords.accuracy || 0); const n = near(p.coords);
+    const inside = n && n.d <= n.s.radius, maybe = n && !inside && acc && n.d - acc <= n.s.radius;
+    const ok = td.field_work || inside || maybe || isIn || offline; // check out is allowed anywhere
+    $('#ring').className = 'ring ' + (ok ? (acc > maxAcc ? 'wait' : 'ok') : 'no');
+    $('#geoTxt').innerHTML = n ? (inside ? L(`انت في ${esc(n.s.name)} (${Math.round(n.d)} م)`, `You are at ${esc(n.s.name)} (${Math.round(n.d)} m)`)
+      : maybe ? L(`غالبا انت في ${esc(n.s.name)}، بس الموقع مش دقيق`, `You are probably at ${esc(n.s.name)}, but the reading is rough`)
+      : td.field_work ? L('عمل ميداني: الحضور مسموح من أي مكان', 'Field work: check in allowed anywhere')
+      : isIn ? L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. تقدر تسجل انصراف، وده هيتعلم للموارد البشرية.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You can check out; HR will see it was away from the site.`)
+      : offline ? L('مفيش نت: هنسجل مكانك ونبعته بعدين', 'No signal: we keep your location and send it later')
+      : L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. لازم تبقى في حدود ${n.s.radius} متر.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You need to be within ${n.s.radius} m.`)) : L('مفيش مواقع متسجلة', 'No sites set up');
+    $('#accTxt').innerHTML = acc ? (acc > maxAcc ? `⚠️ ${L(`الموقع دقته ±${acc} متر بس. قرب من شباك أو اطلع برا، وشغل الموقع الدقيق في إعدادات التليفون. تقدر تسجل برضه، وهيتعلم للموارد البشرية.`, `Your location is only accurate to ±${acc} m. Step near a window or outside and turn on precise location in your phone settings. You can still check in; HR will see it was rough.`)}` : L(`دقة الموقع ±${acc} متر`, `Location accurate to ±${acc} m`)) : '';
     $('#punchBtn').disabled = !ok;
   };
   if (!navigator.geolocation) { $('#geoTxt').textContent = L('الجهاز ده مش بيدعم تحديد الموقع', 'This device has no location'); }
-  else navigator.geolocation.watchPosition(setGeo, err => { $('#ring').className = 'ring no'; $('#geoTxt').textContent = L('اسمح للتطبيق باستخدام الموقع من إعدادات المتصفح', 'Allow location for this site in your browser settings'); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+  else watch = navigator.geolocation.watchPosition(setGeo, () => { $('#ring').className = 'ring no'; $('#geoTxt').textContent = L('اسمح للتطبيق باستخدام الموقع من إعدادات المتصفح، وبعدين حدث الصفحة', 'Allow location for this site in your browser settings, then refresh the page'); }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 });
   const snap = () => { const v = $('#vid'); const c = document.createElement('canvas'); const w = 480, h = Math.round(480 * (v.videoHeight / v.videoWidth || 4 / 3)); c.width = w; c.height = h; const x = c.getContext('2d'); x.translate(w, 0); x.scale(-1, 1); x.drawImage(v, 0, 0, w, h); return c.toDataURL('image/jpeg', .72); };
   const stop = () => stream && stream.getTracks().forEach(tk => tk.stop());
+  window.addEventListener('hashchange', stop, { once: true });
   const send = async (img) => {
     const b = $('#punchBtn'); busy(b, true);
+    const body = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0), selfie: img || '', device: OffQ.device(), capture: img ? 'live' : '', no_camera: noCam ? 1 : 0 };
+    const kind = isIn ? 'out' : 'in';
+    if (offline || !navigator.onLine) { OffQ.add({ kind, ...body }); stop(); toast(L(`مفيش نت. ${kind === 'in' ? 'حضورك' : 'انصرافك'} اتحفظ بالساعة ${clockOf(Date.now())} وهيتبعت أول ما النت يرجع`, `No signal. Your ${kind === 'in' ? 'check in' : 'check out'} is saved at ${clockOf(Date.now())} and will be sent as soon as you are online`)); return App.go(); }
     try {
-      const r = await api('punch', { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0), selfie: img || '' });
-      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة`, `Checked in, ${r.late_minutes} min late`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك', 'Checked out')));
+      const r = await api('punch', body);
+      const rough = (r.flags || []).some(f => ['low_accuracy', 'uncertain_location', 'no_photo'].includes(f));
+      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة. يومك سعيد`, `Checked in, ${r.late_minutes} min late. Have a good day`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) + (rough ? L('. اتعلم للموارد البشرية علشان يتأكدوا', '. Marked for HR to double check') : '') : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك. شكرا على مجهودك', 'Checked out. Thank you for today')));
       stop(); App.go(); App.refreshBadges();
-    } catch (e) { fail(e); busy(b, false); }
+    } catch (e) {
+      if (e instanceof TypeError || !navigator.onLine) { OffQ.add({ kind, ...body }); stop(); toast(L('النت فصل. اتحفظ وهيتبعت أول ما يرجع', 'The connection dropped. It is saved and will be sent when you are back online')); return App.go(); }
+      fail(e); busy(b, false);
+    }
   };
+  $('#noCamBtn').onclick = () => { if (!pos) return; noCam = true; send(''); };
   $('#punchBtn').onclick = async () => {
     if (!pos) return;
     if (isIn || !td.selfie_required) return send('');
     if (selfie) return send(selfie);
     if (stream) { selfie = snap(); return send(selfie); }
+    // the photo comes only from the live camera inside the app (no gallery, no file picker)
     try {
       stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 720 } }, audio: false });
       $('#vid').srcObject = stream; $('#cam').classList.remove('hidden'); $('#punchBtn').textContent = L('صور وسجل الحضور', 'Take selfie and check in');
     } catch {
-      $('#camFile').click();
+      $('#camHelp').classList.remove('hidden');
+      $('#camHelp').innerHTML = `<b>${L('مقدرناش نفتح الكاميرا', 'We could not open the camera')}</b><br>${L('اسمح للتطبيق باستخدام الكاميرا من إعدادات المتصفح وجرب تاني. لو الكاميرا مش شغالة خالص، تقدر تسجل من غير صورة والموارد البشرية هتتأكد معاك.', 'Allow the camera for this site in your browser settings and try again. If the camera does not work at all, you can check in without a photo and HR will check with you.')}`;
+      $('#noCamBtn').classList.remove('hidden');
     }
   };
-  $('#camFile').onchange = (e) => { const f = e.target.files[0]; if (!f) return; const img = new Image(); img.onload = () => { const c = document.createElement('canvas'); const w = 480; c.width = w; c.height = Math.round(w * img.height / img.width); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); selfie = c.toDataURL('image/jpeg', .72); send(selfie); }; img.src = URL.createObjectURL(f); };
 };
+/** 09:41 on the phone's own clock, for a time kept in the offline queue. */
+const clockOf = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+/* ---------- check in without signal: kept on the phone with the time it was taken, sent when online ---------- */
+const OffQ = {
+  key: () => 'pos_offq_' + (App.me ? App.me.code : ''),
+  all() { try { return JSON.parse(localStorage.getItem(OffQ.key()) || '[]'); } catch { return []; } },
+  mine() { return OffQ.all().filter(q => Date.now() - q.taken_at < 36 * 3600 * 1000); },
+  save(list) { try { localStorage.setItem(OffQ.key(), JSON.stringify(list)); } catch { localStorage.setItem(OffQ.key(), JSON.stringify(list.map(q => ({ ...q, selfie: '', no_camera: 1 })))); } },
+  device() { let d = localStorage.getItem('pos_device'); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)); localStorage.setItem('pos_device', d); } return d; },
+  add(item) { const l = OffQ.all(); l.push({ qid: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), taken_at: Date.now(), ...item }); OffQ.save(l); },
+  busy: false,
+  async flush() {
+    if (OffQ.busy || !App.me || !navigator.onLine) return; const l = OffQ.all(); if (!l.length) return;
+    OffQ.busy = true; let sent = 0;
+    try {
+      for (const q of l) {
+        try { await api('punchLate', q); sent++; OffQ.save(OffQ.all().filter(x => x.qid !== q.qid)); }
+        catch (e) { if (e instanceof TypeError) break; OffQ.save(OffQ.all().filter(x => x.qid !== q.qid)); toast(errMsg(e.code), true); }
+      }
+    } finally { OffQ.busy = false; }
+    if (sent) { toast(L('رجع النت: اتبعت اللي سجلته من غير نت، ومتعلم إنه اتبعت متأخر', 'Back online: what you recorded without signal was sent, marked as sent late')); if (App.route === 'attendance' || App.route === 'home') App.go(); }
+  },
+};
+window.addEventListener('online', () => OffQ.flush());
 function dist(a, b, c, d) { const R = 6371000, r = x => x * Math.PI / 180; const x = Math.sin(r(c - a) / 2) ** 2 + Math.cos(r(a)) * Math.cos(r(c)) * Math.sin(r(d - b) / 2) ** 2; return 2 * R * Math.asin(Math.min(1, Math.sqrt(x))); }
 function calendar(days) {
   if (!days.length) return `<div class="empty">${L('مفيش أيام', 'No days')}</div>`;
@@ -149,7 +242,8 @@ const REASON_REQUIRED = ['overtime', 'advance', 'correction', 'expense', 'early_
 const reasonRequired = (type, lt) => REASON_REQUIRED.includes(type) || (type === 'leave' && lt !== 'annual');
 const isoAdd = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const myWeekend = () => ((App.schedules || {})[App.me.schedule] || {}).weekend || [5, 6];
-const isWorkISO = (iso, hol) => !myWeekend().includes(new Date(iso + 'T00:00:00').getDay()) && !hol.has(iso);
+// hol.exact: the server's own list of this person's days off (their rest days, rota weeks and public holidays)
+const isWorkISO = (iso, hol) => hol.exact ? !hol.has(iso) : !myWeekend().includes(new Date(iso + 'T00:00:00').getDay()) && !hol.has(iso);
 function workDaysISO(from, to, hol) { if (!from || !to || to < from) return 0; let n = 0; for (let d = from, g = 0; d <= to && g < 400; d = isoAdd(d, 1), g++) if (isWorkISO(d, hol)) n++; return n; }
 function firstAllowedDay(b, hol) { let d = isoAdd(todayISO(), (b && b.notice_days) || 0); for (let g = 0; g < 14 && !isWorkISO(d, hol); g++) d = isoAdd(d, 1); return d; }
 const PROBATION_TYPES = ['sick', 'emergency', 'unpaid', 'marriage', 'bereavement', 'exams', 'childbirth', 'hajj'];
@@ -161,8 +255,8 @@ function probationNote(b) {
 async function newRequest(type, after) {
   const [bal, rules, hj] = await Promise.all([type === 'leave' ? get('leaveBalance').then(j => j.balance) : null,
     get('approvalRules').then(j => j.rules).catch(() => ({ sick_note_after_days: 1, max_files: 3 })),
-    type === 'leave' ? get('holidays').catch(() => ({ holidays: [] })) : { holidays: [] }]);
-  const hol = new Set((hj.holidays || []).map(h => h.day));
+    type === 'leave' ? get('myDaysOff').then(j => ({ off: j.off })).catch(() => get('holidays').catch(() => ({ holidays: [] }))) : { holidays: [] }]);
+  const hol = new Set(hj.off || (hj.holidays || []).map(h => h.day)); if (hj.off) hol.exact = true;
   const reqMark = `<span class="txt-bad" data-reqmark> * ${L('مطلوب', 'required')}</span>`;
   const { el, close } = modal({ title: L('طلب جديد: ', 'New request: ') + t('rt_' + type), body: `<div class="form">${type === 'leave' ? probationNote(bal) : ''}${REQ_FORMS[type](bal)}
       <label class="f"><span>${L('السبب أو ملاحظات', 'Reason or notes')}${reqMark}</span><textarea class="i" name="reason"></textarea></label>

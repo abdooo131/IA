@@ -1,4 +1,4 @@
-/* People of Shiply · the employee centred pages: "My month" (everything that decides your pay, with the working shown),
+/* People of Shiply · the employee centred pages: "My work" (everything that decides your pay, with the working shown),
    KPIs and targets, commission merchant by merchant, the company grade scale and ladders, pay plans and the discipline register. */
 'use strict';
 
@@ -62,7 +62,7 @@ function planSentence(plan) {
   return out.length ? out.join(L('، ', ', ')) + '.' : L('مرتب ثابت من غير عمولة أو مكافأة.', 'Fixed pay without commission or bonus.');
 }
 
-/* ---------- My month ---------- */
+/* ---------- My work ---------- */
 App.pages.mymonth = async (el, arg) => {
   const [mArg, idArg] = (arg || '').split('/');
   const m = /^\d{4}-\d{2}$/.test(mArg || '') ? mArg : thisMonth();
@@ -134,8 +134,8 @@ App.pages.kpis = async (el, arg) => {
   el.innerHTML = `<div class="row sb" style="margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="row">${monthPick(m)}</div>
       <div class="row">${manage ? `<button class="btn ghost" id="mup">⬆ ${L('أرقام التجار', 'Merchant numbers')}</button><button class="btn ghost" id="up">⬆ ${L('أرقام مؤشرات تانية', 'Other KPI numbers')}</button>` : ''}</div></div>
     ${!j.merchants_uploaded ? `<div class="note warn" style="margin-bottom:14px">${L('أرقام التجار (الشحنات والإيراد) للشهر ده لسه متنزلتش، فمؤشرات الإيراد والحجم والعمولة لسه فاضية.', 'Merchant numbers (shipments and revenue) for this month are not uploaded yet, so revenue, volume and commission are still empty.')}</div>` : ''}
-    <div class="card" style="margin-bottom:16px"><div class="row sb"><h3>${L('مؤشراتي', 'My KPIs')}</h3><a class="btn ghost sm" href="#/mymonth/${m}">${L('شهري بالتفصيل', 'My month in detail')}</a></div>${kpiTable(j.mine, j.my_score)}</div>
-    ${j.team.length ? `<div class="card"><h3>${L('الفريق', 'Team')}</h3><p class="muted small">${L('المستهدف بيتكتب كل شهر لكل موظف. الموظف بيوصله إشعار ويشوف الحساب في صفحة شهري.', 'Targets are typed every month for each person. They are notified and see the working on their My month page.')}</p>
+    <div class="card" style="margin-bottom:16px"><div class="row sb"><h3>${L('مؤشراتي', 'My KPIs')}</h3><a class="btn ghost sm" href="#/mymonth/${m}">${L('شغلي بالتفصيل', 'My work in detail')}</a></div>${kpiTable(j.mine, j.my_score)}</div>
+    ${j.team.length ? `<div class="card"><h3>${L('الفريق', 'Team')}</h3><p class="muted small">${L('المستهدف بيتكتب كل شهر لكل موظف. الموظف بيوصله إشعار ويشوف الحساب في صفحة شغلي.', 'Targets are typed every month for each person. They are notified and see the working on their My work page.')}</p>
       <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الموظف', 'Employee')}</th><th>${L('المؤشرات', 'KPIs')}</th><th>${L('النتيجة', 'Score')}</th><th>${L('المكافأة', 'Bonus')}</th><th></th></tr></thead><tbody>
       ${j.team.map(p => { const s = p.score; const need = p.kpis.filter(k => k.weight > 0 && k.target === null).length;
         return `<tr><td><b>${esc(nm(p))}</b><div class="muted small"><span class="num">${esc(p.code)}</span> · ${esc(p.title || '')}</div></td>
@@ -227,7 +227,7 @@ function readPlan(root) {
 async function ensureMetrics() { if (!App.metrics) { const j = await get('kpis', { month: thisMonth() }); App.metrics = j.metrics; } }
 async function planDialog(e) {
   await ensureMetrics();
-  const { el, close } = modal({ title: L('خطة المرتب والمكافأة: ', 'Pay plan: ') + esc(nm(e)), wide: true, body: `<p class="muted small">${L('الخطة دي بتاعة الموظف ده بس. الموظف بيشوفها في صفحة شهري، وبيوصله إشعار لما تتغير.', 'This plan belongs to this person only. They see it on their My month page and are notified when it changes.')}</p>
+  const { el, close } = modal({ title: L('خطة المرتب والمكافأة: ', 'Pay plan: ') + esc(nm(e)), wide: true, body: `<p class="muted small">${L('الخطة دي بتاعة الموظف ده بس. الموظف بيشوفها في صفحة شغلي، وبيوصله إشعار لما تتغير.', 'This plan belongs to this person only. They see it on their My work page and are notified when it changes.')}</p>
     ${planEditor(e.plan || {})}${e.custom_plan ? `<button class="btn ghost sm" data-reset style="margin-top:10px">${L('رجع لخطة الوظيفة', 'Back to the job\'s template')}</button>` : ''}`,
     foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
   bindPlanEditor(el);

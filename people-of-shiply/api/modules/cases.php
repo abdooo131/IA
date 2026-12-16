@@ -32,8 +32,8 @@ function issueWarning(array $e, string $step, string $reason, ?int $by): int {
   $id = insert('warnings', ['employee_id' => $e['id'], 'step' => $step, 'reason' => $reason, 'issued_by' => $by, 'issued_at' => now(), 'status' => 'active',
     'expires_on' => $exp ? addMonths(today(), (int) $exp) : null]);
   audit('warning_issued', $e['code'], ['step' => $step]);
-  notify((int) $e['id'], 'إنذار: ' . warningLabelAr($step), 'افتح شهري واقرأ السبب ووقع بالاستلام', '#/mymonth');
-  if ($step === 'termination') notifyRole('hr', 'إنهاء خدمة: ' . ($e['name_ar'] ?: $e['name']), 'ابدأ إجراءات إنهاء الخدمة من ملف الموظف', '#/people/' . $e['id']);
+  notify((int) $e['id'], tx('Warning: ' . warningLabelEn($step), 'إنذار: ' . warningLabelAr($step)), tx('Open My work, read the reason and confirm you received it. If you see it differently, you can reply.', 'افتح شغلي واقرأ السبب ووقع بالاستلام. لو شايفها غير كده تقدر ترد'), '#/mymonth', 'case');
+  if ($step === 'termination') notifyRole('hr', tx('Termination: ' . nameEn($e), 'إنهاء خدمة: ' . nameAr($e)), tx('Start the leaving steps from their file.', 'ابدأ إجراءات إنهاء الخدمة من ملف الموظف'), '#/people/' . $e['id']);
   return $id;
 }
 
@@ -48,10 +48,10 @@ function openCase(array $e, string $kind, array $f, ?int $by, bool $auto = false
     'opened_by' => $by, 'created_at' => now(), 'updated_at' => now()];
   $id = insert('cases', $row); $c = one('SELECT * FROM cases WHERE id = ?', [$id]);
   audit('case_opened', $row['number'], ['employee' => $e['code'], 'kind' => $kind, 'auto' => $auto, 'repeat' => $prior]);
-  notify((int) $e['id'], 'قضية ' . $row['number'] . ': ' . $row['title'], 'اقرأ التقرير واكتب ردك خلال ' . $pen['response_days'] . ' أيام عمل', '#/cases/' . $id);
-  if ($e['manager_id'] && (int) $e['manager_id'] !== (int) $by) notify((int) $e['manager_id'], 'قضية ' . $row['number'] . ': ' . ($e['name_ar'] ?: $e['name']), $row['title'], '#/cases/' . $id);
-  if ($row['escalated']) notifyRole('hr', 'تصعيد ' . $row['number'] . ': ' . ($e['name_ar'] ?: $e['name']), $prior ? 'تكرار: دي المرة رقم ' . ($prior + 1) . ' في 12 شهر' : $row['title'], '#/cases/' . $id);
-  if (in_array($kind, ['gross', 'abandonment'], true)) notifyRole('ceo', 'قضية ' . $row['number'] . ': ' . ($e['name_ar'] ?: $e['name']), $row['title'], '#/cases/' . $id);
+  notify((int) $e['id'], tx('Case ' . $row['number'] . ': ' . $row['title'], 'قضية ' . $row['number'] . ': ' . $row['title']), tx('Please read the report and write your side within ' . $pen['response_days'] . ' working days (by ' . $row['response_due'] . '). Your reply is heard before any decision.', 'اقرأ التقرير واكتب ردك خلال ' . $pen['response_days'] . ' أيام عمل (لحد ' . $row['response_due'] . '). ردك بيتسمع قبل أي قرار'), '#/cases/' . $id, 'case');
+  if ($e['manager_id'] && (int) $e['manager_id'] !== (int) $by) notify((int) $e['manager_id'], tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), $row['title'], '#/cases/' . $id);
+  if ($row['escalated']) notifyRole('hr', tx('Escalated ' . $row['number'] . ': ' . nameEn($e), 'تصعيد ' . $row['number'] . ': ' . nameAr($e)), $prior ? tx('Repeat: time number ' . ($prior + 1) . ' in 12 months', 'تكرار: دي المرة رقم ' . ($prior + 1) . ' في 12 شهر') : $row['title'], '#/cases/' . $id);
+  if (in_array($kind, ['gross', 'abandonment'], true)) notifyRole('ceo', tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), $row['title'], '#/cases/' . $id);
   return $c + ['repeat' => $prior];
 }
 
@@ -122,8 +122,8 @@ function a_caseRespond(): array {
   update('cases', (int) $c['id'], ['response' => $txt, 'responded_at' => now(), 'status' => $c['status'] === 'awaiting_response' ? 'under_review' : $c['status'], 'updated_at' => now()]);
   audit('case_response', $c['number']);
   $e = employeeRow((int) $c['employee_id']);
-  if ($e['manager_id']) notify((int) $e['manager_id'], 'رد على ' . $c['number'], 'الموظف كتب رده، ادخل وخد القرار', '#/cases/' . $c['id']);
-  notifyRole('hr', 'رد على ' . $c['number'] . ': ' . ($e['name_ar'] ?: $e['name']), '', '#/cases/' . $c['id']);
+  if ($e['manager_id']) notify((int) $e['manager_id'], tx('Reply on ' . $c['number'], 'رد على ' . $c['number']), tx('Your team member wrote their side. Please read it and decide.', 'زميلك كتب رده، ادخل اقراه وخد القرار'), '#/cases/' . $c['id']);
+  notifyRole('hr', tx('Reply on ' . $c['number'] . ': ' . nameEn($e), 'رد على ' . $c['number'] . ': ' . nameAr($e)), '', '#/cases/' . $c['id']);
   return [];
 }
 
@@ -145,7 +145,7 @@ function a_caseDecide(): array {
   if ($dec === 'repay' || $dec === 'repay_terminate') $set['deduct_from'] = date('Y-m');
   update('cases', (int) $c['id'], $set);
   audit('case_decided', $c['number'], ['decision' => $dec]);
-  notify((int) $e['id'], 'قرار في ' . $c['number'], $dec === 'no_action' ? 'القضية اتقفلت من غير جزاء' : 'تقدر تتظلم خلال ' . penalties()['appeal_days'] . ' أيام عمل', '#/cases/' . $c['id']);
+  notify((int) $e['id'], tx('Decision on ' . $c['number'], 'قرار في ' . $c['number']), $dec === 'no_action' ? tx('The case is closed with no penalty.', 'القضية اتقفلت من غير جزاء') : tx('If you disagree, you can appeal within ' . penalties()['appeal_days'] . ' working days.', 'لو مش موافق، تقدر تتظلم خلال ' . penalties()['appeal_days'] . ' أيام عمل'), '#/cases/' . $c['id'], 'case');
   return ['case' => caseOut(caseRow((int) $c['id']), $u)];
 }
 
@@ -156,7 +156,7 @@ function a_caseAppeal(): array {
   $txt = str('appeal', 4000); if ($txt === '') fail('missing_reason');
   update('cases', (int) $c['id'], ['appeal' => $txt, 'appealed_at' => now(), 'status' => 'appealed', 'updated_at' => now()]);
   audit('case_appealed', $c['number']);
-  foreach (['hr', 'ceo'] as $r) notifyRole($r, 'تظلم في ' . $c['number'] . ': ' . ($u['name_ar'] ?: $u['name']), 'الموارد البشرية أو الرئيس التنفيذي يقرر', '#/cases/' . $c['id']);
+  foreach (['hr', 'ceo'] as $r) notifyRole($r, tx('Appeal on ' . $c['number'] . ': ' . nameEn($u), 'تظلم في ' . $c['number'] . ': ' . nameAr($u)), tx('HR or the CEO decides.', 'الموارد البشرية أو الرئيس التنفيذي يقرر'), '#/cases/' . $c['id']);
   return [];
 }
 
@@ -187,8 +187,8 @@ function a_caseAppealDecide(): array {
   update('cases', (int) $c['id'], ['appeal_decision' => $out, 'appeal_note' => $note, 'appeal_by' => $u['id'], 'appeal_role' => hasRole($u, 'ceo') ? 'ceo' : 'hr',
     'appeal_decided_at' => now(), 'status' => 'closed', 'updated_at' => now()]);
   audit('case_appeal_decided', $c['number'], ['outcome' => $out, 'override' => $override, 'replaced_by' => $replaced]);
-  notify((int) $e['id'], 'قرار التظلم في ' . $c['number'], ['upheld' => 'القرار زي ما هو', 'reduced' => 'الجزاء اتخفف', 'cancelled' => 'الجزاء اتلغى'][$out], '#/cases/' . $c['id']);
-  if ($override) notifyRole('hr', 'الرئيس التنفيذي غير قرار التظلم في ' . $c['number'], '', '#/cases/' . $c['id']);
+  notify((int) $e['id'], tx('Appeal decision on ' . $c['number'], 'قرار التظلم في ' . $c['number']), ['upheld' => tx('The decision stays as it was.', 'القرار زي ما هو'), 'reduced' => tx('The penalty was reduced.', 'الجزاء اتخفف'), 'cancelled' => tx('The penalty was cancelled.', 'الجزاء اتلغى')][$out], '#/cases/' . $c['id']);
+  if ($override) notifyRole('hr', tx('The CEO changed the appeal decision on ' . $c['number'], 'الرئيس التنفيذي غير قرار التظلم في ' . $c['number']), '', '#/cases/' . $c['id']);
   return ['case' => caseOut(caseRow((int) $c['id']), $u)];
 }
 
@@ -236,7 +236,7 @@ function disciplineCheck(bool $force = false): array {
     if ($step) {
       $next = nextWarningStep((int) $e['id']); $s = maxStep($step, $next);
       if ($s === 'termination') { // the system never terminates on its own: HR decides
-        update('cases', (int) $c['id'], ['escalated' => 1]); notifyRole('hr', 'السلم وصل لإنهاء الخدمة: ' . $c['number'], 'محتاج قرار', '#/cases/' . $c['id']);
+        update('cases', (int) $c['id'], ['escalated' => 1]); notifyRole('hr', tx('The warning ladder reached termination: ' . $c['number'], 'السلم وصل لإنهاء الخدمة: ' . $c['number']), tx('A decision is needed.', 'محتاج قرار'), '#/cases/' . $c['id']);
       } else {
         $set += ['warning_id' => issueWarning($e, $s, $c['number'] . ': ' . $title, null), 'decision' => 'warning', 'decided_at' => now(), 'status' => 'decided',
           'decision_note' => 'إنذار أوتوماتيك حسب لائحة الجزاءات / Automatic warning under the penalties regulation',
@@ -273,7 +273,7 @@ function disciplineCheck(bool $force = false): array {
     if (($best >= (int) $pen['abandon_consecutive'] || $year >= (int) $pen['abandon_year']) && !$has("abandon:{$e['id']}:" . date('Y'))) {
       $auto($e, 'abandonment', "abandon:{$e['id']}:" . date('Y'), 'انقطاع عن العمل / Job abandonment',
         "أيام غياب متتالية: $best · غياب في آخر 12 شهر: $year. لازم إنذار مكتوب بالبريد قبل قرار إنهاء الخدمة. / Consecutive no shows: $best · no shows in 12 months: $year. A written notice must be sent before the termination decision.", null);
-      notifyRole('hr', 'انقطاع عن العمل: ' . ($e['name_ar'] ?: $e['name']), 'ابعت الإنذار المكتوب وابدأ إجراءات إنهاء الخدمة', '#/cases');
+      notifyRole('hr', tx('Job abandonment: ' . nameEn($e), 'انقطاع عن العمل: ' . nameAr($e)), tx('Send the written notice and start the leaving steps.', 'ابعت الإنذار المكتوب وابدأ إجراءات إنهاء الخدمة'), '#/cases');
     }
   }
   return ['made' => $made];
