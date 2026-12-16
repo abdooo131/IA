@@ -62,9 +62,11 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Managers do not see bank account, disability or emergency contact.
 * ⏳ Ops lower levels, finance and HR ladders, pay bands. Waiting on CEO.
 * 🟦 Employees update their own mobile, address and emergency contact from My file; a new email waits for HR to confirm it; the manager is not told; HR sees a change log.
-* ⬜ Contract end date and renewal reminders; ID, criminal record and permit expiry reminders.
-* ⬜ Asset and custody register (laptop, phone, SIM).
-* ⬜ Performance reviews beyond KPIs, training records, recruitment pipeline.
+* 🟦 Contract end dates and renewal: end date per employee, reminders 60 and 30 days before to HR, CEO and line manager, expired list for HR, renew issues a renewal letter or new contract and records the new end date. (ID and criminal record expiry reminders come from the papers file.)
+* 🟦 Asset and custody register: laptop, phone, SIM, keys, vehicle and other with tag, value and status; hand over and return with date and condition; holder acknowledges with time; offboarding shows what must come back and the return item ticks itself; Admin and HR manage, CEO sees all.
+* 🟦 Performance reviews: yearly and probation rounds, self review, manager rating on bilingual competencies with strengths, areas to grow and goals, HR sees completion, employee acknowledges the final review; nobody reviews themselves.
+* 🟦 Training records: course, provider, dates, hours, certificate upload (PDF or image, 10MB, checked on the server), expiry reminder 30 days ahead.
+* 🟦 Recruitment pipeline: openings from the job ladder, candidate board from applied to hired or rejected, interview notes and scores, CV upload, offer letter, convert to employee through the normal employee rules; candidates seen only by HR, CEO and the hiring manager.
 
 ## 4. Attendance
 
@@ -109,8 +111,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Document text is cleaned so nothing can run hidden code.
 * ⏳ Lawyer review of every template (contract term, notice, non compete, English version). Waiting on the lawyer.
 * ⏳ Company legal form: English says S.A.E., Arabic says ش.م.م. Waiting on CEO.
-* ⬜ Template editor in the app (needed for the lawyer's wording).
-* ⬜ End of service settlement calculator.
+* 🟦 Template editor: HR and CEO edit Arabic and English bodies with placeholders and preview; every save is versioned and audited; the server removes scripts, frames, event attributes and javascript links.
+* 🟦 End of service settlement calculator: unpaid salary days, unused leave, advances, notice shortfall from settings; breakdown for HR and finance; stored on the final settlement document.
 * 🟦 Personal papers file (My papers): every employee uploads a scan of each paper (national ID, birth certificate, graduation, military status for men, criminal record, photos, insurance print, driving licence for field staff) and types its number, issue and expiry dates by hand (no OCR; the national ID must be 14 digits and Arabic digits are accepted). HR checks each scan (or sends it back with a reason), confirms each hard copy handed in at the office and the system numbers it CODE/01, CODE/02 in the order received (numbers never reused). The checked national ID goes into the person's file. A printable A4 cover per employee with the logo, file number, the numbered checklist, received dates, signature lines and a place for the company seal. HR board shows who is missing what. Expiry reminders 30 days ahead to the person, HR and the CEO. Nobody checks or receives their own papers except the CEO. Tested by API and on phone and desktop in both languages.
 * 🟦 Papers list confirmed by the CEO on 2026-12-16, with a medical fitness certificate added (issue date typed by hand). 9 papers in all, military status for men only and the driving licence for field staff only.
 
@@ -169,10 +171,10 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Client page for each signed merchant: contacts, shipments each month, health (healthy, slowing, needs attention), activity and complaints, next step with reminder.
 * 🟦 Every lead carries expected shipments a month and Shiply's revenue per shipment; expected revenue a month (shipments × revenue per shipment) shows on each card, each board column, the lead page, the CRM summary and the team report. Leads missing a number count as unknown, not zero. CSV import takes the new column.
 * 🟦 Confirmed by the CEO on 2026-12-16: "revenue share" means Shiply's revenue per shipment in EGP.
-* ⬜ Several contacts per client, client documents, and a contract renewal date.
+* 🟦 Several contacts per client, client documents, contract renewal date with reminders 60 and 30 days before to the account manager and sales managers.
 * 🟦 Join page: hidden robot field, a time check, at most 5 sends an hour from one IP, consent box required with its time kept on the lead, and a repeat by phone goes onto the existing lead.
 * 🟦 The standard price card is private: only signed in people get it, and the builder code carries no prices.
-* ⬜ Commission clawback when a merchant leaves or does not pay.
+* 🟦 Commission clawback: off by default (clawback months 0, CEO decides); merchant left or did not pay mark; the commission is taken back as its own payroll line.
 
 ## 12. Notifications
 
@@ -201,6 +203,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Contracts and renewal, custody register, performance reviews, training records, hiring board, end of service calculator, template editor, client contacts, documents and renewal, and commission clawback (off by default) built and tested (sections 3, 7, 11).
 * 2026-12-16: Sign in and data safety built and tested (sections 1, 9, 11, 13): per account lockout with unlock, password rules, activation codes expire after 7 days, two step sign in, forgot password by Slack, security headers, encrypted national ID and bank account, duplicate lead force for the sales manager only, the whole deal compared with the standard, join page spam and consent checks, private price card, audit filters and salary view record, Speak up daily digest.
 * 2026-12-16: Request attachments, approval reminders, escalation and delegation, profile self service, email notices, server cron, backup and restore, server check and the deploy guide built and tested (sections 3, 5, 6, 12, 14); leave form defaults from the user test.
 * 2026-12-16: Attendance, leave and pay correctness built and tested (sections 1, 4, 5, 9, 10): go live setting, leavers, dated schedules, Egypt holidays 2026 and 2027, check out away flagged, night shifts, unpaid leave and overtime rules, month end lock with CEO early permission, late items paid next month, advances ledger, holiday work pay, leave year with carry forward, case opener cannot decide, local dates, month arithmetic, probation decisions, penalties only from publishing.

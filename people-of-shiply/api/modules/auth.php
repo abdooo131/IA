@@ -337,6 +337,7 @@ function tick(): void {
   try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); paperReminders(); if (function_exists('speakupDigest')) speakupDigest(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
+  try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
 }
 function a_cron(): array {
   $key = cfg('cron_key');

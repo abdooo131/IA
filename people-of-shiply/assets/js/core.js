@@ -260,6 +260,7 @@ function menuItems() {
     { g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'mymonth', ic: 'star', l: 'm_mymonth' }, { g: 'g_me', k: 'attendance', ic: 'clock', l: 'm_att' }, { g: 'g_me', k: 'requests', ic: 'edit', l: 'm_req' },
     { g: 'g_me', k: 'documents', ic: 'file', l: p.includes('docs.issue') || p.includes('docs.verify') ? 'm_alldocs' : 'm_docs', badge: 'docs' },
     { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol', badge: 'policies' }, { g: 'g_me', k: 'kpis', ic: 'chart', l: 'm_kpi' }, { g: 'g_me', k: 'payslips', ic: 'wallet', l: 'm_slips' }, { g: 'g_me', k: 'cases', ic: 'shield', l: 'm_cases' }, { g: 'g_me', k: 'me', ic: 'user', l: 'm_file' }, { g: 'g_me', k: 'papers', ic: 'folder', l: 'm_papers' }, { g: 'g_me', k: 'speakup', ic: 'mega', l: 'm_speakup' },
+    { g: 'g_me', k: 'reviews', ic: 'star', l: 'm_reviews' }, { g: 'g_me', k: 'training', ic: 'book', l: 'm_training' }, { g: 'g_me', k: 'assets', ic: 'brief', l: ['admin', 'hr', 'ceo'].includes(r) ? 'm_assets' : 'm_custody' }, // HR plus
     { g: 'g_team', k: 'approvals', ic: 'check', l: 'm_appr', badge: 'inbox', show: me.is_manager || ['hr', 'ceo', 'finance', 'admin'].includes(r) || App.badges.inbox },
     { g: 'g_team', k: 'team', ic: 'users', l: 'm_team', show: me.is_manager },
     { g: 'g_sales', k: 'crm', ic: 'target', l: 'm_crm', show: p.includes('crm.use') || p.includes('crm.all') },
@@ -270,6 +271,7 @@ function menuItems() {
     { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
     { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
+    { g: 'g_people', k: 'contracts', ic: 'file', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
     { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },

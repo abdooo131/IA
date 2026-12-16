@@ -175,7 +175,7 @@ function a_client(): array {
       'contact_name' => $l['contact_name'] ?? null, 'phone' => $l['phone'] ?? null, 'email' => $l['email'] ?? null, 'city' => $l['city'] ?? null,
       'business_type' => $l['business_type'] ?? null, 'monthly_volume' => isset($l['monthly_volume']) ? (int) $l['monthly_volume'] : null, 'lead_id' => $l['id'] ?? null, 'lead_number' => $l['number'] ?? null],
     'months' => all('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 12', [$d['id']]),
-    'health' => clientHealth((int) $d['id']), 'activities' => $acts, 'can_note' => true];
+    'health' => clientHealth((int) $d['id']), 'activities' => $acts, 'can_note' => true] + (function_exists('clientExtras') ? clientExtras($d, $u) : []); // contacts, documents, renewal (hrplus.php)
 }
 function a_clientNote(): array {
   $u = requireUser();

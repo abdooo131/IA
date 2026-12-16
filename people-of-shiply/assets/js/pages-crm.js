@@ -141,6 +141,7 @@ App.pages.client = async (el, arg) => {
       <div class="card stack"><h3>${L('العقد', 'Contract')}</h3><a class="btn pri" href="#/deals/${c.id}">${L('افتح الصفقة', 'Open the deal')}</a><a class="btn ghost" href="sales/?deal=${c.id}&mode=contract">${L('العقد', 'Contract')}</a></div>
     </div></div>`;
   if (innerWidth < 1000) $('#cGrid').style.gridTemplateColumns = '1fr';
+  if (typeof clientExtrasUI === 'function') clientExtrasUI(el, j); // contacts, documents, renewal, merchant mark (pages-hrplus.js)
   let kind = 'call';
   $$('[data-k]', el).forEach(b => b.onclick = () => { kind = b.dataset.k; $$('[data-k]', el).forEach(x => x.className = 'btn sm ' + (x === b ? 'pri' : 'ghost')); });
   $('#addNote').onclick = async ev => { busy(ev.target, true); try { await api('clientNote', { id, kind, body: $('#nb').value, next_action: $('#na').value, next_action_at: $('#nat').value }); toast(L('اتسجل', 'Saved')); App.go(); } catch (e) { fail(e); busy(ev.target, false); } };

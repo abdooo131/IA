@@ -94,5 +94,6 @@ function seedDemo(): void {
     'decided_by' => $ceo, 'decided_at' => now(), 'status' => 'decided', 'appeal_due' => addWorkDays($hub, today(), 5),
     'warning_id' => insert('warnings', ['employee_id' => $hub['id'], 'step' => 'verbal', 'reason' => $c1['number'] . ': late opening of the hub twice in one week (demo).', 'issued_by' => $ceo, 'issued_at' => now(), 'status' => 'active', 'expires_on' => date('Y-m-d', strtotime('+6 months'))])]);
   openCaseFor($hub, 'shortage', ['amount' => 350, 'day' => date('Y-m-d', strtotime('-2 days')), 'report' => 'The evening COD handover was 350 EGP short against the reconciliation sheet (demo).', 'evidence' => 'Reconciliation sheet (demo)'], $hr);
+  if (function_exists('hrplusSeed')) hrplusSeed(); // invented custody, training, contracts and candidates
   unset($_SESSION['uid']);
 }
