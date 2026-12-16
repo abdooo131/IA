@@ -449,8 +449,9 @@ function a_payrollCreate(): array {
 function a_payrollRun(): array {
   $u = requireUser(); need(can($u, 'pay.view'));
   $r = runRow((int) arg('id'));
+  salaryViewed('payroll_run', (string) $r['month']);
   $lines = all('SELECT l.*, e.code, e.name, e.name_ar, e.title, e.status AS emp_status, e.bank_account, e.level FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? ORDER BY e.code', [$r['id']]);
-  foreach ($lines as &$l) { $l['data'] = json_decode($l['data'], true); $l['adjustments'] = json_decode((string) $l['adjustments'], true) ?: []; }
+  foreach ($lines as &$l) { $l['data'] = json_decode($l['data'], true); $l['adjustments'] = json_decode((string) $l['adjustments'], true) ?: []; if (!seesFullBank($u)) $l['bank_account'] = maskBank($l['bank_account']); }
   $r['totals'] = json_decode((string) $r['totals'], true);
   $r['request'] = $r['request_id'] ? one('SELECT id, status, step, chain FROM requests WHERE id = ?', [$r['request_id']]) : null;
   return ['run' => $r, 'lines' => $lines, 'can_run' => can($u, 'pay.run')];
@@ -520,6 +521,7 @@ function a_payrollPaid(): array {
 function a_payrollExport(): void {
   $u = requireUser(); need(can($u, 'pay.view'));
   $r = runRow((int) ($_GET['id'] ?? 0)); need(in_array($r['status'], ['approved', 'paid'], true), 'not_approved', 409);
+  salaryViewed('payroll_export', (string) $r['month']);
   // a bank file with an empty account sends money nowhere: list who is missing instead
   // the bank account is the one frozen when the run was sent for approval, so a later edit cannot redirect a salary
   $missing = array_column(all("SELECT e.code FROM payroll_lines l JOIN employees e ON e.id = l.employee_id WHERE l.run_id = ? AND (COALESCE(l.bank_account, e.bank_account) IS NULL OR TRIM(COALESCE(l.bank_account, e.bank_account)) = '')", [$r['id']]), 'code');
@@ -538,11 +540,11 @@ function a_payrollExport(): void {
 function a_payslips(): array {
   $u = requireUser();
   $id = (int) arg('employee_id', $u['id']);
-  if ($id !== (int) $u['id']) need(can($u, 'pay.view'));
+  if ($id !== (int) $u['id']) { need(can($u, 'pay.view')); salaryViewed('payslips', (string) val('SELECT code FROM employees WHERE id = ?', [$id])); }
   $rows = all("SELECT l.data, r.month, r.paid_at FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.employee_id = ? AND r.status = 'paid' ORDER BY r.month DESC", [$id]);
   foreach ($rows as &$r) $r['data'] = json_decode($r['data'], true);
   $e = employeeRow($id);
-  return ['payslips' => $rows, 'employee' => ['code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title'], 'level' => $e['level'], 'hire_date' => $e['hire_date'], 'bank_account' => $e['bank_account']], 'company' => setting('company')];
+  return ['payslips' => $rows, 'employee' => ['code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title'], 'level' => $e['level'], 'hire_date' => $e['hire_date'], 'bank_account' => seesFullBank($u) ? $e['bank_account'] : maskBank($e['bank_account'])], 'company' => setting('company')];
 }
 
 /* ================= job levels ================= */

@@ -10,6 +10,7 @@ function a_employees(): array {
     LEFT JOIN departments d ON d.id = e.department_id LEFT JOIN employees m ON m.id = e.manager_id
     " . (arg('with_left') ? '' : "WHERE e.status != 'left' ") . 'ORDER BY e.code');
   $rows = array_values(array_filter($rows, fn($e) => canSeeEmployee($u, $e)));
+  if (can($u, 'pay.view')) salaryViewed('people_list', 'all');
   return ['employees' => array_map(fn($e) => publicEmployee($e, $u), $rows)];
 }
 
@@ -17,6 +18,7 @@ function a_employee(): array {
   $u = requireUser();
   $e = employeeRow((int) arg('id'));
   need(canSeeEmployee($u, $e));
+  if ((int) $e['id'] !== (int) $u['id'] && can($u, 'pay.view')) salaryViewed('employee_pay', (string) $e['code']);
   $out = ['employee' => publicEmployee($e, $u)];
   $d = one('SELECT name, name_ar FROM departments WHERE id = ?', [$e['department_id']]); $out['employee']['dept'] = $d['name'] ?? ''; $out['employee']['dept_ar'] = $d['name_ar'] ?? '';
   $out['employee']['manager'] = $e['manager_id'] ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$e['manager_id']]) : null;
@@ -63,6 +65,7 @@ function a_employeeSave(): array {
   foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
   foreach (['probation_months', 'field_work', 'disability', 'track_attendance'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
+  if (isset($row['bank_account']) && str_starts_with((string) $row['bank_account'], '•')) unset($row['bank_account']); // a masked value sent back is not a change
   // after hiring, salary and pay plan changes are a CEO decision (a raise goes through the CEO, never quietly)
   if ($id && $u['role'] !== 'ceo') {
     $oldPay = employeeRow($id);
@@ -115,6 +118,7 @@ function a_employeeSave(): array {
   $row['status'] = 'probation';
   $row['probation_end'] = addMonths($row['hire_date'], (int) $row['probation_months']);
   $row['activation_code'] = newActivationCode();
+  $row['activation_at'] = now();
   $row['created_at'] = now();
   $newId = insert('employees', $row);
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
@@ -141,7 +145,7 @@ function a_employeeActivation(): array {
     $sent = !empty($r['ok']);
     if (!$sent) fail('ceo_only', 403);
   }
-  update('employees', (int) $e['id'], ['activation_code' => $code, 'pin_hash' => null]);
+  update('employees', (int) $e['id'], ['activation_code' => $code, 'activation_at' => now(), 'pin_hash' => null]);
   audit('activation_reset', $e['code']);
   notify((int) $e['id'], 'تم عمل كود تفعيل جديد لحسابك', 'عمله ' . ($u['name_ar'] ?: $u['name']) . '. لو مش انت اللي طلبت كلم الإدارة.', '');
   if ($e['role'] !== 'ceo') notifyRole('ceo', 'كود تفعيل جديد: ' . ($e['name_ar'] ?: $e['name']), 'عمله ' . ($u['name_ar'] ?: $u['name']), '#/people/' . $e['id']);

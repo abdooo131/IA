@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 function seedDemo(): void {
   $pin = password_hash('shiply123', PASSWORD_DEFAULT);
+  setSetting('two_step', ['roles' => []]); // demo: nobody is forced into two step sign in, so tests sign in with code and password
   $d = [];
   foreach ([['Management', 'الإدارة العليا'], ['Human Resources', 'الموارد البشرية'], ['Finance', 'المالية'], ['Sales & Merchant Accounts', 'المبيعات وحسابات التجار'],
     ['Field Operations', 'العمليات الميدانية'], ['Customer Support', 'خدمة العملاء']] as [$n, $a]) $d[$n] = insert('departments', ['name' => $n, 'name_ar' => $a]);

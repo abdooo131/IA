@@ -8,6 +8,7 @@ return [
   'seed_demo' => PHP_SAPI === 'cli-server', // demo people only on a developer's own laptop server; set false on a real server: an empty database then starts with no demo people
   'cron_key' => '',             // optional: a long random string to allow api/?a=cron&key=... from the web; the server cron uses api/cron.php instead (docs/DEPLOY.md)
   'app_url' => '',              // the address people open, e.g. https://shiply-eg.com/people (used in Slack links)
+  'data_key' => '',             // a long random string (openssl rand -hex 32) that encrypts national ID and bank account numbers. Keep a copy off the server; never change it once data is in. Empty = a laptop only demo key
   'slack_token' => '',          // optional Slack bot token (xoxb-...), scopes chat:write and users:read.email; then turn Slack on in Settings
   // Email for important notifications (optional; each person chooses it in My file). Either PHP mail() with a sender address:
   'mail_from' => '',            // e.g. people@shiply-eg.com (must be a mailbox on your domain)

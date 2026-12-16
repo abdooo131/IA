@@ -6,3 +6,14 @@ Options -Indexes
 
 # internal folders are never served
 RedirectMatch 404 ^/?(.*/)?(docs|data|tests)/
+
+# Security headers on every response (pages, scripts, images and the API). Same policy as the meta tag in each page
+# and PAGE_CSP in api/bootstrap.php; frame-ancestors only works as a header.
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  Header always set Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(), usb=()"
+  Header always set Strict-Transport-Security "max-age=31536000" env=HTTPS
+</IfModule>

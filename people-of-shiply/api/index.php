@@ -6,8 +6,7 @@ require __DIR__ . '/schema.php';
 foreach (glob(__DIR__ . '/modules/*.php') as $f) require $f;
 
 header('Content-Type: application/json; charset=utf-8');
-header('X-Content-Type-Options: nosniff');
-header('Referrer-Policy: same-origin');
+securityHeaders(); // nosniff, frame, referrer, permissions, CSP frame-ancestors, HSTS on HTTPS
 header('Cache-Control: no-store');
 
 // [handler, needs login, needs csrf]
@@ -62,10 +61,13 @@ $ROUTES = [
   'approvalRules' => ['a_approvalRules', true, false], 'approvalRulesSave' => ['a_approvalRulesSave', true, true],
   'profileSave' => ['a_profileSave', true, true], 'profileChanges' => ['a_profileChanges', true, false], 'profileChangeDecide' => ['a_profileChangeDecide', true, true],
   'notifyPrefs' => ['a_notifyPrefs', true, false], 'notifyPrefsSave' => ['a_notifyPrefsSave', true, true], 'serverCheck' => ['a_serverCheck', true, false],
+  'loginUnlock' => ['a_loginUnlock', true, true], 'twoStepBegin' => ['a_twoStepBegin', false, true], 'twoStepConfirm' => ['a_twoStepConfirm', false, true],
+  'twoStepLogin' => ['a_twoStepLogin', false, true], 'twoStepOff' => ['a_twoStepOff', true, true], 'twoStepReset' => ['a_twoStepReset', true, true],
+  'resetStart' => ['a_resetStart', false, true], 'resetFinish' => ['a_resetFinish', false, true], 'leadForm' => ['a_leadForm', false, false],
 ];
 
 try {
-  $schemaV = 13;
+  $schemaV = 14;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
@@ -80,7 +82,7 @@ try {
     else { // first run on a real server: one admin account, its activation code saved in a file only the server owner can open
       $act = newActivationCode();
       insert('employees', ['code' => 'ADMIN', 'name' => 'System Admin', 'name_ar' => 'مسؤول النظام', 'title' => 'System Administrator', 'role' => 'admin',
-        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'lang' => 'en', 'created_at' => now()]);
+        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'activation_at' => now(), 'lang' => 'en', 'created_at' => now()]);
       @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nEmployee code: ADMIN\nActivation code: $act\nDelete this file after you sign in.\n");
     }
   }

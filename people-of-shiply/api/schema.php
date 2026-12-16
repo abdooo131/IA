@@ -84,6 +84,7 @@ function migrate(): void {
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
   addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
   addColumn('employees', 'extra_perms', 'TEXT'); // powers the CEO gave this one person on top of their role (JSON list)
+  securityMigrate();
   addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
   // every person starts with one schedule row from their hire date (people added before the history existed)
   foreach (all('SELECT * FROM employees WHERE id NOT IN (SELECT employee_id FROM employee_schedules)') as $e)
@@ -134,6 +135,7 @@ function defaultSettings(): array {
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
     'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
     'slack' => ['enabled' => false],
+    'two_step' => ['roles' => ['ceo', 'finance', 'hr']], // roles that must use an authenticator app at sign in (asked to set it up at next sign in)
     // One company wide grade scale: a G3 is a G3 in every department. A grade is about scope and impact, not the department.
     'levels' => [
       ['code' => 'G1', 'title' => 'Entry', 'title_ar' => 'بداية', 'meaning' => 'Learns the job and works from the SOPs with close guidance.', 'meaning_ar' => 'بيتعلم الشغل وبيشتغل من الإجراءات المكتوبة تحت متابعة قريبة.', 'band_min' => null, 'band_max' => null],
@@ -309,4 +311,24 @@ function ensureSettings(): void {
   $ch = setting('chains'); // new request types added after a first install
   foreach (defaultSettings()['chains'] as $k => $v) if (!isset($ch[$k])) { $ch[$k] = $v; $set = true; }
   if (!empty($set)) setSetting('chains', $ch);
+}
+
+/** Sign in safety and private data (lockout counters, two step sign in, reset codes, encrypted fields). Safe to run again. */
+function securityMigrate(): void {
+  $pk = isMysql() ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  $engine = isMysql() ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : '';
+  db()->exec("CREATE TABLE IF NOT EXISTS throttle (id $pk, k VARCHAR(120) NOT NULL UNIQUE, n INT DEFAULT 0, t INT DEFAULT 0, until_t INT DEFAULT 0)$engine");
+  db()->exec("CREATE TABLE IF NOT EXISTS password_resets (id $pk, employee_id INT NOT NULL, code_hash VARCHAR(255), created_at INT, expires_at INT, used_at INT, tries INT DEFAULT 0)$engine");
+  addColumn('employees', 'activation_at', 'VARCHAR(20)');   // activation codes expire after 7 days
+  addColumn('employees', 'totp_secret', 'VARCHAR(255)');    // two step sign in secret (encrypted)
+  addColumn('employees', 'totp_on', 'INT DEFAULT 0');
+  addColumn('employees', 'totp_backup', 'TEXT');            // hashes of the one time backup codes (JSON)
+  addColumn('employees', 'totp_last', 'INT DEFAULT 0');     // last code step used, so a code works once
+  addColumn('leads', 'consent_at', 'VARCHAR(20)');          // the join page consent box: when it was ticked
+  if (isMysql()) { // encrypted text is longer than the plain value
+    db()->exec('ALTER TABLE employees MODIFY national_id VARCHAR(255), MODIFY bank_account VARCHAR(255)');
+    db()->exec('ALTER TABLE payroll_lines MODIFY bank_account VARCHAR(255)');
+  }
+  q("UPDATE employees SET activation_at = ? WHERE activation_code IS NOT NULL AND activation_at IS NULL", [date('Y-m-d H:i:s')]);
+  encryptExisting();
 }

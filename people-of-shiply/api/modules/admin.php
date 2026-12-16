@@ -27,7 +27,7 @@ function a_siteSave(): array {
 }
 
 const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack', 'levels', 'kpis', 'commission', 'payroll',
-  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy', 'penalties'];
+  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy', 'penalties', 'two_step'];
 function a_settings(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
@@ -38,13 +38,14 @@ function a_settingsSave(): array {
   $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
   need(can($u, 'settings.manage') || (in_array($k, ['commission', 'payroll', 'bonus'], true) && hasRole($u, 'finance')));
   if ($k === 'rules_policy' && !hasRole($u, 'ceo', 'admin')) fail('not_allowed', 403); // publishing the rules to everyone is a CEO decision
-  if (in_array($k, ['chains', 'penalties'], true) && $u['role'] !== 'ceo') fail('not_allowed', 403); // who approves what, and the penalties regulation, are the CEO's
+  if (in_array($k, ['chains', 'penalties', 'two_step'], true) && $u['role'] !== 'ceo') fail('not_allowed', 403); // who approves what, and the penalties regulation, are the CEO's
   $v = arg('value'); if (!is_array($v)) fail('bad_value');
   if (in_array($k, ['commission', 'payroll', 'bonus'], true) && !hasRole($u, 'ceo', 'finance')) fail('not_allowed', 403); // money rules: finance and the CEO only
   if ($k === 'chains') { // every step must be a real role (or the line manager), and payroll is always signed by the CEO
     foreach ($v as $type => $steps) { if (!is_array($steps)) fail('bad_value'); foreach ($steps as $s) if ($s !== 'manager' && !in_array($s, ROLES, true)) fail('bad_value'); }
     $v['payroll'] = ['ceo'];
   }
+  if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), ROLES))];
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
   if ($k === 'attendance') { // the go live date decides from when absence counts: a CEO decision, a real date or empty
     $gl = $merged['go_live'] ?? null; if ($gl === '') $gl = $merged['go_live'] = null;
@@ -82,9 +83,26 @@ function a_announce(): array {
   return ['id' => $id];
 }
 
+/** Who looked at pay: a line in the audit log that only the CEO can read. Repeats by the same person within 10 minutes are written once. */
+function salaryViewed(string $what, string $target = ''): void {
+  $uid = $_SESSION['uid'] ?? null; if (!$uid) return;
+  $t = $what . ':' . $target;
+  if (val('SELECT COUNT(*) FROM audit WHERE action = ? AND actor_id = ? AND target = ? AND at > ?', ['salary_viewed', $uid, $t, date('Y-m-d H:i:s', time() - 600)])) return;
+  audit('salary_viewed', $t);
+}
+
 function a_audit(): array {
   $u = requireUser(); need(can($u, 'audit.view'));
-  $p = []; $w = '';
-  if ($s = str('q', 80)) { $w = ' WHERE a.action LIKE ? OR a.target LIKE ?'; $p = ["%$s%", "%$s%"]; }
-  return ['rows' => all("SELECT a.*, e.code AS actor_code, COALESCE(e.name_ar, e.name) AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id$w ORDER BY a.id DESC LIMIT 300", $p)];
+  $w = []; $p = [];
+  if ($u['role'] !== 'ceo') { $w[] = 'a.action != ?'; $p[] = 'salary_viewed'; } // who looked at salaries: the CEO only
+  if ($s = str('q', 80)) { $w[] = '(a.action LIKE ? OR a.target LIKE ?)'; $p[] = "%$s%"; $p[] = "%$s%"; }
+  $from = str('from', 10); if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) { $w[] = 'a.at >= ?'; $p[] = $from . ' 00:00:00'; }
+  $to = str('to', 10); if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) { $w[] = 'a.at <= ?'; $p[] = $to . ' 23:59:59'; }
+  if ($act = str('action', 80)) { $w[] = 'a.action = ?'; $p[] = $act; }
+  if ($who = (int) arg('actor', 0)) { $w[] = 'a.actor_id = ?'; $p[] = $who; }
+  $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
+  $actions = array_column(all('SELECT DISTINCT action FROM audit' . ($u['role'] !== 'ceo' ? " WHERE action != 'salary_viewed'" : '') . ' ORDER BY action'), 'action');
+  $people = all('SELECT DISTINCT e.id, e.code, e.name, e.name_ar FROM audit a JOIN employees e ON e.id = a.actor_id ORDER BY e.code');
+  return ['rows' => all("SELECT a.*, e.code AS actor_code, COALESCE(e.name_ar, e.name) AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id$where ORDER BY a.id DESC LIMIT 500", $p),
+    'actions' => $actions, 'people' => $people, 'is_ceo' => $u['role'] === 'ceo'];
 }

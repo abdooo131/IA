@@ -70,6 +70,7 @@ To start over, delete `data/pos.sqlite`.
    * `db` to `['driver' => 'mysql', 'host' => 'localhost', 'name' => '...', 'user' => '...', 'pass' => '...']`
    * `seed_demo` to `false`
    * `cron_key` to a long random string
+   * `data_key` to a long random string (for example the output of `openssl rand -hex 32`). It encrypts the national ID and bank account numbers in the database. Keep a copy in a safe place outside the server: without it those numbers cannot be read back. Never change it once people are entered.
 4. Open the site once. The tables are created automatically, and one account is made: code `ADMIN`, with its activation code written to `data/FIRST_LOGIN.txt`. Read it in the File Manager, sign in, choose a password, then delete the file.
 5. Add a cron job every 5 minutes so reminders arrive on time even when nobody has the system open:
    `curl -s "https://YOUR-DOMAIN/people/api/?a=cron&key=YOUR_CRON_KEY"`
@@ -98,12 +99,18 @@ The `data` folder holds the database (when using SQLite), the uploaded signed co
 * People can only change their own contact details. Bank account, leave balance, grade, job and manager changes are always told to the person, and bank changes also to finance and the CEO.
 * A password or activation reset signs that person out everywhere. Access ends on the last working day.
 * Managers do not see a team member's bank account, disability status or emergency contact.
+* Sign in: 5 wrong passwords lock that account for 15 minutes (the person and HR are told; HR or the CEO can unlock it from the person's page), and 30 wrong tries an hour from one IP block that IP. New passwords need 8 characters and cannot be a common one or contain the employee code. Activation codes expire after 7 days.
+* Two step sign in with an authenticator app (Google Authenticator, Microsoft Authenticator and the like) is required for the roles chosen by the CEO in Settings (CEO, finance and HR by default); each person is asked to set it up at their next sign in and gets 10 one time backup codes. Anyone else can switch it on from My file.
+* Forgot password: with Slack connected, a one time code (30 minutes, single use) goes to the person on Slack; otherwise HR makes a new activation code.
+* National ID and bank account numbers are encrypted in the database with `data_key`. Only finance, HR and the CEO see a full bank account; the person sees the last 4 digits.
+* The audit log can be filtered by dates, action and person. Every look at someone else's pay (payroll runs, payslips, pay fields, the bank file) is recorded there, and only the CEO can read those lines.
+* Security headers on every page (Content Security Policy, no framing, referrer and permissions policy, HSTS on HTTPS). On Apache they come from `.htaccess`; each page also carries its policy in a meta tag.
 * Pay never goes below zero; anything left over is carried to next month.
 * Each person sees only the policies that apply to them (by role, work pattern, job track or department). Every version's exact text is kept, so an agreement always points at what was read.
 
 ## How it is built
 
-* `sales/`: the offer and contract builder used by Deals. `standard.json` is the first company standard; after a sales manager saves the standard it lives in the database. `make-standard.js` rebuilds the file from the builder defaults.
+* `sales/`: the offer and contract builder used by Deals, for signed in people only. The first company standard (the price card) is private in `api/sales-standard.php` (opening that address prints nothing) and reaches the builder only through the signed in API; after a sales manager saves the standard it lives in the database. The builder code itself carries no prices. `make-standard.js` rebuilds the private file's structure and keeps its values.
 
 * `api/`: PHP. `index.php` is the single entry point (`api/?a=action`). `schema.php` holds the tables and default settings, and `modules/` holds one file per area.
 * `assets/`: plain JavaScript, no build step. `core.js` holds the shell, menu, language and helpers; `pages-me.js` and `pages-manage.js` hold the pages.

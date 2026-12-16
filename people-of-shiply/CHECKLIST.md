@@ -26,19 +26,19 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 A sales manager's own off standard deal goes to the CEO.
 * 🟦 Text from the database can no longer run as code in the browser (dates, client logos, document bodies cleaned more strictly).
 * 🟦 Server files: the sample config only seeds demo people on a developer's laptop; docs, data, tests, markdown, Word files and database files are never served (Apache). On nginx the data folder must sit outside the web root.
-* 🟨 Hidden discounts: the approval check compares prices and clauses only; notes, contract options and slides can still change without approval. Needs a full comparison against the standard.
-* 🟨 The duplicate lead "force" option lets a salesperson copy a colleague's lead; needs force for the sales manager only.
+* 🟦 Hidden discounts closed: the approval check compares the whole deal with the standard except the client's own details, contract number and dates, so notes, contract options and slides need approval too. The approver sees a list of every change.
+* 🟦 Only the sales manager adds a duplicate lead on purpose; anyone else is refused and the sales manager is told. The duplicate message shows the lead number only to someone who can open that lead.
 * 🟨 HR can still create a new paid person alone (the CEO is now told); a CEO approval before the first payroll is waiting on a CEO decision.
 * 🟦 A reset signs the person out everywhere; access ends on the last working day.
 * 🟦 Refuses to start on a real server without its own config.php.
 * 🟦 Roles and access page: what each of the 8 roles can see and do, who holds each role, the fixed safety rules. The CEO switches powers on or off per role (CEO powers can be added, never removed; payroll stays finance then CEO). HR changes a person's role there; HR, finance, admin and CEO roles only by the CEO. Every change is in the audit log.
 * 🟦 Extra access for one person: on the Roles page the CEO can give one person a power on top of their role (for example a finance team member who only enters KPI numbers), without changing their role. CEO only, never to themselves, never payroll preparation; the person is told and it is in the audit log. Tested.
 * 🟦 A page outside a person's work opens a kind "not part of your work" note instead of the page (tested as all 10 demo employees).
-* 🟨 Password reset by the employee themselves: today HR makes a new activation code. Needs reset by SMS or email.
-* 🟨 Two step sign in for CEO, finance and HR: not built.
-* 🟨 Login lockout works per code and IP; one office IP can lock a colleague out. Needs per account lockout with unlock.
-* 🟨 Security headers (CSP, frame and HSTS) on the server: not set yet.
-* ⬜ National ID and bank account encrypted in the database.
+* 🟦 Forgot password: a one time code by Slack (30 minutes, single use, limited per hour); without Slack the screen says to ask HR for a new activation code.
+* 🟦 Two step sign in with an authenticator app (QR code on screen, 10 backup codes, each code works once). The CEO picks the roles in Settings (CEO, finance and HR by default); each person is asked to set it up at next sign in. The CEO resets a lost phone; HR resets others.
+* 🟦 Login lockout per account: 5 wrong tries lock that account for 15 minutes from any IP, the person and HR are told, HR or the CEO unlocks from the person's page; 30 wrong tries an hour from one IP block that IP. New passwords need 8 characters and cannot be a common one or contain the employee code. Activation codes expire after 7 days with a kind message.
+* 🟦 Security headers on every response: Content Security Policy, no framing, referrer and permissions policy, HSTS on HTTPS. No inline scripts or inline click handlers left.
+* 🟦 National ID and bank account encrypted in the database with the key in config.php; only finance, HR and the CEO see a full bank account, the person sees the last 4 digits.
 * 🟦 Dates on screens use the phone's local date, not UTC.
 * 🟦 Month arithmetic stops at the month end (hired 30 November: probation ends 28 February).
 
@@ -136,7 +136,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 The person who opens a case cannot decide it (the CEO excepted).
 * 🟦 Speak up (whistleblowing): anyone raises a concern with their name or without it. Anonymous reports keep no name, code, IP or time of day; the reporter follows up and adds information with a reference and private key shown once. Reports go to the CEO; HR too only if the CEO switches it on and the reporter did not choose "CEO only". The CEO replies, tracks status, and closes with a written outcome. Waiting on the CEO: who else may receive reports, and the written speak up policy with protection from retaliation.
 * ⏳ Automatic warnings: each no show day climbs the whole ladder (4 absent days reach "final"), leave approved afterwards does not undo the warnings, and they are issued before the 3 day response window. Waiting on the CEO: one ladder or one per kind, one warning per absence episode, and wait for the response or not.
-* 🟨 Speak up: the CEO's notification of a new report carries the time it arrived; a very small office could guess who was online. Needs a delayed or daily digest notification if the CEO wants stronger anonymity.
+* 🟦 Speak up: anonymous reports and replies reach the CEO (and HR if allowed) in one daily summary at a fixed hour, with no reference or time, and handlers see the reference, never the running number.
 * ⏳ Deductions on warnings: parked by the CEO.
 
 ## 10. Pay
@@ -170,8 +170,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Every lead carries expected shipments a month and Shiply's revenue per shipment; expected revenue a month (shipments × revenue per shipment) shows on each card, each board column, the lead page, the CRM summary and the team report. Leads missing a number count as unknown, not zero. CSV import takes the new column.
 * 🟦 Confirmed by the CEO on 2026-12-16: "revenue share" means Shiply's revenue per shipment in EGP.
 * ⬜ Several contacts per client, client documents, and a contract renewal date.
-* 🟨 Join page has no spam check, no duplicate check by phone, no consent checkbox.
-* 🟨 The standard price card file is public; should be behind sign in.
+* 🟦 Join page: hidden robot field, a time check, at most 5 sends an hour from one IP, consent box required with its time kept on the lead, and a repeat by phone goes onto the existing lead.
+* 🟦 The standard price card is private: only signed in people get it, and the builder code carries no prices.
 * ⬜ Commission clawback when a merchant leaves or does not pay.
 
 ## 12. Notifications
@@ -186,7 +186,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Audit log of every important action.
 * 🟦 Reports page with CSV export, each tab only for the roles that need it: People (headcount, joiners, leavers, probation, unsigned contracts, missing papers) for CEO and HR; Attendance (per person tiers, absences, no shows, leave, rate) for CEO and HR, a manager sees their team; Leave and requests (by type, time to decide, waiting over 3 days) for CEO and HR; Pay (12 months totals, change against last month, commission, KPI bonus, advances outstanding) for CEO and finance only; Sales (stages, owners, win rate, expected revenue of the pipeline, expected against actual for won clients) for CEO and sales manager, a salesperson sees only their own; Discipline for CEO and HR. Salaries never appear outside Pay. Every export is in the audit log. Tested for all 10 roles on phone and desktop in both languages.
 * 🟨 Reports: CSV column headers are English only, and leads by stage is today's snapshot. Not yet tested on MySQL.
-* ⬜ Audit log date filter and record of who looked at salaries.
+* 🟦 Audit log filters by dates, action and person. Every look at someone else's pay is recorded, and only the CEO can read those lines.
 
 ## 14. Going live
 
@@ -201,6 +201,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Sign in and data safety built and tested (sections 1, 9, 11, 13): per account lockout with unlock, password rules, activation codes expire after 7 days, two step sign in, forgot password by Slack, security headers, encrypted national ID and bank account, duplicate lead force for the sales manager only, the whole deal compared with the standard, join page spam and consent checks, private price card, audit filters and salary view record, Speak up daily digest.
 * 2026-12-16: Request attachments, approval reminders, escalation and delegation, profile self service, email notices, server cron, backup and restore, server check and the deploy guide built and tested (sections 3, 5, 6, 12, 14); leave form defaults from the user test.
 * 2026-12-16: Attendance, leave and pay correctness built and tested (sections 1, 4, 5, 9, 10): go live setting, leavers, dated schedules, Egypt holidays 2026 and 2027, check out away flagged, night shifts, unpaid leave and overtime rules, month end lock with CEO early permission, late items paid next month, advances ledger, holiday work pay, leave year with carry forward, case opener cannot decide, local dates, month arithmetic, probation decisions, penalties only from publishing.
 * 2026-12-16: Extra access for one person built and tested (section 1), on the CEO's request.

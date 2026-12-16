@@ -1,3 +1,8 @@
+<?php
+// The built in company standard offer and price card (first version). Private: it lives in the API folder and opening
+// this address prints nothing. Read by salesStandard() in modules/deals.php; sales managers change it in the builder.
+// Rebuild the structure with: node sales/make-standard.js people-of-shiply
+return <<<'JSON'
 {
  "lang": "bi",
  "mode": "offer",
@@ -465,3 +470,4 @@
   "web": ""
  }
 }
+JSON;

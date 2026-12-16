@@ -6,6 +6,7 @@
 
 /* ---------------- default offer ---------------- */
 function defaults() {
+  /* Prices here are blank on purpose: the company standard (with its prices) comes from the server after sign in. */
   return {
     lang: 'bi',
     mode: 'offer',
@@ -38,25 +39,25 @@ function defaults() {
       { en: 'Sinai & New Valley', ar: 'سيناء والوادي الجديد', cEn: 'Sharm El Sheikh, New Valley', cAr: 'شرم الشيخ، الوادي الجديد' }
     ],
     services: [
-      { en: 'Forward delivery', ar: 'التسليم من الباب للباب', prices: [80, 85, 94, 112, 129, 133, 150] },
-      { en: 'RTO', ar: 'الشحنات المرتجعة', prices: [72, 78, 86, 104, 121, 126, 143] },
-      { en: 'Pickup customer return', ar: 'استلام شحنة من عميل', prices: [90, 96, 104, 122, 140, 144, 161] },
-      { en: 'Exchange', ar: 'استبدال', prices: [96, 101, 110, 128, 145, 149, 166] }
+      { en: 'Forward delivery', ar: 'التسليم من الباب للباب', prices: [0, 0, 0, 0, 0, 0, 0] },
+      { en: 'RTO', ar: 'الشحنات المرتجعة', prices: [0, 0, 0, 0, 0, 0, 0] },
+      { en: 'Pickup customer return', ar: 'استلام شحنة من عميل', prices: [0, 0, 0, 0, 0, 0, 0] },
+      { en: 'Exchange', ar: 'استبدال', prices: [0, 0, 0, 0, 0, 0, 0] }
     ],
     deliveryNote: 'Prices per order, before VAT, for the first {{firstKg}} kg of each shipment.',
     deliveryNoteAr: 'الأسعار لكل شحنة قبل الضريبة، لأول {{firstKg}} كيلوجرام من كل شحنة.',
-    bulky: { extra: 96, note: 'For shipments that don\'t fit in the white bag: the normal price + light bulky extra, before VAT.', noteAr: 'للشحنات التي لا تتسع في الكيس الأبيض: السعر العادي + رسوم الشحنات الخفيفة كبيرة الحجم، قبل الضريبة.' },
+    bulky: { extra: 0, note: 'For shipments that don\'t fit in the white bag: the normal price + light bulky extra, before VAT.', noteAr: 'للشحنات التي لا تتسع في الكيس الأبيض: السعر العادي + رسوم الشحنات الخفيفة كبيرة الحجم، قبل الضريبة.' },
     sizes: [
       { en: 'Small', ar: 'صغير', dim: '25 × 35', fee: 0 },
       { en: 'Medium', ar: 'وسط', dim: '35 × 40', fee: 0 },
-      { en: 'Large', ar: 'كبير', dim: '45 × 50', fee: 6 },
-      { en: 'X Large', ar: 'كبير جدًا', dim: '50 × 60', fee: 11 },
-      { en: 'White bag', ar: 'الكيس الأبيض', dim: '100 × 50', fee: 17 }
+      { en: 'Large', ar: 'كبير', dim: '45 × 50', fee: 0 },
+      { en: 'X Large', ar: 'كبير جدًا', dim: '50 × 60', fee: 0 },
+      { en: 'White bag', ar: 'الكيس الأبيض', dim: '100 × 50', fee: 0 }
     ],
     sizesNote: 'Extra fees on shipment size, per shipment, before VAT.',
     sizesNoteAr: 'رسوم إضافية على حجم الشحنة، لكل شحنة قبل الضريبة.',
     remote: {
-      fee: 4,
+      fee: 0,
       rows: [
         { en: 'Cairo', ar: 'القاهرة', aEn: 'El Marg, El Khosous, Ezbet El Nakhl, Shubra El Kheima, New Capital, Badr City, Mostakbal City, El Shorouk, El Obour, El Salam, El Khanka', aAr: 'المرج، الخصوص، عزبة النخل، شبرا الخيمة، العاصمة الإدارية الجديدة، مدينة بدر، مدينة المستقبل، الشروق، العبور، السلام، الخانكة' },
         { en: 'Giza', ar: 'الجيزة', aEn: 'El Saf, El Ayat, El Badrashein, El Hawamdeya, Atfih, El Warraq, Awsim, El Baragil, Beshtil, El Manashi, Bortos, Saqil, El Rahawi, El Galatma, Kerdasa', aAr: 'الصف، العياط، البدرشين، الحوامدية، أطفيح، الوراق، أوسيم، البراجيل، بشتيل، المناشي، برطس، سقيل، الرهاوي، الجلاتمة، كرداسة' }
@@ -67,16 +68,16 @@ function defaults() {
       { en: 'Next day COD (daily transfer), if required', ar: 'التحصيل في اليوم التالي (تحويل يومي) عند الطلب', fEn: '1% of COD, minimum EGP 10 per order', fAr: '1% من مبلغ التحصيل، بحد أدنى 10 جنيه لكل شحنة' }
     ],
     extras: [
-      { en: 'Allow to open', ar: 'السماح بفتح الشحنة', price: 7, uEn: 'per order', uAr: 'لكل شحنة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: 'Your customers can open and check the parcel before they accept it.', nAr: 'يمكن لعملائكم فتح الشحنة وفحصها قبل استلامها.' },
-      { en: 'Flex Ship', ar: 'فليكس شيب', price: 20, uEn: 'per order', uAr: 'لكل شحنة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: 'Shipping fees are collected from your customer if they refuse the delivery.', nAr: 'يتم تحصيل مصاريف الشحن من عميلكم في حالة رفض الاستلام.' },
-      { en: 'Packaging materials delivery', ar: 'توصيل مواد التغليف', price: 60, uEn: 'per delivery', uAr: 'لكل توصيلة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: '', nAr: '' }
+      { en: 'Allow to open', ar: 'السماح بفتح الشحنة', price: 0, uEn: 'per order', uAr: 'لكل شحنة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: 'Your customers can open and check the parcel before they accept it.', nAr: 'يمكن لعملائكم فتح الشحنة وفحصها قبل استلامها.' },
+      { en: 'Flex Ship', ar: 'فليكس شيب', price: 0, uEn: 'per order', uAr: 'لكل شحنة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: 'Shipping fees are collected from your customer if they refuse the delivery.', nAr: 'يتم تحصيل مصاريف الشحن من عميلكم في حالة رفض الاستلام.' },
+      { en: 'Packaging materials delivery', ar: 'توصيل مواد التغليف', price: 0, uEn: 'per delivery', uAr: 'لكل توصيلة', zEn: 'All zones', zAr: 'جميع المناطق', nEn: '', nAr: '' }
     ],
     insurance: {
       title: 'Insure your shipments against damage, with compensation up to EGP 25,000',
       titleAr: 'التأمين على الشحنات ضد التلف، بتعويض يصل إلى 25,000 جنيه',
       rows: [
-        { en: 'Safe plan', ar: 'باقة أمان', pct: '0.5%', min: 5, max: 20, cEn: 'Damage', cAr: 'تلف', comp: 15000 },
-        { en: 'Safe Plus plan', ar: 'باقة أمان بلس', pct: '1%', min: 10, max: 50, cEn: 'Damage', cAr: 'تلف', comp: 25000 }
+        { en: 'Safe plan', ar: 'باقة أمان', pct: '', min: 0, max: 0, cEn: 'Damage', cAr: 'تلف', comp: 0 },
+        { en: 'Safe Plus plan', ar: 'باقة أمان بلس', pct: '', min: 0, max: 0, cEn: 'Damage', cAr: 'تلف', comp: 0 }
       ],
       note: 'Insurance terms and conditions apply.', noteAr: 'تطبق الشروط والأحكام الخاصة بالتأمين.'
     },
@@ -132,8 +133,19 @@ function persist() {
 function setSave(t, bad) { const el = document.getElementById('saveState'); el.textContent = t; el.style.color = bad ? '#B42318' : ''; }
 
 /* ---------------- standard vs this deal ---------------- */
-const SECTIONS = [['prices', 'prices', ['services', 'bulky', 'sizes', 'remote', 'cod', 'extras', 'insurance']], ['zones', 'zones', ['zones']],
-  ['k', 'key terms', ['k']], ['terms', 'terms list', ['terms']], ['clauses', 'contract clauses', ['contract.clauses']]];
+/* The whole deal is compared, except the client and this contract's own details. Same rules as DEAL_SKIP and DEAL_SECTIONS in api/modules/deals.php. */
+const SKIP = ['lang', 'mode', 'client', 'contract.party', 'contract.no', 'contract.date', 'contract.dateAr', 'contract.city', 'contract.cityAr',
+  'k.start', 'k.startAr', 'offer.effective', 'offer.effectiveAr', 'offer.footer', 'offer.year', 'closing.name', 'closing.role', 'closing.phone', 'closing.email', 'closing.web'];
+const SECTIONS = [['prices', 'prices', ['services', 'bulky.extra', 'sizes', 'remote', 'cod', 'extras', 'insurance']], ['zones', 'zones', ['zones']],
+  ['k', 'key terms', ['k']], ['terms', 'terms list', ['terms']], ['clauses', 'contract clauses', ['contract.clauses']],
+  ['notes', 'price notes', ['deliveryNote', 'deliveryNoteAr', 'sizesNote', 'sizesNoteAr', 'bulky.note', 'bulky.noteAr']],
+  ['contract', 'contract options', ['contract']], ['slides', 'slides', ['slides']], ['offer', 'offer text', ['offer', 'about', 'closing']]];
+function flat(v, p = '', out = {}) {
+  if (SKIP.some(x => p === x || p.startsWith(x + '.'))) return out;
+  if (v && typeof v === 'object' && Object.keys(v).length) { Object.keys(v).forEach(k => flat(v[k], p ? p + '.' + k : k, out)); return out; }
+  if (p) out[p] = (v === '' || v === undefined || (v && typeof v === 'object')) ? null : v;
+  return out;
+}
 function norm(v) {
   if (Array.isArray(v)) return v.map(norm);
   if (v && typeof v === 'object') { const o = {}; Object.keys(v).sort().forEach(k => o[k] = norm(v[k])); return o; }
@@ -142,7 +154,16 @@ function norm(v) {
 }
 const same = (a, b) => JSON.stringify(norm(a)) === JSON.stringify(norm(b));
 function stdPath(p) { return STD ? p.split('.').reduce((a, k) => a == null ? a : a[k], STD) : undefined; }
-function changes() { return STD ? SECTIONS.filter(([, , paths]) => paths.some(p => !same(getPath(p), stdPath(p)))).map(([key, label]) => ({ key, label })) : []; }
+function changes() {
+  if (!STD) return [];
+  const a = flat(norm(S)), b = flat(norm(STD)), hit = new Set();
+  new Set([...Object.keys(a), ...Object.keys(b)]).forEach(k => {
+    if (JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null)) return;
+    const sec = SECTIONS.find(([, , ps]) => ps.some(x => k === x || k.startsWith(x + '.')));
+    hit.add(sec ? sec[0] : 'other');
+  });
+  return [...SECTIONS.map(([key, label]) => ({ key, label })), { key: 'other', label: 'other parts' }].filter(x => hit.has(x.key));
+}
 function showStd() {
   const el = document.getElementById('stdState');
   if (EDIT_STANDARD) { el.textContent = 'Company standard'; el.className = 'std-state'; return; }
@@ -457,7 +478,7 @@ const F = (path, label, o = {}) => {
   return `<label class="fld" ${o.span ? `style="grid-column:span ${o.span}"` : ''}><span>${label}</span>${inp}</label>`;
 };
 function sec(id, n, label, body, open) {
-  const tog = S.slides[id] !== undefined ? `<label class="toggle" onclick="event.stopPropagation()"><input type="checkbox" data-slide="${id}" ${S.slides[id] ? 'checked' : ''}> show</label>` : '';
+  const tog = S.slides[id] !== undefined ? `<label class="toggle" data-stop><input type="checkbox" data-slide="${id}" ${S.slides[id] ? 'checked' : ''}> show</label>` : '';
   return `<details class="sec" data-sec="${id}" ${open ? 'open' : ''}><summary><span class="num">${n}</span>${label}${tog}<span class="chev">›</span></summary><div class="sec-body">${body}</div></details>`;
 }
 function list(key, render, blank, addLabel) {
@@ -517,6 +538,7 @@ function renderForm() {
   ];
   const html = S.mode === 'contract' ? parts[0] + contractSections() : parts.join('');
   form.innerHTML = html;
+  form.querySelectorAll('[data-stop]').forEach(l => l.addEventListener('click', e => e.stopPropagation())); // no inline handlers (Content Security Policy)
   form.querySelectorAll('details.sec').forEach(d => { if (open.has(d.dataset.sec)) d.open = true; });
 }
 

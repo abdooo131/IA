@@ -157,7 +157,7 @@ async function employeeView(el, id, self) {
     <div class="card" style="margin-top:${self ? 0 : 12}px"><div class="row sb"><div class="row"><div class="avatar lg">${esc(initials(e))}</div><div><h2>${esc(nm(e))}</h2><div class="muted">${esc(e.title || '')} · <span class="num">${esc(e.code)}</span> · ${t('role_' + e.role)}</div>
       <div class="row" style="margin-top:6px">${chip(e.status)}${+e.contract_signed ? `<span class="chip good">${L('العقد متمضي', 'Contract signed')}</span>` : `<span class="chip yel">${L('العقد مستني التوقيع', 'Contract waiting for signature')}</span>`}${e.status === 'probation' && e.probation_end ? `<span class="chip warn">${L('الاختبار لحد', 'Probation until')} ${fmtDate(e.probation_end)}</span>` : ''}${e.left_at ? `<span class="chip bad">${L('آخر يوم', 'Last day')} ${fmtDate(e.left_at)}</span>` : ''}</div></div></div>
       <div class="row" style="flex-wrap:wrap"><a class="btn pri" href="#/mymonth/${todayISO().slice(0, 7)}${self ? '' : '/' + e.id}">★ ${self ? t('m_mymonth') : L('شهره بالتفصيل', 'Their month')}</a>
-        ${p.includes('pay.view') && !self ? `<button class="btn ghost" id="plan">${L('خطة المرتب والمكافأة', 'Pay plan')}</button>` : ''}${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button><button class="btn ghost" id="myContact">${L('تعديل بيانات التواصل', 'Update my contact details')}</button>` : ''}
+        ${p.includes('pay.view') && !self ? `<button class="btn ghost" id="plan">${L('خطة المرتب والمكافأة', 'Pay plan')}</button>` : ''}${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button><button class="btn ghost" id="myContact">${L('تعديل بيانات التواصل', 'Update my contact details')}</button>` : ''}${securityButtons(e, self)}
         ${canEdit && !self ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="act">${L('كود تفعيل جديد', 'New activation code')}</button>${e.status !== 'left' ? `<button class="btn bad" id="off">${L('إنهاء الخدمة', 'Offboard')}</button>` : ''}` : ''}
         ${canIssue && !self ? `<button class="btn pri" id="doc">${L('إصدار مستند', 'Issue document')}</button>` : ''}</div></div></div>
     <div class="tabs" style="margin-top:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -171,7 +171,8 @@ async function employeeView(el, id, self) {
       ${e.plan ? `<div class="card"><h3>${L('خطة العمولة والمكافأة', 'Commission and bonus plan')} ${e.custom_plan ? `<span class="chip info">${L('خاصة', 'Own plan')}</span>` : `<span class="chip">${L('خطة الوظيفة', 'Job template')}</span>`}</h3><p class="small">${planSentence(e.plan)}</p>
         ${e.plan.kpis.length ? `<div class="small">${L('المؤشرات', 'KPIs')}: ${e.plan.kpis.map(k => `${esc(k.key)} <b>${k.weight}%</b>`).join(' · ')}</div>` : ''}</div>` : ''}
       ${e.basic !== undefined ? `<div class="card"><h3>${L('الأجر', 'Pay')} <span class="chip">${L('سري', 'Confidential')}</span></h3>${kv([[L('الأساسي', 'Basic'), `<span class="num">${money(e.basic)}</span> ${t('egp')}`], [L('البدلات', 'Allowances'), `<span class="num">${money(e.allowances)}</span> ${t('egp')}`], [L('الإجمالي', 'Total'), `<b class="num">${money(+e.basic + +e.allowances)}</b> ${t('egp')}`], [L('الأجر التأميني', 'Insured wage'), `<span class="num">${money(e.insured_wage)}</span>`], [L('الحساب البنكي', 'Bank account'), `<span class="num">${esc(e.bank_account || '')}</span>`]])}</div>` : ''}</div>`;
-    if (k === 'documents') body.innerHTML = `<div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('المستند', 'Document')}</th><th>${L('الحالة', 'Status')}</th><th>${L('اتصدر', 'Issued')}</th></tr></thead><tbody>${j.documents.map(d => `<tr class="click" onclick="location.hash='#/documents/${d.id}'"><td class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</td><td>${esc(d.title)}</td><td>${chip(d.status)}</td><td class="small">${fmtDate(d.issued_at)}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${L('مفيش مستندات', 'No documents')}</td></tr>`}</tbody></table></div>`;
+    if (k === 'documents') body.innerHTML = `<div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الرقم', 'Number')}</th><th>${L('المستند', 'Document')}</th><th>${L('الحالة', 'Status')}</th><th>${L('اتصدر', 'Issued')}</th></tr></thead><tbody>${j.documents.map(d => `<tr class="click" data-href="#/documents/${d.id}"><td class="num">${esc(d.number)}${d.revision > 1 ? ' · R' + d.revision : ''}</td><td>${esc(d.title)}</td><td>${chip(d.status)}</td><td class="small">${fmtDate(d.issued_at)}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${L('مفيش مستندات', 'No documents')}</td></tr>`}</tbody></table></div>`;
+    if (k === 'documents') $$('tr[data-href]', body).forEach(tr => tr.onclick = () => location.hash = tr.dataset.href);
     if (k === 'requests') body.innerHTML = `<div class="stack">${j.requests.map(r => { r.data = typeof r.data === 'string' ? JSON.parse(r.data) : r.data; return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div><div style="margin-top:8px">${reqSummary(r)}</div></div>`; }).join('') || `<div class="card empty">${L('مفيش طلبات', 'No requests')}</div>`}</div>`;
     if (k === 'attendance') { const s = j.attendance.summary; body.innerHTML = `<div class="grid g4" style="margin-bottom:14px"><div class="card stat"><span class="v num">${s.present}</span><span class="l">${t('present')}</span></div><div class="card stat"><span class="v num">${s.late}</span><span class="l">${t('late')}</span></div><div class="card stat"><span class="v num">${s.absent}</span><span class="l">${t('absent')}</span></div><div class="card stat"><span class="v num">${s.rate}%</span><span class="l">${L('الالتزام', 'Rate')}</span></div></div><div class="card">${calendar(j.attendance.days)}</div>`; }
     if (k === 'checklists') {
@@ -193,6 +194,7 @@ async function employeeView(el, id, self) {
   $('#doc') && ($('#doc').onclick = () => issueDocDialog(e));
   $('#plan') && ($('#plan').onclick = () => planDialog(e));
   $('#myContact') && ($('#myContact').onclick = () => profileDialog(e, () => employeeView(el, id, self)));
+  bindSecurityButtons(e, () => employeeView(el, id, self));
 }
 
 function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : t('role_' + r); }
@@ -303,12 +305,26 @@ App.pages.announcements = async (el) => {
 /* ---------- audit ---------- */
 App.pages.audit = async (el) => {
   setTitle(t('m_audit'));
-  const q = (location.hash.match(/q=([^&]*)/) || [])[1] || '';
-  const j = await get('audit', q ? { q: decodeURIComponent(q) } : {});
-  el.innerHTML = `<div class="row" style="margin-bottom:14px"><input class="i" id="aq" value="${esc(decodeURIComponent(q))}" placeholder="${t('search')}" style="width:280px"><span class="muted small">${L('سجل ثابت لكل عملية في النظام، محدش يقدر يعدله.', 'A fixed record of every action. Nobody can edit it.')}</span></div>
+  // filters live in the address: #/audit/q=...&from=...&to=...&action=...&actor=...
+  const F = Object.fromEntries(new URLSearchParams((location.hash.split('/')[2] || '')));
+  const j = await get('audit', F);
+  const sel = (id, opts, cur, all) => `<select class="i" id="${id}" style="width:auto"><option value="">${all}</option>${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  el.innerHTML = `<div class="card" style="margin-bottom:14px"><div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
+      <label class="f" style="margin:0">${t('search')}<input class="i" id="aq" value="${esc(F.q || '')}" style="width:220px"></label>
+      <label class="f" style="margin:0">${L('من', 'From')}<input class="i" type="date" id="afrom" value="${esc(F.from || '')}"></label>
+      <label class="f" style="margin:0">${L('لحد', 'To')}<input class="i" type="date" id="ato" value="${esc(F.to || '')}"></label>
+      <label class="f" style="margin:0">${L('العملية', 'Action')}${sel('aact', j.actions.map(a => [a, a === 'salary_viewed' ? L('مين شاف المرتبات', 'Who looked at salaries') : a]), F.action, L('كل العمليات', 'All actions'))}</label>
+      <label class="f" style="margin:0">${L('الشخص', 'Person')}${sel('awho', j.people.map(p => [p.id, nm(p) + ' · ' + p.code]), F.actor, L('كل الناس', 'Everyone'))}</label>
+      <button class="btn pri" id="ago">${L('اعرض', 'Show')}</button><button class="btn ghost" id="aclr">${L('امسح الفلاتر', 'Clear filters')}</button>
+      ${j.is_ceo ? `<button class="btn ghost" id="asal">${L('مين شاف المرتبات', 'Who looked at salaries')}</button>` : ''}</div>
+    <p class="muted small" style="margin:8px 0 0">${L('سجل ثابت لكل عملية في النظام، محدش يقدر يعدله.', 'A fixed record of every action. Nobody can edit it.')} ${j.is_ceo ? L('سجل مين شاف المرتبات بيظهر ليك انت بس.', 'The record of who looked at salaries is shown to you only.') : ''} <span class="num">${j.rows.length}</span> ${L('سطر', 'rows')}${j.rows.length >= 500 ? ' · ' + L('أول 500 بس، ضيق الفلاتر', 'first 500 only, narrow the filters') : ''}</p></div>
     <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الوقت', 'Time')}</th><th>${L('المستخدم', 'User')}</th><th>${L('العملية', 'Action')}</th><th>${L('على', 'Target')}</th><th>${L('تفاصيل', 'Details')}</th></tr></thead><tbody>
-    ${j.rows.map(r => `<tr><td class="small num">${esc(r.at)}</td><td>${esc(r.actor || L('النظام', 'System'))} <span class="muted small num">${esc(r.actor_code || '')}</span></td><td><span class="chip">${esc(r.action)}</span></td><td class="num">${esc(r.target || '')}</td><td class="small muted" style="max-width:340px;word-break:break-word">${esc(r.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
-  $('#aq').onchange = e => location.hash = '#/audit/q=' + encodeURIComponent(e.target.value);
+    ${j.rows.map(r => `<tr><td class="small num">${esc(r.at)}</td><td>${esc(r.actor || L('النظام', 'System'))} <span class="muted small num">${esc(r.actor_code || '')}</span></td><td><span class="chip ${r.action === 'salary_viewed' ? 'warn' : ''}">${esc(r.action)}</span></td><td class="num">${esc(r.target || '')}</td><td class="small muted" style="max-width:340px;word-break:break-word">${esc(r.detail || '')}</td></tr>`).join('') || `<tr><td colspan="5" class="empty">${L('مفيش حاجة بالفلاتر دي', 'Nothing matches these filters')}</td></tr>`}</tbody></table></div>`;
+  const go = (f) => { const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(); location.hash = '#/audit/' + qs; };
+  $('#ago').onclick = () => go({ q: $('#aq').value.trim(), from: $('#afrom').value, to: $('#ato').value, action: $('#aact').value, actor: $('#awho').value });
+  $('#aq').onkeydown = e => { if (e.key === 'Enter') $('#ago').click(); };
+  $('#aclr').onclick = () => go({});
+  $('#asal') && ($('#asal').onclick = () => go({ action: 'salary_viewed' }));
 };
 
 /* ---------- roles and access: who can see and do what ---------- */
