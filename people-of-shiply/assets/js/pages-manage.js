@@ -238,10 +238,20 @@ App.pages.org = async (el) => {
   setTitle(t('m_org'));
   const j = await get('org');
   const kids = id => j.people.filter(p => (p.manager_id || null) == id);
-  const node = p => `<li><span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
   const roots = j.people.filter(p => !p.manager_id || !j.people.some(x => x.id == p.manager_id));
-  el.innerHTML = `<div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
+  const dir = App.lang === 'ar' ? 'rtl' : 'ltr';
+  // wide screens: a top down chart (the person at the top, their team in a row under them)
+  const box = p => `<li><span class="onode" dir="${dir}" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><b>${esc(nm(p))}</b><span class="s">${esc(p.title || '')}</span>${p.dept || p.dept_ar ? `<span class="d">${esc(L(p.dept_ar, p.dept) || '')}</span>` : ''}${kids(p.id).length ? `<span class="n">${kids(p.id).length} ${L('في الفريق', 'in the team')}</span>` : ''}</span>${kids(p.id).length ? `<ul>${kids(p.id).map(box).join('')}</ul>` : ''}</li>`;
+  // phones: the same tree as an indented list
+  const node = p => `<li><span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
+  el.innerHTML = `<div class="card ochart-wrap"><div class="ochart"><ul>${roots.map(box).join('')}</ul></div></div><div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
   $$('[data-go]', el).forEach(n => n.onclick = () => location.hash = n.dataset.go);
+  const fit = () => { // shrink a wide chart to fit the screen (never below 60%); scroll sideways only past that
+    const w = $('.ochart-wrap', el), c = $('.ochart', el); if (!w || !c || !w.offsetParent) return;
+    c.style.zoom = 1; const room = w.clientWidth - 32, need = c.scrollWidth;
+    c.style.zoom = need > room ? Math.max(0.6, room / need).toFixed(3) : 1;
+  };
+  fit(); window.addEventListener('resize', fit, { once: true });
 };
 
 /* ---------- sites ---------- */
