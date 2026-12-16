@@ -15,6 +15,9 @@ return [
   // or SMTP (Hostinger: smtp.hostinger.com, port 465 'ssl' or 587 'tls'); the password goes only in config.php on the server:
   'smtp' => null,               // ['host' => 'smtp.hostinger.com', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => '...']
   'mail_log' => PHP_SAPI === 'cli-server', // true: write would be emails to data/mail.log instead of sending (testing); false on a real server
+  // Company mailboxes on Shiply's own mail server (mailcow, docs/MAIL_SERVER.md). HR presses "Create email" on a person's file;
+  // a leaver's mailbox is turned off. The API key (mailcow admin, read and write, limited to this server's IP) goes only in config.php on the server:
+  // 'mailcow' => ['url' => 'https://mail.shiply-eg.com', 'api_key' => '', 'domain' => 'shiply-eg.com', 'quota_mb' => 2048, 'enabled' => false],
   // Daily backup (tools/backup.php). keep_days: how many days of backups stay on the server. copy_to: an optional second place.
   'backup' => ['dir' => __DIR__ . '/data/backups', 'keep_days' => 14, 'copy_to' => null],
   // copy_to examples: ['type' => 'folder', 'path' => '/home/u123/backups-people']

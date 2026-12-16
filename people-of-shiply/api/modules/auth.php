@@ -350,6 +350,7 @@ function tick(): void {
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
   try { if (function_exists('contractsReminders')) contractsReminders(); } catch (Throwable $e) { error_log('[pos tick contracts] ' . $e->getMessage()); }
+  try { if (function_exists('mailboxLeaverSweep')) mailboxLeaverSweep(); } catch (Throwable $e) { error_log('[pos tick mailbox] ' . $e->getMessage()); } // leavers' mailboxes turned off
   try { if (function_exists('mailDigest')) mailDigest(); } catch (Throwable $e) { error_log('[pos tick digest] ' . $e->getMessage()); }
   if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }
