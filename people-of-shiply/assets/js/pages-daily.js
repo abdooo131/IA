@@ -119,7 +119,18 @@ App.pages.import = async (el) => {
       <p class="muted small">${ceo ? L('انت الرئيس التنفيذي، فتقدر تملا خانات المرتب.', 'As CEO you can fill the pay columns.') : L('خانات المرتب (basic و allowances و insured_wage) بيملاها الرئيس التنفيذي بس. سيبها فاضية.', 'Pay columns (basic, allowances, insured_wage) are for the CEO only. Leave them empty.')}</p>
       <div class="row" style="flex-wrap:wrap;gap:8px"><a class="btn ghost" href="api/?a=importTemplate" download>⬇ ${L('نزل القالب', 'Download the template')}</a>
         <label class="btn pri" style="cursor:pointer">⬆ ${L('ارفع الملف', 'Upload the file')}<input type="file" id="impFile" accept=".csv,.xlsx,text/csv" class="hidden"></label></div></div>
+    <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${L('إيه اللي يتكتب في كل عمود؟', 'What goes in each column?')}</summary>
+      <div class="small" style="line-height:1.8;margin-top:8px">
+        <p style="margin:0 0 6px">${L('لازم: code و name و hire_date. الباقي اختياري وتقدر تكمله بعدين من ملف الزميل. سطر EXAMPLE في القالب مبيتضافش.', 'Needed: code, name and hire_date. Everything else is optional and can be filled later on the person\'s file. The EXAMPLE row in the template is never added.')}</p>
+        <div><b>role</b>: ${['employee', 'sales', 'sales_manager', 'account_manager'].map(r => `<code>${r}</code> (${esc(t('role_' + r))})`).join(', ')}</div>
+        <div><b>department</b>: ${esc(App._deps || '') || L('ضيف الإدارات الأول', 'add the departments first')}</div>
+        <div><b>schedule</b>: ${Object.entries(App.schedules || {}).map(([k, v]) => `<code>${esc(k)}</code> (${esc(L(v.label_ar, v.label))})`).join(', ')}</div>
+        <div><b>contract_type</b>: <code>full_time</code>, <code>part_time</code>, <code>temporary</code> · <b>gender</b>: <code>male</code>, <code>female</code> · <b>field_work</b>, <b>track_attendance</b>: <code>1</code> ${L('أو', 'or')} <code>0</code></div>
+        <div><b>${L('التواريخ', 'Dates')}</b>: 2026-01-31 ${L('أو', 'or')} 31/01/2026 · <b>shift_start</b>, <b>shift_end</b>: 09:00 · <b>manager_code</b>: ${L('كود المدير (موجود أو في نفس الملف)', 'the manager\'s code (already added or in the same file)')}</div>
+        <div><b>job_key</b>: ${(App.jobs || []).map(x => `<code>${esc(x.key)}</code> ${esc(L(x.title_ar, x.title))}`).join(' · ')}</div>
+      </div></details>
     <div id="impOut"></div>`;
+  try { const dj = await get('departments'); const box = $('details .small', el); if (box) box.children[2].innerHTML = `<b>department</b>: ${dj.departments.map(d => esc(L(d.name_ar || d.name, d.name))).join(', ') || L('ضيف الإدارات الأول (الموظفين، الإدارات)', 'add the departments first (People, Departments)')}`; } catch (e) { }
   $('#impFile').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     const fd = new FormData(); fd.append('file', f);
@@ -140,21 +151,27 @@ function importPreview(box, j) {
     try { const r = await api('importRun', {}); importDone(box, r); App.refreshBadges(); } catch (x) { fail(x); busy(ev.target, false); }
   });
 }
-function importDone(box, r) {
-  box.innerHTML = `<div class="card" style="margin-top:12px"><div class="row sb no-print"><h3>${L(`اتضاف ${r.imported.length} زميل`, `${r.imported.length} added`)}</h3><button class="btn pri" id="impPrint">🖨 ${L('اطبع أكواد التفعيل', 'Print the activation codes')}</button></div>
-    <p class="note warn no-print">${L('أكواد التفعيل بتظهر هنا مرة واحدة بس. اطبعها أو اكتبها دلوقتي وسلم كل واحد الكود بتاعه.', 'The activation codes are shown here only once. Print or copy them now and hand each person their own code.')}</p>
-    <div id="printArea"><h3>${L('أكواد التفعيل', 'Activation codes')} · ${fmtDate(todayISO())}</h3>
-    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('الاسم', 'Name')}</th><th>${L('أول يوم', 'First day')}</th><th>${L('كود التفعيل', 'Activation code')}</th></tr></thead><tbody>
-    ${r.imported.map(p => `<tr><td class="num">${esc(p.code)}</td><td>${esc(nm(p))}</td><td class="num">${fmtDate(p.hire_date)}</td><td class="num"><b style="letter-spacing:2px">${esc(p.activation_code)}</b></td></tr>`).join('')}</tbody></table></div>
-    <p class="small">${L('افتح التطبيق، اكتب كودك وكود التفعيل، واختار رقم سري. أهلا بيك في عيلة شيبلي.', 'Open the app, enter your code and the activation code, then choose a password. Welcome to the Shiply family.')}</p></div>
-    ${r.skipped ? `<p class="muted small no-print">${L(`${r.skipped} سطر متضافوش علشان فيهم مشاكل`, `${r.skipped} rows were not added because they had problems`)}</p>` : ''}</div>`;
-  $('#impPrint', box).onclick = () => window.print();
+async function importDone(box, r) {
+  let info = {}; try { info = await get('welcomeInfo'); } catch (e) { }
+  const withMail = r.imported.filter(p => p.email).length;
+  box.innerHTML = `<div class="card" style="margin-top:12px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3>${L(`اتضاف ${r.imported.length} زميل`, `${r.imported.length} added`)}</h3>
+      <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="impPrint">🖨 ${L('اطبع ورق الترحيب (ورقة لكل زميل)', 'Print the welcome slips (one per person)')}</button>
+      ${info.email && withMail ? `<button class="btn ghost" id="impMail">${L(`ابعت على الإيميل (${withMail})`, `Email them (${withMail})`)}</button>` : ''}
+      ${info.slack ? `<button class="btn ghost" id="impSlack">${L('ابعت على سلاك', 'Send on Slack')}</button>` : ''}</div></div>
+    <p class="note warn">${L('أكواد التفعيل بتظهر هنا مرة واحدة بس. اطبع ورق الترحيب أو ابعته دلوقتي، وسلم كل واحد ورقته هو. كل كود شغال 7 أيام.', 'The activation codes are shown here only once. Print or send the welcome slips now and give each person their own. Each code works for 7 days.')}</p>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('الاسم', 'Name')}</th><th>${L('أول يوم', 'First day')}</th><th>${L('كود التفعيل', 'Activation code')}</th><th></th></tr></thead><tbody>
+    ${r.imported.map((p, i) => `<tr><td class="num">${esc(p.code)}</td><td>${esc(nm(p))}</td><td class="num">${fmtDate(p.hire_date)}</td><td class="num"><b style="letter-spacing:2px">${esc(p.activation_code)}</b></td><td><button class="btn ghost sm" data-wel="${i}">${L('رسالة الترحيب', 'Welcome message')}</button></td></tr>`).join('')}</tbody></table></div>
+    ${r.skipped ? `<p class="muted small">${L(`${r.skipped} سطر متضافوش علشان فيهم مشاكل`, `${r.skipped} rows were not added because they had problems`)}</p>` : ''}</div>`;
+  $('#impPrint', box).onclick = () => printWelcome(r.imported, info);
+  $('#impMail', box) && ($('#impMail', box).onclick = ev => sendWelcome(r.imported.map(p => p.id), 'email', ev.target));
+  $('#impSlack', box) && ($('#impSlack', box).onclick = ev => sendWelcome(r.imported.map(p => p.id), 'slack', ev.target));
+  $$('[data-wel]', box).forEach(b => b.onclick = () => { const p = r.imported[+b.dataset.wel]; welcomeDialog(p, p.code, p.activation_code); });
 }
 {
   const people = App.pages.people;
   App.pages.people = async (el, arg) => {
     await people(el, arg);
-    if (arg || !App.me.perms.includes('people.edit')) return;
+    if ((arg && /^\d/.test(arg)) || !App.me.perms.includes('people.edit')) return;
     const add = $('#add', el); if (!add || $('#impBtn', el)) return;
     const b = document.createElement('a'); b.className = 'btn ghost'; b.id = 'impBtn'; b.href = '#/import'; b.textContent = L('استيراد من ملف', 'Import from a file');
     add.before(b);

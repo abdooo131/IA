@@ -124,12 +124,32 @@ function a_hubArticleSave(): array {
 /** Publish an article for the people it is meant for, or take it back to draft. */
 function a_hubArticleStatus(): array {
   $u = requireUser(); need(can($u, 'hub.edit'));
-  $a = one('SELECT * FROM hub_articles WHERE id = ?', [(int) arg('id')]); if (!$a) fail('not_found', 404);
   $pub = str('status', 20) === 'published';
-  if ($pub && trim(strip_tags((string) $a['body'] . (string) $a['body_ar'])) === '') fail('missing_text');
+  // like a policy, nothing reaches staff without the publish right (the CEO by default); HR writes and saves drafts
+  if ($pub && !can($u, 'policies.publish')) fail('ceo_only', 403);
+  // many at once: "publish the ready guides" publishes every draft given that has text and no draft note left in it
+  if (is_array(arg('ids'))) {
+    $n = 0;
+    foreach (array_slice(array_map('intval', arg('ids')), 0, 200) as $id) {
+      $a = one("SELECT * FROM hub_articles WHERE id = ? AND status = 'draft'", [$id]);
+      if (!$a || hubArticleBlocker($a)) continue;
+      update('hub_articles', $id, ['status' => 'published', 'published_by' => $u['id'], 'published_at' => now()]);
+      audit('hub_article_published', $a['title'] ?: $a['title_ar'], ['id' => $id]); $n++;
+    }
+    return ['published' => $n];
+  }
+  $a = one('SELECT * FROM hub_articles WHERE id = ?', [(int) arg('id')]); if (!$a) fail('not_found', 404);
+  if ($pub && ($b = hubArticleBlocker($a))) fail($b);
   update('hub_articles', (int) $a['id'], $pub ? ['status' => 'published', 'published_by' => $u['id'], 'published_at' => now()] : ['status' => 'draft']);
   audit($pub ? 'hub_article_published' : 'hub_article_unpublished', $a['title'] ?: $a['title_ar'], ['id' => (int) $a['id']]);
   return [];
+}
+/** Why an article cannot go to staff yet: no text, or the starter note "draft answer for the CEO to confirm" is still in it. */
+function hubArticleBlocker(array $a): ?string {
+  if (trim(strip_tags((string) $a['body'] . (string) $a['body_ar'])) === '') return 'missing_text';
+  $all = (string) $a['body'] . (string) $a['body_ar'];
+  if (str_contains($all, 'Draft answer for the CEO to confirm') || str_contains($all, 'إجابة مبدئية، محتاجة موافقة')) return 'draft_note';
+  return null;
 }
 
 /** One time: the starter guides and questions about using the system (published), and draft questions for policies
@@ -137,8 +157,11 @@ function a_hubArticleStatus(): array {
 function ensureHubArticles(): void {
   if (setting('hub_seed_v')) return;
   $pid = fn(string $k) => (int) (val('SELECT id FROM policies WHERE pkey = ?', [$k]) ?: 0);
+  // on a real server every starter article waits as a draft until the CEO reads and publishes it; only the demo shows them published
+  $demo = (bool) cfg('seed_demo', false);
   foreach (hubStarterArticles() as $i => $a) {
     if (val('SELECT COUNT(*) FROM hub_articles WHERE akey = ?', [$a['akey']])) continue;
+    if (!$demo) $a['status'] = 'draft';
     $pids = array_values(array_filter(array_map($pid, $a['policies'] ?? [])));
     insert('hub_articles', ['akey' => $a['akey'], 'section' => $a['section'], 'cat_key' => $a['cat'] ?? null, 'title' => $a['title'], 'title_ar' => $a['title_ar'],
       'summary' => $a['summary'] ?? null, 'summary_ar' => $a['summary_ar'] ?? null, 'body' => $a['body'], 'body_ar' => $a['body_ar'], 'audience' => isset($a['audience']) ? json_encode($a['audience']) : null,

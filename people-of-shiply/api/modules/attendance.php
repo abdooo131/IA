@@ -142,14 +142,14 @@ function punchAt(array $u, int $ts, bool $offline): array {
       elseif (function_exists('stampSelfie')) stampSelfie($selfie, $u, $ts, $offline);
       if ($selfie && arg('capture') !== 'live') $flags[] = 'not_live';
     }
-    $late = lateMinutes($u, $day, $now);
+    $late = attCounts($day) ? lateMinutes($u, $day, $now) : 0; // before the go live day it is practice: nobody is late
     $row = ['check_in' => $now, 'in_lat' => $lat, 'in_lng' => $lng, 'in_site_id' => $inside ? $best['id'] : null, 'in_distance' => (int) round($bestD), 'in_accuracy' => $acc,
       'selfie' => $selfie, 'late_minutes' => $late, 'flags' => implode(',', array_unique($flags)), 'source' => $offline ? 'offline' : 'app'];
     if (function_exists('trustColumns')) $row += trustColumns($u, $ts, 'in');
     if ($rec) update('attendance', (int) $rec['id'], $row); else insert('attendance', $row + ['employee_id' => $u['id'], 'day' => $day]);
     audit('check_in', $u['code'], ['site' => $inside ? $best['name'] : 'outside', 'distance' => (int) round($bestD), 'late' => $late] + ($flags ? ['flags' => $flags] : []) + ($offline ? ['taken_at' => $now] : []));
     if (function_exists('trustAfterPunch')) trustAfterPunch($u, $day, $flags);
-    return ['action' => 'in', 'at' => $now, 'late_minutes' => $late, 'site' => $inside ? $best['name'] : null, 'distance' => (int) round($bestD), 'flags' => array_values(array_unique($flags)), 'day' => $day];
+    return ['action' => 'in', 'at' => $now, 'late_minutes' => $late, 'practice' => !attCounts($day), 'go_live' => goLive(), 'site' => $inside ? $best['name'] : null, 'distance' => (int) round($bestD), 'flags' => array_values(array_unique($flags)), 'day' => $day];
   }
   if ($rec['check_out']) fail('already_checked_out', 409);
   if ($ts < strtotime((string) $rec['check_in'])) fail('bad_time');

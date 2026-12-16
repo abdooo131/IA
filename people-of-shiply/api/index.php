@@ -91,6 +91,8 @@ $ROUTES = [
   'todo' => ['a_todo', true, false], 'pulse' => ['a_pulse', true, false], 'payrollCompare' => ['a_payrollCompare', true, false],
   'mailRules' => ['a_mailRules', true, false], 'mailRulesSave' => ['a_mailRulesSave', true, true], 'mailUnsub' => ['a_mailUnsub', false, false],
   'attFlags' => ['a_attFlags', true, false], 'punchLate' => ['a_punchLate', true, true],
+  // the first days of a real company (modules/setup.php): getting started list, welcome message with the activation code
+  'setup' => ['a_setup', true, false], 'setupMark' => ['a_setupMark', true, true], 'welcomeInfo' => ['a_welcomeInfo', true, false], 'welcomeSend' => ['a_welcomeSend', true, true], 'firstWeek' => ['a_firstWeek', true, false],
 ];
 
 try {
@@ -109,8 +111,9 @@ try {
     else { // first run on a real server: one admin account, its activation code saved in a file only the server owner can open
       $act = newActivationCode();
       insert('employees', ['code' => 'ADMIN', 'name' => 'System Admin', 'name_ar' => 'مسؤول النظام', 'title' => 'System Administrator', 'role' => 'admin',
-        'status' => 'active', 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'activation_at' => now(), 'lang' => 'en', 'created_at' => now()]);
-      @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nEmployee code: ADMIN\nActivation code: $act\nDelete this file after you sign in.\n");
+        'status' => 'active', 'track_attendance' => 0, 'contract_signed' => 1, 'hire_date' => today(), 'activation_code' => $act, 'activation_at' => now(), 'lang' => 'en', 'created_at' => now()]);
+      setSetting('setup_account', (int) val("SELECT id FROM employees WHERE code = 'ADMIN'")); // its only job is adding the CEO; it closes when the CEO signs in (modules/setup.php)
+      @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nOpen the app, sign in with\nEmployee code: ADMIN\nActivation code: $act\nThen choose a password and add the CEO.\nThis file is deleted by itself once you have signed in.\nLocked out later? On the server run: php tools/new_code.php ADMIN\n");
     }
   }
   if (function_exists('ensurePolicySpots') && !setting('policy_spots_v')) ensurePolicySpots(); // one time: policy categories, placeholders, starter hub articles

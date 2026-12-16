@@ -520,3 +520,17 @@ body.lead-dragging,body.lead-dragging *{cursor:grabbing!important;user-select:no
 @media(max-width:620px){.rtiles{grid-template-columns:1fr 1fr;gap:8px}.rtile{padding:11px;gap:6px}}
 /* an employee code or a date in a table never breaks in the middle (S-005, not S- / 005) */
 .tbl td .num,.tbl td.num{white-space:nowrap}
+
+/* getting started (pages-setup.js) */
+.su-card{margin-bottom:16px;border:1px solid var(--blue-100,#d6e0ff)}
+.su-bar{height:6px;border-radius:6px;background:#eef1f6;margin:12px 0 6px;overflow:hidden}.su-bar i{display:block;height:100%;background:#023FFC;border-radius:6px}
+.su-step{align-items:flex-start;gap:12px}
+.su-step .su-tick{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid #c9d2e3;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;color:#fff;margin-top:2px}
+.su-step.done .su-tick{background:#1f9d55;border-color:#1f9d55}
+.su-step.done .t{color:#7a8496;font-weight:500}
+.su-step.next{background:#f4f7ff;border-radius:10px}
+.su-step.next .su-tick{border-color:#023FFC}
+.su-act{display:flex;gap:6px;flex:none;align-items:center}
+.su-focus{outline:2px solid #023FFC;outline-offset:2px}
+@media (max-width:640px){.su-step{flex-wrap:wrap}.su-act{width:100%;padding-inline-start:36px}}
+.su-focus{scroll-margin-top:72px}

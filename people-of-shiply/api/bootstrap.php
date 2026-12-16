@@ -198,7 +198,7 @@ function permDefaults(): array {
     'policies.manage'  => ['hr', 'ceo'],                       // write policies, send them for review, hide drafts
     'policies.publish' => ['ceo'],                             // publish a policy (or a new version) to staff, hide or show a published one
     'hub.edit'         => ['hr', 'ceo'],                       // write and publish knowledge hub articles
-    'sites.manage'     => ['hr', 'admin'],
+    'sites.manage'     => ['hr', 'admin', 'ceo'],
     'audit.view'       => ['ceo', 'admin'],
     'settings.manage'  => ['admin', 'ceo', 'hr'],
     'attendance.all'   => ['hr', 'ceo', 'admin'],
@@ -375,6 +375,7 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   $out = $e;
   unset($out['pin_hash'], $out['activation_code'], $out['activation_at'], $out['totp_secret'], $out['totp_backup'], $out['totp_last'], $out['mail_token']);
   $out['two_step'] = !empty($e['totp_on']); unset($out['totp_on']);
+  if ($viewer && can($viewer, 'people.edit')) $out['signed_in'] = !empty($e['pin_hash']); // HR sees who still needs their welcome codes
   $own = $viewer && (int) $viewer['id'] === (int) $e['id']; // people always see their own pay and plan
   if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan']);
   if (isset($out['pay_plan']) || array_key_exists('pay_plan', $out)) $out['plan'] = employeePlan($e);

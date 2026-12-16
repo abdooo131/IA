@@ -77,6 +77,8 @@ function weakPinReason(string $pin, string $code): ?string {
 function needGoodPin(string $pin, string $code): void { if ($r = weakPinReason($pin, $code)) fail($r); }
 const ACTIVATION_DAYS = 7;
 function activationExpired(array $e): bool {
+  // the setup account's code sits in a file only the server owner can open, and nobody else could make a new one
+  if (function_exists('isSetupAccount') && isSetupAccount($e)) return false;
   return !empty($e['activation_at']) && strtotime((string) $e['activation_at']) < time() - ACTIVATION_DAYS * 86400;
 }
 
@@ -281,6 +283,10 @@ function a_activate(): array {
   needGoodPin($pin, (string) $e['code']);
   update('employees', (int) $e['id'], ['pin_hash' => password_hash($pin, PASSWORD_DEFAULT), 'activation_code' => null, 'activation_at' => null]);
   audit('activated', $e['code']);
+  if (function_exists('setupAccountId')) {
+    if ((int) $e['id'] === setupAccountId()) @unlink(POS_ROOT . '/data/FIRST_LOGIN.txt'); // the code in it is used up
+    if ($e['role'] === 'ceo') closeSetupAccount($e); // the CEO is in: the shared setup account is no longer needed
+  }
   return passwordOk(one('SELECT * FROM employees WHERE id = ?', [$e['id']]));
 }
 
