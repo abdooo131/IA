@@ -270,7 +270,9 @@ const ICONS = {
   money:'<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/>',
   mega:'<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
   pin:'<path d="M12 21s7-6.2 7-12a7 7 0 0 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',
-  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9 7 7M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  gear:'<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.6a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.6a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  chev:'<path d="m9 6 6 6-6 6"/>',
+  building:'<path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/><path d="M3 21h18M9 7h.01M15 7h.01M9 11h.01M15 11h.01M10 21v-4h4v4"/>',
   list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
   logout:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>',
@@ -369,37 +371,20 @@ const navGroupCount = g => g.pages.reduce((s, p) => s + navCount(p.k), 0);
 function drawNav(name, arg) {
   const left = $('#navLeft'), tabs = $('#navTabs'); if (!left || !tabs) return;
   const g = navGroupOf(name, arg), k = NAV_PARENT[name] || name;
-  left.innerHTML = g ? `<a class="nb-app" id="navApp" href="#/apps/${g.k}">${esc(g.label)}</a>` : `<a class="nb-brand" href="#/home">${logoHTML(false)}</a>`;
+  left.innerHTML = g ? `<a class="nb-app" id="navApp" href="#/apps/${g.k}">${esc(g.label)}</a>` : '';
+  const sub = $('#navSub'); if (sub) sub.classList.toggle('hidden', !g);
+  const bar = $('#topbar'); if (bar) bar.classList.toggle('narrow', ['home', 'apps'].includes(name)); // lines up with the Home column
   tabs.innerHTML = g ? g.pages.map(p => `<a href="#/${p.k}" data-k="${p.k}" class="${name !== 'apps' && p.k === k ? 'on' : ''}"${name !== 'apps' && p.k === k ? ' aria-current="page"' : ''}>${esc(p.label)}</a>`).join('') : '';
   tabs.classList.toggle('hidden', !g);
   const on = $('a.on', tabs);
   if (on) { const r = on.getBoundingClientRect(), b = tabs.getBoundingClientRect(); if (r.left < b.left || r.right > b.right) tabs.scrollLeft += (r.left + r.width / 2) - (b.left + b.width / 2); }
 }
 
-/* ---------- jump to: Ctrl K finds a page or a colleague ---------- */
-let jumpPeople = null;
+/* ---------- jump to: Ctrl K finds a page, a policy or a colleague (the same search as Home, pages-apps.js) ---------- */
 function openJump() {
   if ($('#jumpIn')) return $('#jumpIn').focus();
-  const { el, close } = modal({ title: L('روح لـ…', 'Jump to…'), body: `<div class="jump">${icon('search')}<input id="jumpIn" class="i" placeholder="${L('دور على صفحة أو زميل…', 'Find a page or a colleague…')}" autocomplete="off"></div><div class="jump-res" id="jumpRes"></div>` });
-  const inp = $('#jumpIn', el), res = $('#jumpRes', el);
-  const pages = navGroups().flatMap(g => g.pages.map(p => ({ label: p.label, sub: g.label, href: '#/' + p.k, ic: icon(p.ic) })));
-  let sel = 0;
-  const draw = async () => {
-    const q = inp.value.trim().toLowerCase();
-    let items = pages.filter(p => !q || (p.label + ' ' + p.sub).toLowerCase().includes(q)).slice(0, q ? 8 : 6);
-    if (q && ((App.me.perms || []).includes('people.view') || App.me.is_manager)) {
-      if (!jumpPeople) jumpPeople = (await get('people').catch(() => ({}))).employees || (await get('team').catch(() => ({}))).people || [];
-      items = items.concat(jumpPeople.filter(p => [p.name, p.name_ar, p.code, p.title].join(' ').toLowerCase().includes(q)).slice(0, 6).map(p => ({ label: nm(p) + ' · ' + (p.code || ''), sub: '', href: '#/people/' + p.id, ic: icon('user') })));
-    }
-    sel = 0;
-    res.innerHTML = items.length ? items.map((x, i) => `<a href="${x.href}" class="${i === sel ? 'on' : ''}">${x.ic}<span class="grow">${esc(x.label)}</span>${x.sub ? `<span class="muted small">${esc(x.sub)}</span>` : ''}</a>`).join('') : `<div class="hint">${L('ملقيناش حاجة بالاسم ده', 'Nothing found')}</div>`;
-  };
-  inp.oninput = draw;
-  inp.onkeydown = e => {
-    const links = [...res.querySelectorAll('a')];
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + links.length) % Math.max(links.length, 1); links.forEach((a, i) => a.classList.toggle('on', i === sel)); }
-    if (e.key === 'Enter' && links[sel]) { close(); location.hash = links[sel].getAttribute('href'); }
-  };
+  const { el, close } = modal({ title: L('روح لـ…', 'Jump to…'), body: `<div class="jump">${icon('search')}<input id="jumpIn" class="i" placeholder="${L('اكتب اسم زميل، سياسة أو صفحة', 'Type to find a person, a policy or a page')}" autocomplete="off"></div><div class="jump-res" id="jumpRes"></div>` });
+  const inp = $('#jumpIn', el), draw = bindFind(inp, $('#jumpRes', el), close);
   draw(); setTimeout(() => inp.focus(), 0);
 }
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && App.me && $('#topbar')) { e.preventDefault(); openJump(); } });
@@ -410,9 +395,8 @@ App.render = function () {
   const root = $('#root');
   if (!App.me) { root.innerHTML = loginView(); bindLogin(); return; }
   const legal = App.me.role === 'legal';
-  root.innerHTML = `<div class="app"><header class="topbar" id="topbar">
-      <a class="iconbtn nb-home" id="homeBtn" href="#/home" title="${L('كل التطبيقات', 'All apps')}" aria-label="${L('كل التطبيقات', 'All apps')}">${icon('grid')}</a>
-      <div class="nb-left" id="navLeft"></div><nav class="nb-tabs hidden" id="navTabs" aria-label="${L('الصفحات', 'Pages')}"></nav>
+  root.innerHTML = `<div class="app"><header class="topbar" id="topbar"><div class="nb-row">
+      <a class="nb-brand" id="homeBtn" href="#/home" title="${L('الرئيسية', 'Home')}" aria-label="${L('الرئيسية', 'Home')}">${logoHTML(false)}<span class="nb-div" aria-hidden="true"></span><span class="nb-prod">People</span></a>
       <div class="nb-end">
         <button class="iconbtn" id="bellBtn" title="${t('notifications')}" aria-label="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
         <button class="iconbtn nb-lang" id="langBtn">${App.lang === 'en' ? 'عربي' : 'English'}</button>
@@ -420,7 +404,8 @@ App.render = function () {
           <div class="nb-menu hidden" id="meMenu" role="menu"><div class="nb-who"><b>${esc(nm(App.me))}</b><span class="muted small">${esc(App.me.code)} · ${esc(roleName(App.me.role))}</span></div>
             ${legal ? '' : `<a href="#/me" role="menuitem">${icon('user')}<span>${t('m_file')}</span></a>`}
             <button id="outBtn" role="menuitem">${icon('logout')}<span>${t('logout')}</span></button></div></div>
-      </div></header><section class="content" id="page"></section></div>`;
+      </div></div>
+      <div class="nb-sub hidden" id="navSub"><div class="nb-left" id="navLeft"></div><nav class="nb-tabs hidden" id="navTabs" aria-label="${L('الصفحات', 'Pages')}"></nav></div></header><section class="content" id="page"></section></div>`;
   const menuEl = $('#meMenu'), meBtn = $('#meBtn');
   const setMenu = on => { menuEl.classList.toggle('hidden', !on); meBtn.setAttribute('aria-expanded', on ? 'true' : 'false'); };
   meBtn.onclick = e => { e.stopPropagation(); setMenu(menuEl.classList.contains('hidden')); };
