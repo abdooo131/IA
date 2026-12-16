@@ -80,10 +80,15 @@ $ROUTES = [
   'clientMark' => ['a_clientMark', true, true], 'clawbackSetting' => ['a_clawbackSetting', true, true],
   'pushKey' => ['a_pushKey', true, false], 'pushSubscribe' => ['a_pushSubscribe', true, true], 'pushUnsubscribe' => ['a_pushUnsubscribe', true, true],
   'pushTest' => ['a_pushTest', true, true], 'pushStats' => ['a_pushStats', true, false],
+  // policy lifecycle and the knowledge hub (modules/policies.php, modules/hub.php)
+  'policyBoard' => ['a_policyBoard', true, false], 'policyGet' => ['a_policyGet', true, false], 'policyReviewSend' => ['a_policyReviewSend', true, true],
+  'policyReviewDecide' => ['a_policyReviewDecide', true, true], 'policyPublish' => ['a_policyPublish', true, true], 'policyHide' => ['a_policyHide', true, true],
+  'policyDiscard' => ['a_policyDiscard', true, true], 'policyCategorySave' => ['a_policyCategorySave', true, true], 'audienceCount' => ['a_audienceCount', true, true],
+  'hub' => ['a_hub', true, false], 'hubArticles' => ['a_hubArticles', true, false], 'hubArticleSave' => ['a_hubArticleSave', true, true], 'hubArticleStatus' => ['a_hubArticleStatus', true, true],
 ];
 
 try {
-  $schemaV = 16;
+  $schemaV = 17;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
@@ -102,6 +107,7 @@ try {
       @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nEmployee code: ADMIN\nActivation code: $act\nDelete this file after you sign in.\n");
     }
   }
+  if (function_exists('ensurePolicySpots') && !setting('policy_spots_v')) ensurePolicySpots(); // one time: policy categories, placeholders, starter hub articles
   startSession();
   $a = (string) ($_GET['a'] ?? '');
   if (!isset($ROUTES[$a])) fail('unknown_action', 404);

@@ -25,7 +25,7 @@ App.pages.home = async (el) => {
       <a class="card stat" href="#/requests"><span class="si g">${icon('calendar')}</span><span class="v num">${lv.remaining}</span><span class="l">${L('أيام إجازة متاحة', 'Leave days available')} · ${L('عارضة', 'casual')} ${lv.casual_used}/${lv.casual_limit}</span></a>
       ${j.inbox.length || me.is_manager || ['hr', 'ceo', 'finance'].includes(me.role) ? `<a class="card stat" href="#/approvals"><span class="si w">${icon('check')}</span><span class="v num">${j.inbox.length}</span><span class="l">${L('مستنيين موافقتك', 'Waiting for your approval')}</span></a>` : `<a class="card stat" href="#/mymonth"><span class="si p">${icon('star')}</span><span class="v">${L('شوف', 'See')} →</span><span class="l">${L('مرتبك وأداءك الشهر ده', 'Your pay and progress this month')}</span></a>`}
       <a class="card stat" href="#/documents"><span class="si">${icon('file')}</span><span class="v num">${j.my_documents.length}</span><span class="l">${L('مستندات محتاجة توقيعك', 'Documents to sign')}</span></a>
-      <a class="card stat" href="#/policies"><span class="si p">${icon('book')}</span><span class="v num">${j.policies.length}</span><span class="l">${L('سياسات تقراها وتوافق عليها', 'Policies to read and agree')}</span></a>
+      <a class="card stat" href="#/hub/policies"><span class="si p">${icon('book')}</span><span class="v num">${j.policies.length}</span><span class="l">${L('سياسات تقراها وتوافق عليها', 'Policies to read and agree')}</span></a>
     </div>
     ${j.hr ? `<div class="sec"><h2>${L('نظرة الموارد البشرية', 'HR overview')}</h2></div><div class="grid g4">
       <a class="card stat" href="#/people"><span class="l">${L('عدد الموظفين', 'Headcount')}</span><span class="v num">${j.hr.headcount}</span><span class="l">${L('حاضر النهارده', 'present today')} ${j.hr.present_today}</span></a>
@@ -41,7 +41,7 @@ App.pages.home = async (el) => {
       <div class="card"><h3>${L('مطلوب منك', 'For you to do')}</h3>
         ${j.inbox.map(r => `<a class="li" href="#/approvals"><span class="chip warn">${t('rt_' + r.type)}</span><div class="grow"><div class="t">${esc(nm(r))}</div><div class="s">${reqSummary(r)}</div></div></a>`).join('')}
         ${j.my_documents.map(d => `<a class="li" href="#/documents/${d.id}">${chip(d.status)}<div class="grow"><div class="t">${esc(d.title)}</div><div class="s num">${esc(d.number)}</div></div></a>`).join('')}
-        ${j.policies.map(p => `<a class="li" href="#/policies/${p.id}"><span class="chip yel">${L('سياسة', 'Policy')}</span><div class="grow"><div class="t">${esc(L(p.title_ar, p.title))}</div><div class="s">${L('اقرأ ووافق', 'Read and agree')}</div></div></a>`).join('')}
+        ${j.policies.map(p => `<a class="li" href="#/hub/policy/${p.id}"><span class="chip yel">${L('سياسة', 'Policy')}</span><div class="grow"><div class="t">${esc(L(p.title_ar, p.title))}</div><div class="s">${L('اقرأ ووافق', 'Read and agree')}</div></div></a>`).join('')}
         ${!j.inbox.length && !j.my_documents.length && !j.policies.length ? `<div class="muted">${L('كله تمام، مفيش حاجة مستنياك', 'All clear, nothing waiting for you')}</div>` : ''}
       </div>
       <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>

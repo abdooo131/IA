@@ -195,7 +195,9 @@ function permDefaults(): array {
     'pay.view'         => ['hr', 'finance', 'ceo'],
     'docs.issue'       => ['hr', 'ceo'],
     'docs.verify'      => ['hr', 'ceo'],
-    'policies.manage'  => ['hr', 'ceo', 'admin'],
+    'policies.manage'  => ['hr', 'ceo'],                       // write policies, send them for review, hide drafts
+    'policies.publish' => ['ceo'],                             // publish a policy (or a new version) to staff, hide or show a published one
+    'hub.edit'         => ['hr', 'ceo'],                       // write and publish knowledge hub articles
     'sites.manage'     => ['hr', 'admin'],
     'audit.view'       => ['ceo', 'admin'],
     'settings.manage'  => ['admin', 'ceo', 'hr'],

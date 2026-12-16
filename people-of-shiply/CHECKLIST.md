@@ -119,13 +119,22 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 ## 8. Policies
 
 * 🟦 Policy library, read and agree, who agreed.
-* 🟦 Each person sees only the policies that apply to them (role, work pattern, job track, department).
+* 🟦 Each person sees only the policies that apply to them (role, work pattern, job track, department, and now named people). Named people always see it; when only named people are chosen nobody else does. The editor shows a live "applies to N people" count.
+* 🟦 Policy categories (spots): eleven categories (conduct and ethics; speaking up and fair process; people and fairness; working time, leave and pay; growth and reward; money and controls; health, safety and wellbeing; data, technology and communication; customers, partners and the outside world; joining, leaving and governance; operations and field work). Editors rename, reorder or add them. Names wait for the CEO.
+* 🟦 Placeholders: one title only entry ("Not written yet", draft, never shown to staff) for each of Shiply's 54 policies and the 7 research policies Shiply's list does not cover (nepotism, mental health, money laundering, human rights, environment, redundancy, monitoring). Duplicates merged, each entry says what it covers ("Shiply 11, research B5, B6"). Policies already written are linked, not duplicated (penalties and working hours to Work rules; leave, attendance, data and commission to their policies). Each has a sensible audience, the proposed owner and its purpose from the Word document. Added once on every install, never overwriting a text, nothing published.
+* 🟦 Policy lifecycle: draft, in review, published, hidden. Editing a published policy saves pending changes while staff keep seeing the published text; publishing them makes a new version and asks people to agree again only when the text changed. Send for review to a named person (not yourself), who approves or sends back with a note; reviewer, sender and publishers get notifications. Publish, and hiding or showing anything staff have seen, need the publish right. Rich text in English and Arabic, cleaned on the server (no scripts, frames, event attributes or javascript links).
+* 🟦 Edit rights: "write and edit policies" (default HR and CEO, admin removed), "publish policies" (default CEO only) and "write hub articles" (default HR and CEO), all changeable on the Roles page. The library shows who holds each right.
+* 🟦 History on every policy: created, last edit, reviewed and published, each with who and when; every version's text with who published it; a timeline of every step; every action in the audit log.
+* 🟦 Policy library for editors: grouped by category, status chips, filters with counts (not written yet, draft, in review, published, hidden, pending changes), search, progress bar of published out of total, and a menu on each policy (open, edit or write it, send for review, publish, hide or show, who agreed, view as staff).
+* 🟦 Help and resources (knowledge hub), private to signed in staff: search, topic tiles, policies for you with read status and progress, start here for new joiners, how to guides for the app, common questions, who to ask (names and roles only, no phone numbers), and how we work together. Each policy page shows the short version and its questions above the full text, with the other language one tap away. Home "For you to do" opens the hub view of the policy.
+* 🟦 Hub articles with the same audience rules as policies, draft or published, written by editors; 21 starter guides and questions about using the app are published; questions about rules not yet decided and the "how we work together" page (six principles and ten habits from the research) are drafts for the CEO to publish.
 * 🟦 Every version's exact text is kept as proof of what was agreed.
 * 🟦 Work rules policy written from the settings in Arabic and English, unpublished until the CEO publishes it.
 * 🟦 Policy 1, penalties regulation: drafted from the CEO's answers and built into the system.
 * ⏳ Two open points on penalties: should each no show count on the warning ladder; lawyer view on the switched off cap and on shortage recovery.
 * ⏳ Policy 2, personal data protection: interview not started.
 * ⏳ Policies 3 to 54: interview not started (urgent next: working hours and overtime, leave, contract and probation).
+* ⏳ Short versions (plain language summaries) for the published policies: none written yet; the hub shows a kind "being written" note until HR adds them.
 * 🟦 One Word document with all 54 policies (docs/Shiply_Company_Policies.docx): Shiply logo, status, owner, purpose, what is built, and what is missing per policy, plus a summary by who must act. Draft for CEO review. Arabic policy names need a check.
 
 ## 9. Discipline and cases
@@ -204,6 +213,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Policy library and knowledge hub built and tested (section 8): policy categories and 55 placeholders for the 54 Shiply policies and the research list, draft, review and publish with pending changes, hide, publish right for the CEO, named people audience, full history, and the private Help and resources hub with guides, questions and who to ask.
 * 2026-12-16: Phone alerts (web push) built and tested (section 12), on the CEO's request that staff get alerts on the phones they install the app on. Seeing it on a real phone waits for the keys on the live server.
 * 2026-12-16: Contracts and renewal, custody register, performance reviews, training records, hiring board, end of service calculator, template editor, client contacts, documents and renewal, and commission clawback (off by default) built and tested (sections 3, 7, 11).
 * 2026-12-16: Sign in and data safety built and tested (sections 1, 9, 11, 13): per account lockout with unlock, password rules, activation codes expire after 7 days, two step sign in, forgot password by Slack, security headers, encrypted national ID and bank account, duplicate lead force for the sales manager only, the whole deal compared with the standard, join page spam and consent checks, private price card, audit filters and salary view record, Speak up daily digest.
