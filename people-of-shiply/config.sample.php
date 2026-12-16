@@ -9,5 +9,10 @@ return [
   'cron_key' => '',             // a long random string; call api/?a=cron&key=... every 5 minutes for on time reminders
   'app_url' => '',              // the address people open, e.g. https://shiply-eg.com/people (used in Slack links)
   'slack_token' => '',          // optional Slack bot token (xoxb-...), scopes chat:write and users:read.email; then turn Slack on in Settings
+  // Phone alerts (Web Push). Needs HTTPS. Make the keys once with: php api/tools/vapid_keys.php mailto:you@shiply-eg.com
+  // and paste the three lines here. The private key is a secret: keep it only in config.php on the server.
+  // 'vapid_subject' => 'mailto:hr@shiply-eg.com',
+  // 'vapid_public' => '',
+  // 'vapid_private_pem' => '',
   'debug' => false,
 ];

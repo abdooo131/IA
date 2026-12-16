@@ -119,6 +119,7 @@ function tick(): void {
   if (time() - $last < 300) return;
   setSetting('last_tick', time());
   try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); paperReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }
 function a_cron(): array {
   $key = cfg('cron_key');

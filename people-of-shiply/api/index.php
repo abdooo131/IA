@@ -56,10 +56,12 @@ $ROUTES = [
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
   'shortageUpload' => ['a_shortageUpload', true, true], 'disciplineCheck' => ['a_disciplineCheck', true, true],
   'cron' => ['a_cron', false, false],
+  'pushKey' => ['a_pushKey', true, false], 'pushSubscribe' => ['a_pushSubscribe', true, true], 'pushUnsubscribe' => ['a_pushUnsubscribe', true, true],
+  'pushTest' => ['a_pushTest', true, true], 'pushStats' => ['a_pushStats', true, false],
 ];
 
 try {
-  $schemaV = 12;
+  $schemaV = 13;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates();

@@ -83,6 +83,7 @@ function migrate(): void {
   addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
   addColumn('employees', 'extra_perms', 'TEXT'); // powers the CEO gave this one person on top of their role (JSON list)
   addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
+  if (function_exists('pushMigrate')) pushMigrate(); // phone alerts (modules/push.php)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
