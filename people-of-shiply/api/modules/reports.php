@@ -26,6 +26,13 @@ function rp_tabsFor(array $u): array {
 }
 
 /** The period asked for: ?month=YYYY-MM, or ?from=YYYY-MM-DD&to=YYYY-MM-DD. Defaults to this month. */
+/** The grade filter of the people and attendance tabs: a grade code, 'none' (no grade yet) or '' (everyone). */
+function rp_grade(): string {
+  $g = strtoupper(str('grade', 8)); if ($g === '') return '';
+  if ($g === 'NONE') return 'none';
+  return in_array($g, array_column(setting('levels') ?? [], 'code'), true) ? $g : '';
+}
+function rp_gradeMatch(array $e, string $grade): bool { return $grade === 'none' ? (string) ($e['level'] ?? '') === '' : (string) ($e['level'] ?? '') === $grade; }
 function rp_range(): array {
   $ok = fn($d) => (bool) preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && date('Y-m-d', strtotime($d)) === $d;
   $m = (string) arg('month', '');
@@ -65,8 +72,15 @@ function rp_employedIn(array $e, string $from, string $to): bool {
 /* ================= 1. people ================= */
 function rp_people(string $from, string $to): array {
   // only the columns a people report needs: never basic, allowances, insured wage, bank account or plan
-  $emps = all('SELECT e.id, e.code, e.name, e.name_ar, e.title, e.status, e.department_id, e.hire_date, e.left_at, e.probation_end, e.contract_signed,
+  $emps = all('SELECT e.id, e.code, e.name, e.name_ar, e.title, e.level, e.status, e.department_id, e.hire_date, e.left_at, e.probation_end, e.contract_signed,
     d.name AS dept, d.name_ar AS dept_ar FROM employees e LEFT JOIN departments d ON d.id = e.department_id WHERE e.role != \'legal\' ORDER BY e.code');
+  $grade = rp_grade();
+  $byGrade = [];
+  foreach ($emps as $e) { // headcount by grade at the end of the period (before the grade filter, so the whole scale shows)
+    if (empty($e['hire_date']) || $e['hire_date'] > $to || (!empty($e['left_at']) ? $e['left_at'] <= $to : $e['status'] === 'left')) continue;
+    $g = (string) ($e['level'] ?? ''); $byGrade[$g] = ($byGrade[$g] ?? 0) + 1;
+  }
+  if ($grade !== '') $emps = array_values(array_filter($emps, fn($e) => rp_gradeMatch($e, $grade)));
   $depts = []; $statuses = [];
   foreach ($emps as $e) {
     // in the company at the end of the period
@@ -78,7 +92,10 @@ function rp_people(string $from, string $to): array {
     $statuses[$e['status']] = true;
   }
   $depts = array_values($depts); usort($depts, fn($a, $b) => $b['total'] <=> $a['total']);
-  $row = fn($e, $extra = []) => rp_person($e) + ['title' => $e['title'], 'department' => $e['dept'], 'department_ar' => $e['dept_ar']] + $extra;
+  $grades = [];
+  foreach (setting('levels') ?? [] as $l) $grades[] = ['grade' => $l['code'], 'title' => $l['title'], 'title_ar' => $l['title_ar'], 'count' => $byGrade[$l['code']] ?? 0];
+  if (!empty($byGrade[''])) $grades[] = ['grade' => '', 'title' => 'No grade yet', 'title_ar' => 'من غير درجة', 'count' => $byGrade['']];
+  $row = fn($e, $extra = []) => rp_person($e) + ['title' => $e['title'], 'grade' => $e['level'], 'department' => $e['dept'], 'department_ar' => $e['dept_ar']] + $extra;
   $joiners = []; $leavers = []; $probation = []; $unsigned = [];
   foreach ($emps as $e) {
     if (!empty($e['hire_date']) && $e['hire_date'] >= $from && $e['hire_date'] <= $to) $joiners[] = $row($e, ['date' => $e['hire_date']]);
@@ -108,7 +125,7 @@ function rp_people(string $from, string $to): array {
         'missing' => array_values(array_map(fn($x) => ['key' => $x['key'], 'label' => $x['label'], 'label_ar' => $x['label_ar']], array_filter($list, fn($x) => in_array($x['scan'], ['missing', 'rejected'], true))))];
     }
   }
-  return ['headcount' => array_sum(array_column($depts, 'total')), 'departments' => $depts, 'statuses' => array_keys($statuses),
+  return ['headcount' => array_sum(array_column($depts, 'total')), 'departments' => $depts, 'grades' => $grades, 'grade' => $grade, 'statuses' => array_keys($statuses),
     'joiners' => $joiners, 'leavers' => $leavers, 'probation' => $probation, 'unsigned' => $unsigned, 'documents' => $docs, 'papers' => $papers];
 }
 
@@ -117,7 +134,8 @@ function rp_attendance(array $u, string $scope, string $from, string $to): array
   $tiers = penalties()['late_tiers'];
   $tierOf = function (int $min) use ($tiers): int { foreach ($tiers as $i => $t) if ($t[0] === null || $min <= (int) $t[0]) return $i; return count($tiers) - 1; };
   $team = $scope === 'team' ? array_flip(rp_teamIds($u)) : null;
-  $emps = all("SELECT id, code, name, name_ar, department_id, status, hire_date, left_at, track_attendance FROM employees WHERE (role NOT IN ('admin','legal') OR role IS NULL) ORDER BY code");
+  $emps = all("SELECT id, code, name, name_ar, level, department_id, status, hire_date, left_at, track_attendance FROM employees WHERE (role NOT IN ('admin','legal') OR role IS NULL) ORDER BY code");
+  $grade = rp_grade(); if ($grade !== '') $emps = array_values(array_filter($emps, fn($e) => rp_gradeMatch($e, $grade)));
   $deptNames = []; foreach (all('SELECT id, name, name_ar FROM departments') as $d) $deptNames[(int) $d['id']] = $d;
   // no show cases are the formal record (opened once the work rules are published); cancelled or dropped ones do not count
   $noShow = [];
@@ -462,6 +480,7 @@ function rp_csvBlocks(string $tab, array $d): array {
   switch ($tab) {
     case 'people':
       return array_merge([
+        ['Headcount by grade', ['grade', 'title', 'people'], array_map(fn($x) => [$x['grade'] ?: 'none', $x['title'], $x['count']], $d['grades'] ?? [])],
         ['Headcount by department and status', array_merge(['department', 'total'], $d['statuses']), array_map(fn($x) => array_merge([$x['department'] ?? 'No department', $x['total']], array_map(fn($s) => $x['by_status'][$s] ?? 0, $d['statuses'])), $d['departments'])],
         ['Joiners', ['code', 'name', 'title', 'department', 'hire date'], array_map(fn($x) => [$x['code'], $x['name'], $x['title'], $x['department'], $x['date']], $d['joiners'])],
         ['Leavers', ['code', 'name', 'title', 'department', 'last day'], array_map(fn($x) => [$x['code'], $x['name'], $x['title'], $x['department'], $x['date']], $d['leavers'])],
@@ -527,7 +546,7 @@ function a_reportsCsv(): void {
   $d = rp_build($u, $tab, $scope, $from, $to);
   header('Content-Type: text/csv; charset=utf-8');
   header('Content-Disposition: attachment; filename="report-' . $tab . '-' . $from . '-to-' . $to . '.csv"');
-  $out = "\xEF\xBB\xBF" . rp_cell('People of Shiply report: ' . $tab . ($scope !== 'all' ? ' (' . $scope . ')' : '')) . ',' . rp_cell($tab === 'pay' ? 'last 12 months to ' . substr($to, 0, 7) : $from . ' to ' . $to) . "\n";
+  $out = "\xEF\xBB\xBF" . rp_cell('People of Shiply report: ' . $tab . ($scope !== 'all' ? ' (' . $scope . ')' : '') . (in_array($tab, ['people', 'attendance'], true) && rp_grade() !== '' ? ' grade ' . rp_grade() : '')) . ',' . rp_cell($tab === 'pay' ? 'last 12 months to ' . substr($to, 0, 7) : $from . ' to ' . $to) . "\n";
   foreach (rp_csvBlocks($tab, $d) as [$title, $head, $rows]) {
     $out .= "\n" . rp_cell($title) . "\n" . implode(',', array_map('rp_cell', $head)) . "\n";
     foreach ($rows as $r) $out .= implode(',', array_map('rp_cell', $r)) . "\n";

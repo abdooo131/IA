@@ -72,15 +72,20 @@ function setupSteps(array $u): array {
       tx('HR writes them from the placeholders and sends them to you; nothing reaches staff before you publish it.', 'الموارد البشرية بتكتبها من القوالب وبتبعتهالك؛ ومفيش حاجة بتوصل للزملاء قبل ما تنشرها.')],
     ['guides', tx('Publish the guides in Help and resources', 'انشر الأدلة في دليلك في شيبلي'), '#/hub/manage', $n("SELECT COUNT(*) FROM hub_articles WHERE status = 'published'") > 0, false, 'policies.publish',
       tx('Ready made guides on using the app (check in, leave, payslips) wait as drafts: read them and publish the ones you agree with.', 'أدلة جاهزة عن استخدام التطبيق (الحضور والإجازة وقسيمة المرتب) مستنية كمسودة: اقراها وانشر اللي توافق عليه.')],
-    ['people', tx('Add your team', 'ضيف فريقك'), '#/import', $people > 0, false, 'people.edit',
-      tx('One by one from People, or many at once from an Excel or CSV file.', 'واحد واحد من صفحة الموظفين، أو كتير مرة واحدة من ملف Excel أو CSV.')],
+    // every new person comes through hiring; the people who already work here are loaded once, while the CEO keeps a window open
+    ['window', tx('Open the window for loading existing staff', 'افتح فترة إدخال الموظفين الحاليين'), '#/settings/loading', $people > 0 || (function_exists('loadingWindow') && loadingWindow()['ever']), false, 'ceo',
+      tx('Choose until when HR may enter the people who already work here. After that date nobody is added without a job opening, except by the CEO.', 'اختار لحد إمتى الموارد البشرية تقدر تدخل الناس اللي شغالين فعلا. بعد التاريخ ده محدش بيتضاف من غير وظيفة مفتوحة، إلا بإيد المدير التنفيذي.')],
+    ['people', tx('Import your existing staff', 'دخل الموظفين الحاليين'), '#/import', $people > 0, false, 'people.edit',
+      tx('Many at once from an Excel or CSV file, or one by one from People, while the loading window is open.', 'كتير مرة واحدة من ملف Excel أو CSV، أو واحد واحد من صفحة الموظفين، طول ما فترة الإدخال مفتوحة.')],
+    ['hire', tx('Hire new people through job openings', 'عين الناس الجديدة من خلال وظيفة مفتوحة'), '#/hiring', $n('SELECT COUNT(*) FROM job_openings') > 0, false, 'people.edit',
+      tx('Open a job, add candidates, send the offer, and once it is accepted create the employee from the candidate.', 'افتح وظيفة، ضيف المرشحين، ابعت العرض، ولما يتقبل اعمل الموظف من المرشح.')],
     ['welcome', $waiting ? tx("Hand out the activation codes ($waiting not signed in yet)", "سلم أكواد التفعيل (لسه $waiting مدخلوش)") : tx('Hand out the activation codes', 'سلم أكواد التفعيل'), '#/people/waiting', $people > 0 && $waiting === 0, false, 'people.edit',
       tx('Each person gets a welcome message with their codes: print it, copy it to WhatsApp, or send it by Slack or email.', 'كل زميل بياخد رسالة ترحيب فيها أكواده: اطبعها، أو انسخها للواتساب، أو ابعتها على سلاك أو الإيميل.')],
   ];
   $out = [];
   foreach ($steps as [$key, $title, $link, $done, $isReview, $who, $help]) {
     $mine = $who === 'ceo' ? $ceo : can($u, $who);
-    if (!$mine && !$ceo) continue; // HR sees the steps it can do; the CEO sees them all
+    if (!$mine && !$ceo && $key !== 'window') continue; // HR sees the steps it can do (and the CEO's loading window it waits for); the CEO sees them all
     $out[] = ['key' => $key, 'title' => $title, 'link' => $link, 'done' => (bool) $done, 'review' => $isReview && $mine, 'help' => $help,
       'ceo_only' => $who === 'ceo', 'checked_by' => $checked[$key]['by'] ?? null];
   }

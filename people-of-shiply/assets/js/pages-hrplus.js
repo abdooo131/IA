@@ -228,7 +228,7 @@ App.pages.hiring = async (el, arg) => {
   const openingDlg = x => {
     x = x || {};
     const { el: m, close } = modal({ title: x.id ? L('تعديل الوظيفة', 'Edit opening') : L('وظيفة جديدة', 'New opening'), body: `<div class="form two">
-      <label class="f">${L('من سلم الوظايف', 'From the job ladder')}<select class="i" name="job_key"><option value="">—</option>${j.jobs.map(k => `<option value="${k.key}" ${x.job_key === k.key ? 'selected' : ''}>${esc(L(k.title_ar, k.title))}</option>`).join('')}</select></label>
+      <label class="f">${L('من سلم الوظايف', 'From the job ladder')}<select class="i" name="job_key"><option value="">—</option>${j.jobs.map(k => `<option value="${k.key}" ${x.job_key === k.key ? 'selected' : ''}>${esc(L(k.title_ar, k.title))}${k.grade ? ' · ' + esc(k.grade) : ''}</option>`).join('')}</select><span id="oGrade" class="small"></span></label>
       ${hpField('title', L('المسمى (لو مختلف)', 'Title (if different)'), 'text', x.title)}${hpField('title_ar', L('المسمى بالعربي (لصفحة الوظايف)', 'Title in Arabic (careers page)'), 'text', x.title_ar)}
       <label class="f">${L('القسم', 'Department')}<select class="i" name="department_id"><option value="">—</option>${j.departments.map(d => `<option value="${d.id}" ${x.department_id == d.id ? 'selected' : ''}>${esc(L(d.name_ar, d.name))}</option>`).join('')}</select></label>
       ${hpField('hires', L('العدد المطلوب', 'Number of hires'), 'number', x.hires || 1, 'min="1"')}
@@ -236,6 +236,10 @@ App.pages.hiring = async (el, arg) => {
       ${x.id ? `<label class="f">${L('الحالة', 'Status')}<select class="i" name="status">${[['open', L('مفتوحة', 'Open')], ['filled', L('اكتملت', 'Filled')], ['closed', L('مقفولة', 'Closed')]].map(([k, l]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       <div class="full">${hpArea('notes', L('ملاحظات', 'Notes'), x.notes, 2)}</div></div>`,
       foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+    // the grade comes from the job title (the new employee gets it when created from the candidate)
+    const og = () => { const k = j.jobs.find(y => y.key === $('[name=job_key]', m).value), l = k && (App.levels || []).find(z => z.code === k.grade);
+      $('#oGrade', m).innerHTML = k && k.grade ? `<span class="chip info">${L('الدرجة', 'Grade')} <b class="num">${esc(k.grade)}</b>${l ? ' · ' + esc(L(l.title_ar, l.title)) : ''}</span>` : `<span class="muted">${L('اختار وظيفة من السلم علشان الدرجة تتحدد', 'Pick a job from the ladder to set the grade')}</span>`; };
+    $('[name=job_key]', m).addEventListener('change', og); og();
     $('[data-go]', m).onclick = e => hpSend(e.target, 'openingSave', { id: x.id || 0, ...formData(m) }, r => { close(); location.hash = '#/hiring/' + r.id; App.go(); });
   };
   $('#oNew') && ($('#oNew').onclick = () => openingDlg());

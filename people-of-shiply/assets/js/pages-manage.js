@@ -78,17 +78,22 @@ App.pages.people = async (el, arg) => {
   setTitle(t('m_people'));
   const [j, dj] = await Promise.all([get('employees'), get('departments')]);
   const canEdit = App.me.perms.includes('people.edit');
-  el.innerHTML = `<div class="row sb" style="margin-bottom:14px"><div class="row"><input class="i" id="q" placeholder="${t('search')}" style="width:240px"><select class="i" id="dep" style="width:auto"><option value="">${L('كل الإدارات', 'All departments')}</option>${dj.departments.map(d => `<option value="${d.id}">${esc(L(d.name_ar, d.name))}</option>`).join('')}</select>
+  // every new person comes through hiring: the CEO adds directly, the setup account adds the CEO, HR only while the loading window is open
+  const direct = canEdit && !!App.me.direct_add;
+  const addBtn = !canEdit ? '' : direct ? `<button class="btn pri" id="add">${L('موظف جديد', 'New employee')}</button>` : `<a class="btn pri" id="hireLink" href="#/hiring">${L('عين من خلال وظيفة مفتوحة', 'Hire through a job opening')}</a>`;
+  el.innerHTML = `${App.me.direct_add === 'window' && App.me.loading_until ? `<div class="note info" style="margin-bottom:12px">${L('فترة إدخال الموظفين الحاليين مفتوحة لحد', 'The window for loading existing staff is open until')} <b class="num">${fmtDate(App.me.loading_until)}</b>. ${L('بعدها الناس الجديدة بتيجي من خلال وظيفة مفتوحة.', 'After that, new people join through a job opening.')}</div>` : ''}
+    <div class="row sb" style="margin-bottom:14px;flex-wrap:wrap;gap:8px"><div class="row" style="flex-wrap:wrap"><input class="i" id="q" placeholder="${t('search')}" style="width:240px;max-width:100%"><select class="i" id="dep" style="width:auto"><option value="">${L('كل الإدارات', 'All departments')}</option>${dj.departments.map(d => `<option value="${d.id}">${esc(L(d.name_ar, d.name))}</option>`).join('')}</select>
+      <select class="i" id="grf" style="width:auto"><option value="">${L('كل الدرجات', 'All grades')}</option>${(App.levels || []).map(l => `<option value="${esc(l.code)}">${esc(l.code)} · ${esc(L(l.title_ar, l.title))}</option>`).join('')}<option value="none">${L('من غير درجة', 'No grade yet')}</option></select>
       <select class="i" id="stf" style="width:auto"><option value="">${L('كل الحالات', 'All statuses')}</option><option value="probation">${t('st_probation')}</option><option value="active">${t('st_active')}</option><option value="unsigned">${L('عقد مش متمضي', 'Contract not signed')}</option>${canEdit ? `<option value="waiting">${L('لسه مدخلش التطبيق', 'Not signed in yet')}</option>` : ''}</select></div>
-    ${canEdit ? `<div class="row"><button class="btn ghost" id="deps">${L('الإدارات', 'Departments')}</button><button class="btn pri" id="add">${L('موظف جديد', 'New employee')}</button></div>` : ''}</div>
-    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الوظيفة', 'Title')}</th><th>${L('الإدارة', 'Department')}</th><th>${L('المدير', 'Manager')}</th><th>${L('الحالة', 'Status')}</th><th>${L('العقد', 'Contract')}</th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    ${canEdit ? `<div class="row"><button class="btn ghost" id="deps">${L('الإدارات', 'Departments')}</button>${addBtn}</div>` : ''}</div>
+    <div class="tablewrap"><table class="tbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('الاسم', 'Name')}</th><th>${L('الوظيفة', 'Title')}</th><th>${L('الدرجة', 'Grade')}</th><th>${L('الإدارة', 'Department')}</th><th>${L('المدير', 'Manager')}</th><th>${L('الحالة', 'Status')}</th><th>${L('العقد', 'Contract')}</th></tr></thead><tbody id="rows"></tbody></table></div>`;
   const draw = () => {
-    const q = $('#q').value.trim().toLowerCase(), dep = $('#dep').value, st = $('#stf').value;
-    const rows = j.employees.filter(e => (!q || [e.code, e.name, e.name_ar, e.title].join(' ').toLowerCase().includes(q)) && (!dep || e.department_id == dep) && (!st || (st === 'unsigned' ? !+e.contract_signed : st === 'waiting' ? e.signed_in === false : e.status === st)));
-    $('#rows').innerHTML = rows.map(e => `<tr class="click" data-id="${e.id}"><td class="num">${esc(e.code)}</td><td><b>${esc(nm(e))}</b></td><td>${esc(e.title || '')}</td><td>${esc(L(e.dept_ar, e.dept) || '')}</td><td>${esc(L(e.manager_name_ar, e.manager_name) || '')}</td><td>${chip(e.status)}${e.signed_in === false ? ` <span class="chip warn">${L('لسه مدخلش', 'Not signed in yet')}</span>` : ''}</td><td>${+e.contract_signed ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('مستني', 'Waiting')}</span>`}</td></tr>`).join('') || `<tr><td colspan="7" class="empty">${L('مفيش نتائج', 'No results')}</td></tr>`;
+    const q = $('#q').value.trim().toLowerCase(), dep = $('#dep').value, st = $('#stf').value, gr = $('#grf').value;
+    const rows = j.employees.filter(e => (!q || [e.code, e.name, e.name_ar, e.title].join(' ').toLowerCase().includes(q)) && (!dep || e.department_id == dep) && (!gr || (gr === 'none' ? !e.level : e.level === gr)) && (!st || (st === 'unsigned' ? !+e.contract_signed : st === 'waiting' ? e.signed_in === false : e.status === st)));
+    $('#rows').innerHTML = rows.map(e => `<tr class="click" data-id="${e.id}"><td class="num">${esc(e.code)}</td><td><b>${esc(nm(e))}</b></td><td>${esc(e.title || '')}</td><td class="num">${esc(e.level || '')}</td><td>${esc(L(e.dept_ar, e.dept) || '')}</td><td>${esc(L(e.manager_name_ar, e.manager_name) || '')}</td><td>${chip(e.status)}${e.signed_in === false ? ` <span class="chip warn">${L('لسه مدخلش', 'Not signed in yet')}</span>` : ''}</td><td>${+e.contract_signed ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('مستني', 'Waiting')}</span>`}</td></tr>`).join('') || `<tr><td colspan="8" class="empty">${L('مفيش نتائج', 'No results')}</td></tr>`;
     $$('tr[data-id]', el).forEach(r => r.onclick = () => location.hash = '#/people/' + r.dataset.id);
   };
-  ['q', 'dep', 'stf'].forEach(id => $('#' + id).oninput = draw); draw();
+  ['q', 'dep', 'stf', 'grf'].forEach(id => $('#' + id).oninput = draw); draw();
   $('#add') && ($('#add').onclick = () => employeeDialog({}, j.employees, dj.departments));
   $('#deps') && ($('#deps').onclick = () => departmentsDialog(dj.departments));
 };
@@ -109,9 +114,13 @@ function departmentsDialog(deps) {
 function employeeDialog(e, people, deps, sites) {
   const pay = App.me.perms.includes('pay.view');
   const opt = (list, val, lab) => list.map(x => `<option value="${x.id}" ${x.id == val ? 'selected' : ''}>${esc(lab(x))}</option>`).join('');
-  const { el, close } = modal({ title: e.id ? L('تعديل بيانات ', 'Edit ') + esc(nm(e)) : L('موظف جديد', 'New employee'), wide: true, body: `<div class="form two">
+  const mode = App.me.direct_add || '';
+  const setupOnly = !e.id && mode === 'setup'; // the setup account adds the CEO and nobody else
+  const askWhy = !e.id && mode === 'ceo' && !App.me.loading_until; // the CEO skipping the hiring cycle says why (written in the audit log and the file history)
+  const { el, close } = modal({ title: e.id ? L('تعديل بيانات ', 'Edit ') + esc(nm(e)) : L('موظف جديد', 'New employee'), wide: true, body: `${askWhy ? `<div class="note info" style="margin-bottom:12px">${L('الناس الجديدة عادة بتيجي من خلال وظيفة مفتوحة ومرشح وافق على العرض. انت كمدير تنفيذي تقدر تضيف حد مباشرة: اكتب السبب باختصار، وهيتسجل في ملفه.', 'New people normally come through a job opening and a candidate who accepted the offer. As CEO you can add someone directly: write a short reason, and it is kept on their file.')}</div>
+    <label class="f" style="margin-bottom:12px">${L('ليه بيتضاف مباشرة من غير وظيفة مفتوحة؟', 'Why is this person added directly, without a job opening?')}<input class="i" name="direct_reason" maxlength="300" placeholder="${L('مثلا: شريك مؤسس، أو نقل من شركة شقيقة', 'For example: a cofounder, or a move from a sister company')}"></label>` : ''}<div class="form two">
     <label class="f">${L('كود الموظف', 'Employee code')}<input class="i num" name="code" value="${esc(e.code || '')}" placeholder="${L('بيتعمل لوحده', 'Made automatically')}"></label>
-    <label class="f">${L('الدور في النظام', 'System role')}<select class="i" name="role">${roleKeys().filter(r => r !== 'legal' || e.role === 'legal').map(r => `<option value="${esc(r)}" ${e.role === r ? 'selected' : ''}>${esc(roleName(r))}</option>`).join('')}</select></label>
+    <label class="f">${L('الدور في النظام', 'System role')}<select class="i" name="role">${(setupOnly ? ['ceo'] : roleKeys().filter(r => r !== 'legal' || e.role === 'legal')).map(r => `<option value="${esc(r)}" ${e.role === r ? 'selected' : ''}>${esc(roleName(r))}</option>`).join('')}</select></label>
     <label class="f">${L('الاسم بالعربي', 'Name (Arabic)')}<input class="i" name="name_ar" value="${esc(e.name_ar || '')}"></label><label class="f">${L('الاسم بالإنجليزي', 'Name (English)')}<input class="i" name="name" value="${esc(e.name || '')}"></label>
     <label class="f full">${L('الوظيفة في الهيكل (بتملا المسمى والدرجة ونظام العمل والخطة)', 'Job in the structure (fills title, grade, work pattern and plan)')}<select class="i" name="job_key"><option value=""></option>${(App.tracks || []).map(tr => `<optgroup label="${esc(L(tr.label_ar, tr.label))}">${(App.jobs || []).filter(x => x.track === tr.key).map(x => `<option value="${x.key}" ${e.job_key === x.key ? 'selected' : ''}>${esc(L(x.title_ar, x.title))} · ${x.grade}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label class="f">${L('المسمى الوظيفي', 'Job title')}<input class="i" name="title" value="${esc(e.title || '')}"></label>
@@ -120,7 +129,7 @@ function employeeDialog(e, people, deps, sites) {
     <label class="check" style="align-self:end"><input type="checkbox" name="on_call" ${+e.on_call ? 'checked' : ''}> ${L('متاح للطوارئ يوم الإجازة (مش مدفوع)', 'On call on the day off (unpaid)')}</label>
     <label class="check" style="align-self:end"><input type="checkbox" name="track_attendance" ${e.track_attendance === undefined || +e.track_attendance ? 'checked' : ''}> ${L('بيسجل حضور من التطبيق (لو اتشال مش هيتحسب عليه غياب)', 'Checks in with the app (untick and they are never marked absent)')}</label>
     <label class="f">${L('الإدارة', 'Department')}<select class="i" name="department_id"><option value=""></option>${opt(deps, e.department_id, d => L(d.name_ar, d.name))}</select></label>
-    <label class="f">${L('المدير المباشر', 'Line manager')}<select class="i" name="manager_id"><option value=""></option>${opt(people.filter(p => p.id != e.id), e.manager_id, p => nm(p) + ' · ' + p.code)}</select></label>
+    <label class="f">${L('المدير المباشر', 'Line manager')}<select class="i" name="manager_id"><option value=""></option>${opt(people.filter(p => p.id != e.id), e.manager_id, p => nm(p) + ' · ' + p.code + (p.level ? ' · ' + p.level : ''))}</select><span id="gradeWarn" class="gwarn"></span></label>
     <label class="f">${L('تاريخ التعيين', 'Hire date')}<input class="i" type="date" name="hire_date" value="${esc(e.hire_date || todayISO())}"></label>
     <label class="f">${L('فترة الاختبار (شهور)', 'Probation (months)')}<input class="i" type="number" min="0" max="6" name="probation_months" value="${esc(e.probation_months ?? 3)}"></label>
     <label class="f">${L('نوع التعاقد', 'Contract type')}<select class="i" name="contract_type">${[['full_time', 'دوام كامل', 'Full time'], ['part_time', 'دوام جزئي', 'Part time'], ['temporary', 'مؤقت', 'Temporary']].map(([k, a, b]) => `<option value="${k}" ${e.contract_type === k ? 'selected' : ''}>${L(a, b)}</option>`).join('')}</select></label>
@@ -138,8 +147,14 @@ function employeeDialog(e, people, deps, sites) {
   </div>${pay && e.id != App.me.id ? `<h4 style="margin:16px 0 4px">${L('العمولة والمكافأة ومؤشرات الأداء الخاصة بيه', 'Their own commission, bonus and KPIs')}</h4>
     <label class="check"><input type="checkbox" id="ownPlan" ${e.custom_plan ? 'checked' : ''}> ${L('خطة خاصة بالموظف ده (لو مش متعلم بياخد خطة الوظيفة)', 'A plan just for this person (unticked: the job\'s template)')}</label>
     <div id="planBox" style="margin-top:8px"></div>` : ''}`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  // a line manager should sit above the person on the grade scale: a warning while typing, never a block
+  const gWarn = () => { const box = $('#gradeWarn', el); if (!box) return;
+    const lv = $('[name=level]', el).value, m = people.find(p => p.id == $('[name=manager_id]', el).value);
+    const w = gradeWarnText(lv, m); box.innerHTML = w ? `<span class="chip warn" style="white-space:normal">${esc(w)}</span>` : ''; };
+  ['level', 'manager_id', 'job_key'].forEach(n => $(`[name=${n}]`, el).addEventListener('change', () => setTimeout(gWarn, 0))); gWarn();
   // the CEO is not on probation and does not check in with the app
   $('[name=role]', el).addEventListener('change', ev => { if (ev.target.value === 'ceo' && !e.id) { $('[name=track_attendance]', el).checked = false; $('[name=probation_months]', el).value = 0; } });
+  if (setupOnly) $('[name=role]', el).dispatchEvent(new Event('change'));
   // a job from the ladder fills title, grade, work pattern, on call and (unless a plan of their own is set) the plan template
   const lockPlan = () => { const own = $('#ownPlan', el).checked; $$('#planBox input, #planBox select, #planBox button', el).forEach(i => i.disabled = !own); $('#planBox', el).style.opacity = own ? 1 : .6; };
   const drawPlan = async plan => { const box = $('#planBox', el); if (!box) return; await ensureMetrics(); box.innerHTML = planEditor(plan || {}); bindPlanEditor(box); lockPlan(); };
@@ -152,14 +167,27 @@ function employeeDialog(e, people, deps, sites) {
     busy(ev.target, true);
     try {
       const f = formData(el); delete f.basis; delete f.new_rate; delete f.new_months; delete f.portfolio_rate; delete f.bonus_pct; delete f.kkey; delete f.kw;
+      const reason = (f.direct_reason || '').trim(); delete f.direct_reason;
+      if (askWhy && !reason) { busy(ev.target, false); $('[name=direct_reason]', el).focus(); return toast(errMsg('missing_reason'), true); }
       if ($('#planBox', el)) f.pay_plan = $('#ownPlan', el).checked ? readPlan(el) : null;
-      const r = await api('employeeSave', { id: e.id || 0, employee: f }); close();
-      const newCode = f.code;
+      const r = await api('employeeSave', Object.assign({ id: e.id || 0, employee: f }, reason ? { reason } : {})); close();
+      const newCode = r.code || f.code;
+      if (r.grade_warnings && r.grade_warnings.length) setTimeout(() => toast(gradeWarnings(r.grade_warnings), true), 400);
       // open the person's page first, then show the codes (a page change closes open windows)
       if (location.hash !== '#/people/' + r.id) { location.hash = '#/people/' + r.id; await new Promise(res => setTimeout(res, 50)); } else await App.go();
       if (r.activation_code) showActivation(newCode, r.activation_code, Object.assign({}, f, { id: r.id })); else toast(L('اتحفظ', 'Saved'));
     } catch (er) { fail(er); busy(ev.target, false); }
   };
+}
+/** The warning when a line manager does not sit above the person on the grade scale ('' when fine or unknown). */
+function gradeRankOf(code) { const i = (App.levels || []).findIndex(l => l.code === code); return i < 0 ? 0 : i + 1; }
+function gradeWarnText(level, manager) {
+  const r = gradeRankOf(level), mr = manager ? gradeRankOf(manager.level) : 0;
+  if (!r || !mr || mr > r) return '';
+  return L(`المدير المباشر (${manager.level}) في درجة ${mr === r ? 'مساوية لـ' : 'أقل من'} ${level}. عادة المدير بيكون في درجة أعلى. تقدر تحفظ عادي.`, `The line manager (${manager.level}) is on ${mr === r ? 'the same grade as' : 'a lower grade than'} ${level}. A manager normally sits above their team. You can still save.`);
+}
+function gradeWarnings(list) {
+  return list.slice(0, 3).map(w => L(`${nm(w.manager)} (${w.manager.grade}) مش في درجة أعلى من ${nm(w.person)} (${w.person.grade})`, `${nm(w.manager)} (${w.manager.grade}) is not above ${nm(w.person)} (${w.person.grade}) on the grade scale`)).join(' · ') + (list.length > 3 ? ` +${list.length - 3}` : '') + '. ' + L('ده تنبيه بس، الحفظ تم.', 'This is only a warning; it is saved.');
 }
 function showActivation(code, act, person) { welcomeDialog(person || { code }, code, act); } // pages-setup.js: codes, welcome message, print, Slack, email
 
@@ -189,7 +217,7 @@ async function employeeView(el, id, self) {
       <div class="card"><h3>${L('رصيد الإجازات', 'Leave')}</h3><div class="grid g3"><div class="stat"><span class="v num">${lv.remaining}</span><span class="l">${L('متبقي', 'Remaining')}</span></div><div class="stat"><span class="v num">${lv.used}</span><span class="l">${L('مستخدم', 'Used')}</span></div><div class="stat"><span class="v num">${lv.entitlement}</span><span class="l">${L('الاستحقاق', 'Entitlement')}</span></div></div><div class="muted small" style="margin-top:8px">${L('مرضي', 'Sick')} ${lv.sick_used} · ${L('عارضة', 'Casual')} ${lv.casual_used}/${lv.casual_limit} · ${L('مدة الخدمة', 'Service')} ${lv.months_of_service} ${L('شهر', 'months')}</div></div>
       <div class="card"><h3>${L('بيانات شخصية', 'Personal')}</h3>${kv([[L('الرقم القومي', 'National ID'), e.national_id ? `<span class="num">${esc(e.national_id)}</span>` : ''], [L('تاريخ الميلاد', 'Birth date'), fmtDate(e.birth_date)], ])}<div id="pendingEmail"></div></div>
       <div class="card" id="contactsBox"></div>
-      ${self ? `<div class="card" id="notifBox"></div>` : ''}${(self || canEdit) ? `<div class="card" id="chgBox"></div>` : ''}
+      ${self ? `<div class="card" id="notifBox"></div>` : ''}${(self || canEdit) ? `<div class="card" id="chgBox"></div>` : ''}${j.history ? fileHistory(j.history) : ''}
       ${e.plan ? `<div class="card"><h3>${L('خطة العمولة والمكافأة', 'Commission and bonus plan')} ${e.custom_plan ? `<span class="chip info">${L('خاصة', 'Own plan')}</span>` : `<span class="chip">${L('خطة الوظيفة', 'Job template')}</span>`}</h3><p class="small">${planSentence(e.plan)}</p>
         ${e.plan.kpis.length ? `<div class="small">${L('المؤشرات', 'KPIs')}: ${e.plan.kpis.map(k => `${esc(k.key)} <b>${k.weight}%</b>`).join(' · ')}</div>` : ''}</div>` : ''}
       ${e.basic !== undefined ? `<div class="card"><h3>${L('الأجر', 'Pay')} <span class="chip">${L('سري', 'Confidential')}</span></h3>${kv([[L('الأساسي', 'Basic'), `<span class="num">${money(e.basic)}</span> ${t('egp')}`], [L('البدلات', 'Allowances'), `<span class="num">${money(e.allowances)}</span> ${t('egp')}`], [L('الإجمالي', 'Total'), `<b class="num">${money(+e.basic + +e.allowances)}</b> ${t('egp')}`], [L('الأجر التأميني', 'Insured wage'), `<span class="num">${money(e.insured_wage)}</span>`], [L('الحساب البنكي', 'Bank account'), `<span class="num">${esc(e.bank_account || '')}</span>`]])}</div>` : ''}</div>`;
@@ -220,6 +248,24 @@ async function employeeView(el, id, self) {
   bindSecurityButtons(e, () => employeeView(el, id, self));
 }
 
+/** The file history for HR and the CEO: how the person joined (through hiring, or added directly with the CEO's reason) and what changed since. */
+function fileHistory(rows) {
+  const how = { hiring: ['انضم من خلال التعيين (عرض اتقبل)', 'Joined through hiring (offer accepted)'], ceo: ['اتضاف مباشرة بواسطة المدير التنفيذي', 'Added directly by the CEO'],
+    window: ['اتضاف في فترة إدخال الموظفين الحاليين', 'Added while loading existing staff'], setup: ['اتضاف بحساب الإعداد', 'Added by the setup account'] };
+  const act = { candidate_converted: ['اتعمل موظف من ملف المرشح', 'Created from the candidate file'], employee_updated: ['الملف اتعدل', 'File updated'], activation_reset: ['كود تفعيل جديد', 'New activation code'],
+    offboarding_started: ['بداية إنهاء الخدمة', 'Offboarding started'], welcome_sent: ['رسالة الترحيب اتبعتت', 'Welcome message sent'], contract_end_set: ['تاريخ نهاية العقد', 'Contract end date set'] };
+  const line = r => {
+    let d = null; try { d = r.detail ? JSON.parse(r.detail) : null; } catch (x) { d = r.detail; }
+    let what = act[r.action] ? L(...act[r.action]) : r.action, extra = '';
+    if (r.action === 'employee_created') {
+      what = d && how[d.how] ? L(...how[d.how]) : L('اتضاف للنظام', 'Added to the system');
+      if (d && d.import) what += ' · ' + L('من ملف', 'from a file');
+      if (d && d.reason) extra = `<div class="small">${L('السبب', 'Reason')}: <b>${esc(d.reason)}</b></div>`;
+    } else if (r.action === 'employee_updated' && Array.isArray(d) && d.length) extra = `<div class="small muted">${d.map(esc).join(', ')}</div>`;
+    return `<div class="li"><div class="grow"><div class="t">${esc(what)}</div>${extra}<div class="s">${fmtDT(r.at)}${r.actor_code ? ' · ' + esc(L(r.actor_name_ar || r.actor_name, r.actor_name || r.actor_name_ar)) : ''}</div></div></div>`;
+  };
+  return `<div class="card" id="histBox"><h3>${L('تاريخ الملف', 'File history')}</h3>${rows.length ? rows.map(line).join('') : `<div class="muted small">${L('مفيش حاجة متسجلة لسه', 'Nothing recorded yet')}</div>`}</div>`;
+}
 function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : roleName(r); }
 
 /* ---------- issue a document ---------- */
@@ -245,17 +291,34 @@ async function issueDocDialog(emp) {
 }
 
 /* ---------- org chart ---------- */
-App.pages.org = async (el) => {
+App.pages.org = async (el, arg) => {
   setTitle(t('m_org'));
   const j = await get('org');
-  const kids = id => j.people.filter(p => (p.manager_id || null) == id);
-  const roots = j.people.filter(p => !p.manager_id || !j.people.some(x => x.id == p.manager_id));
+  const rank = p => gradeRankOf(p.level);
+  // siblings: the highest grade first, then by name
+  const bySeniority = (a, b) => rank(b) - rank(a) || String(nm(a)).localeCompare(String(nm(b)));
+  const kids = id => j.people.filter(p => (p.manager_id || null) == id).sort(bySeniority);
+  const roots = j.people.filter(p => !p.manager_id || !j.people.some(x => x.id == p.manager_id)).sort(bySeniority);
   const dir = App.lang === 'ar' ? 'rtl' : 'ltr';
+  const gname = code => { const l = (App.levels || []).find(x => x.code === code); return l ? L(l.title_ar, l.title) : ''; };
+  const gchip = p => p.level ? `<span class="ograde" title="${esc(gname(p.level))}">${esc(p.level)}</span>` : '';
+  const view = arg === 'grades' ? 'grades' : 'lines';
+  const tabs = `<div class="oview"><a class="btn sm ${view === 'lines' ? 'pri' : 'ghost'}" href="#/org">${L('حسب المدير المباشر', 'By line manager')}</a><a class="btn sm ${view === 'grades' ? 'pri' : 'ghost'}" href="#/org/grades">${L('حسب الدرجات', 'By grade')}</a>${(App.me.perms || []).includes('settings.manage') ? `<a class="btn sm ghost" href="#/settings/grades">${L('عدل الدرجات', 'Edit the grades')}</a>` : ''}</div>`;
+  if (view === 'grades') {
+    // one row per grade, the highest at the top: the structure the grades draw
+    const bands = [...(App.levels || [])].reverse().map(l => ({ code: l.code, title: L(l.title_ar, l.title), people: j.people.filter(p => p.level === l.code).sort(bySeniority) }));
+    const none = j.people.filter(p => !p.level || !gradeRankOf(p.level));
+    if (none.length) bands.push({ code: '', title: L('من غير درجة', 'No grade yet'), people: none });
+    const pnode = p => `<span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')}${p.dept || p.dept_ar ? ' · ' + esc(L(p.dept_ar, p.dept) || '') : ''}</div></span></span>`;
+    el.innerHTML = tabs + `<div class="card"><div class="gbands">${bands.filter(b => b.people.length).map(b => `<div class="gband"><div class="gh"><b class="num">${esc(b.code || '—')}</b><span>${esc(b.title)}</span><span class="num"> · ${b.people.length}</span></div><div class="gp">${b.people.map(pnode).join('')}</div></div>`).join('') || `<div class="empty">${L('مفيش حد لسه', 'Nobody yet')}</div>`}</div></div>`;
+    $$('[data-go]', el).forEach(n => n.onclick = () => location.hash = n.dataset.go);
+    return;
+  }
   // wide screens: a top down chart (the person at the top, their team in a row under them)
-  const box = p => `<li><span class="onode" dir="${dir}" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><b>${esc(nm(p))}</b><span class="s">${esc(p.title || '')}</span>${p.dept || p.dept_ar ? `<span class="d">${esc(L(p.dept_ar, p.dept) || '')}</span>` : ''}${kids(p.id).length ? `<span class="n">${kids(p.id).length} ${L('في الفريق', 'in the team')}</span>` : ''}</span>${kids(p.id).length ? `<ul>${kids(p.id).map(box).join('')}</ul>` : ''}</li>`;
+  const box = p => `<li><span class="onode" dir="${dir}" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><b>${esc(nm(p))}</b><span class="s">${esc(p.title || '')}</span>${gchip(p)}${p.dept || p.dept_ar ? `<span class="d">${esc(L(p.dept_ar, p.dept) || '')}</span>` : ''}${kids(p.id).length ? `<span class="n">${kids(p.id).length} ${L('في الفريق', 'in the team')}</span>` : ''}</span>${kids(p.id).length ? `<ul>${kids(p.id).map(box).join('')}</ul>` : ''}</li>`;
   // phones: the same tree as an indented list
-  const node = p => `<li><span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
-  el.innerHTML = `<div class="card ochart-wrap"><div class="ochart"><ul>${roots.map(box).join('')}</ul></div></div><div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
+  const node = p => `<li><span class="node" data-go="#/people/${p.id}"><span class="avatar">${esc(initials(p))}</span><span><div class="t">${esc(nm(p))} ${gchip(p)}</div><div class="s">${esc(p.title || '')} · ${esc(L(p.dept_ar, p.dept) || '')}</div></span></span>${kids(p.id).length ? `<ul>${kids(p.id).map(node).join('')}</ul>` : ''}</li>`;
+  el.innerHTML = tabs + `<div class="card ochart-wrap"><div class="ochart"><ul>${roots.map(box).join('')}</ul></div></div><div class="card org"><ul>${roots.map(node).join('')}</ul></div>`;
   $$('[data-go]', el).forEach(n => n.onclick = () => location.hash = n.dataset.go);
   const fit = () => { // shrink a wide chart to fit the screen (never below 60%); scroll sideways only past that
     const w = $('.ochart-wrap', el), c = $('.ochart', el); if (!w || !c || !w.offsetParent) return;
@@ -294,7 +357,7 @@ App.pages.settings = async (el) => {
   const [j, hj] = await Promise.all([get('settings'), get('holidays')]); const s = j.settings;
   const num = (sec, k, l) => `<label class="f">${l}<input class="i num" type="number" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k])}"></label>`;
   const txt = (sec, k, l, ty = 'text') => `<label class="f">${l}<input class="i" type="${ty}" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k] ?? '')}"></label>`;
-  el.innerHTML = `<div class="grid g2" id="rulesBox"></div><div class="grid g2" id="apprBox" style="margin-top:16px"></div><div class="grid g2" id="penBox" style="margin-top:16px"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
+  el.innerHTML = `<div class="grid g2" id="hireBox" style="margin-bottom:16px"></div><div class="grid g2" id="rulesBox"></div><div class="grid g2" id="apprBox" style="margin-top:16px"></div><div class="grid g2" id="penBox" style="margin-top:16px"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
     <div class="card"><h3>${L('بيانات الشركة', 'Company')}</h3><div class="form two">${txt('company', 'legal_name_ar', L('الاسم القانوني بالعربي', 'Legal name (Arabic)'))}${txt('company', 'legal_name', L('الاسم القانوني بالإنجليزي', 'Legal name (English)'))}${txt('company', 'commercial_register', L('السجل التجاري', 'Commercial register'))}${txt('company', 'city_ar', L('المدينة', 'City'))}<label class="f full">${L('العنوان', 'Address')}<input class="i" data-sec="company" data-k="address_ar" value="${esc(s.company.address_ar || '')}"></label></div><button class="btn pri" data-save="company" style="margin-top:12px">${t('save')}</button></div>
     <div class="card"><h3>${L('الحضور', 'Attendance')}</h3><div class="form two">${num('attendance', 'remind_before_min', L('تذكير قبل الشيفت (دقيقة)', 'Remind before shift (min)'))}${num('attendance', 'remind_after_min', L('تذكير بعد البداية (دقيقة)', 'Remind after start (min)'))}${num('attendance', 'final_remind_min', L('تذكير أخير وإبلاغ المدير (دقيقة)', 'Final reminder + manager (min)'))}${num('attendance', 'checkout_remind_min', L('تذكير الانصراف (دقيقة)', 'Checkout reminder (min)'))}
       <label class="f full">${L('تاريخ بداية احتساب الحضور (الرئيس التنفيذي بيحدده). قبله مفيش غياب ولا تأخير بيتحسب', 'Go live date for attendance (set by the CEO). Before it no absence or lateness counts')}<input class="i" type="date" data-sec="attendance" data-k="go_live" value="${esc(s.attendance.go_live || '')}" ${App.me.role === 'ceo' ? '' : 'disabled'}>${s.attendance.go_live ? '' : `<span class="chip warn" style="margin-top:6px;white-space:normal">${L('لسه متحددش: مفيش يوم بيتحسب', 'Not set yet: no day counts')}</span>`}</label>
@@ -322,7 +385,7 @@ App.pages.settings = async (el) => {
     try { await api('settingsSave', { key: sec, value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); }
   });
   $('#saveChains').onclick = async () => { const v = {}; $$('[data-chain]', el).forEach(i => v[i.dataset.chain] = i.value.split(',').map(x => x.trim()).filter(Boolean)); try { await api('settingsSave', { key: 'chains', value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
-  rulesSettings($('#rulesBox'), s); penaltiesSettings($('#penBox'), s); structureSettings($('#structBox'), s); approvalRulesCard($('#apprBox')).catch(fail);
+  hireSettings($('#hireBox'), s).catch(fail); rulesSettings($('#rulesBox'), s); penaltiesSettings($('#penBox'), s); structureSettings($('#structBox'), s); approvalRulesCard($('#apprBox')).catch(fail);
   $('#slackTest') && ($('#slackTest').onclick = async () => { try { await api('slackTest', {}); toast(L('اتبعتت. شوف Slack', 'Sent. Check Slack')); } catch (e) { fail(e); } });
   $('#hadd').onclick = async () => { try { await api('holidaySave', { day: $('#hd').value, name_ar: $('#hn').value, name: $('#hn').value }); App.go(); } catch (e) { fail(e); } };
   $$('[data-hdel]', el).forEach(b => b.onclick = async () => { await api('holidayDelete', { id: b.dataset.hdel }).catch(fail); App.go(); });

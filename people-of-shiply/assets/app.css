@@ -631,3 +631,16 @@ body.lead-dragging,body.lead-dragging *{cursor:grabbing!important;user-select:no
 .hpref .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
 @media(max-width:620px){.hprefs{grid-template-columns:1fr}.hswitch a{padding:5px 10px;font-size:13px}}
 @media(max-width:560px){.tpills{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tpills .tpill:only-child,.tpills .tpill:nth-child(3):last-child{grid-column:1/-1}.tpill{padding:8px 10px;gap:8px}.tpill .ico{width:30px;height:30px}.tpill b{font-size:13px}.tstrip{padding:10px}}
+
+/* grades on the org chart, and the chart by grade bands */
+.ograde{display:inline-block;font-size:11px;font-weight:700;background:#eef2ff;color:#2b3a8f;border-radius:999px;padding:1px 8px;margin-top:2px}
+.oview{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.gbands{display:flex;flex-direction:column;gap:10px}
+.gband{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.gband:first-child{border-top:0}
+.gband .gh{flex:0 0 130px;min-width:0}.gband .gh b{display:block}.gband .gh span{font-size:12px;color:var(--muted)}
+.gband .gp{display:flex;flex-wrap:wrap;gap:8px;flex:1;min-width:0}
+.gband .node{display:inline-flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:6px 10px;box-shadow:var(--shadow);cursor:pointer;max-width:100%}
+.gband .node .t{font-weight:700;font-size:13px}.gband .node .s{font-size:12px;color:var(--muted)}
+@media (max-width:620px){.gband{flex-direction:column;gap:6px}.gband .gh{flex:none}}
+.gwarn{margin-top:6px}

@@ -8,6 +8,50 @@ declare(strict_types=1);
 function jobTitle(?string $key): ?array { foreach (setting('job_titles') ?? [] as $t) if ($t['key'] === $key) return $t; return null; }
 function gradeInfo(?string $code): ?array { foreach (setting('levels') ?? [] as $l) if ($l['code'] === $code) return $l; return null; }
 function gradeRank(?string $code): int { foreach (setting('levels') ?? [] as $i => $l) if ($l['code'] === $code) return $i + 1; return 0; }
+/** The grade scale as saved from Settings: G1 to G10 always stay (more may be added), codes are unique, each has a name,
+    and a pay band from is never above its band to. Sorted from G1 up, which is the order gradeRank() reads. */
+function cleanLevels($v): array {
+  if (!is_array($v) || !array_is_list($v)) fail('bad_value');
+  $out = []; $seen = [];
+  foreach ($v as $l) {
+    if (!is_array($l)) fail('bad_value');
+    $code = strtoupper(trim((string) ($l['code'] ?? ''))); if ($code === '') continue;
+    if (!preg_match('/^[A-Z][A-Z0-9]{0,5}$/', $code) || isset($seen[$code])) fail('bad_grade_code');
+    $seen[$code] = true;
+    $row = ['code' => $code];
+    foreach (['title' => 80, 'title_ar' => 80, 'meaning' => 400, 'meaning_ar' => 400] as $k => $max) $row[$k] = mb_substr(trim((string) ($l[$k] ?? '')), 0, $max);
+    if ($row['title'] === '' && $row['title_ar'] === '') fail('missing_grade_name');
+    foreach (['band_min', 'band_max'] as $k) {
+      $x = $l[$k] ?? null;
+      if ($x === null || $x === '') { $row[$k] = null; continue; }
+      if (!is_numeric($x) || (float) $x < 0) fail('bad_band');
+      $row[$k] = (float) $x == (int) $x ? (int) $x : round((float) $x, 2);
+    }
+    if ($row['band_min'] !== null && $row['band_max'] !== null && $row['band_min'] > $row['band_max']) fail('bad_band');
+    $out[] = $row;
+  }
+  for ($i = 1; $i <= 10; $i++) if (!isset($seen['G' . $i])) fail('grades_g1_g10');
+  $num = fn($c) => preg_match('/^G(\d+)$/', $c, $m) ? (int) $m[1] : 1000;
+  usort($out, fn($a, $b) => $num($a['code']) <=> $num($b['code']) ?: strcmp($a['code'], $b['code']));
+  return $out;
+}
+/** One time on an existing company: the management grades G7 to G10 get their names where they are empty (drafts the CEO can edit). */
+function fillManagementGrades(): void {
+  $def = [];
+  foreach (defaultSettings()['levels'] as $l) if (in_array($l['code'], ['G7', 'G8', 'G9', 'G10'], true)) $def[$l['code']] = $l;
+  $lv = setting('levels') ?: [];
+  $have = array_column($lv, 'code');
+  foreach ($lv as &$l) {
+    $d = $def[$l['code'] ?? ''] ?? null; if (!$d) continue;
+    if (($l['title'] ?? '') === 'Head') $l['title'] = $d['title']; // the earlier draft name of G7
+    foreach (['title', 'title_ar', 'meaning', 'meaning_ar'] as $k) if (trim((string) ($l[$k] ?? '')) === '') $l[$k] = $d[$k];
+  }
+  unset($l);
+  foreach ($def as $c => $d) if (!in_array($c, $have, true)) $lv[] = $d;
+  try { $lv = cleanLevels($lv); } catch (Throwable $e) { /* a scale that cannot be read is left as it is */ }
+  setSetting('levels', $lv);
+  setSetting('grades_mgmt_v', 1);
+}
 /** The person's work pattern: from their own setting, else their job title, else the office pattern. */
 function scheduleOf(array $e): array {
   $all = setting('schedules') ?? [];

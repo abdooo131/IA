@@ -34,6 +34,82 @@ function a_employee(): array {
     'acked' => val('SELECT acked_at FROM policy_acks WHERE policy_id = ? AND version = ? AND employee_id = ?', [$p['id'], $p['version'], $e['id']])],
     all('SELECT * FROM policies WHERE active = 1 ORDER BY id'));
   $out['attendance'] = attSummary((int) $e['id'], date('Y-m'));
+  // the file history (how they joined, with the CEO's reason when added directly, and later changes): HR and the CEO
+  if ((int) $e['id'] !== (int) $u['id'] && can($u, 'people.edit'))
+    $out['history'] = all("SELECT a.at, a.action, a.detail, a.actor_id, x.code AS actor_code, x.name AS actor_name, x.name_ar AS actor_name_ar FROM audit a LEFT JOIN employees x ON x.id = a.actor_id
+      WHERE a.target = ? AND a.action IN ('employee_created', 'candidate_converted', 'employee_updated', 'activation_reset', 'offboarding_started', 'welcome_sent', 'contract_end_set') ORDER BY a.id DESC LIMIT 40", [(string) $e['code']]);
+  return $out;
+}
+
+/* ---------- every new person comes through hiring ---------- */
+/** The "Loading existing staff" window the CEO opens for go live: until its end date (included) HR may add and import people directly. */
+function loadingWindow(): array {
+  $w = setting('loading_window') ?: [];
+  $until = $w['until'] ?? null;
+  return ['until' => $until, 'open' => $until !== null && $until >= today(), 'opened_by' => $w['opened_by'] ?? null, 'opened_at' => $w['opened_at'] ?? null, 'ever' => !empty($w['opened_at'])];
+}
+/** Set while a hired candidate becomes an employee (a_candidateConvert): that is the normal way in, so no direct add rule applies. */
+function hiringPath(?array $set = null, bool $clear = false): ?array {
+  static $v = null;
+  if ($clear) $v = null; elseif ($set !== null) $v = $set;
+  return $v;
+}
+/** How $u may add a person without a job opening: 'ceo'; 'setup' (the setup account, or anyone before a CEO exists: the CEO only);
+    'window' (HR while the loading window is open); '' (only through hiring). */
+function directAddMode(array $u): string {
+  if (!can($u, 'people.edit')) return '';
+  if ($u['role'] === 'ceo') return 'ceo';
+  if (function_exists('isSetupAccount') && isSetupAccount($u)) return 'setup';
+  if (!(int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo'")) return 'setup';
+  if ($u['role'] === 'hr' && loadingWindow()['open']) return 'window';
+  return '';
+}
+/** Refuses a direct add that does not follow the rule; returns what goes in the audit log (how, and the CEO's reason). */
+function directAddCheck(array $u, string $role, string $reason): array {
+  $mode = directAddMode($u);
+  if ($mode === '') fail('hire_through_opening', 403);
+  if ($mode === 'setup' && $role !== 'ceo') fail('setup_adds_ceo_only', 403);
+  // outside the loading window the CEO says why this person skips the hiring cycle
+  if ($mode === 'ceo' && $reason === '' && !loadingWindow()['open']) fail('missing_reason');
+  return ['how' => $mode === 'ceo' && loadingWindow()['open'] && $reason === '' ? 'window' : $mode] + ($reason !== '' ? ['reason' => $reason] : []);
+}
+/** GET: the window and what this person may do. POST (CEO): open it until a date, or close it. */
+function a_loadingWindow(): array {
+  $u = requireUser(); need(can($u, 'people.edit') || can($u, 'settings.manage'));
+  $w = loadingWindow();
+  $by = $w['opened_by'] ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [(int) $w['opened_by']]) : null;
+  return ['window' => $w + ['opened_by_person' => $by], 'mode' => directAddMode($u)];
+}
+function a_loadingWindowSave(): array {
+  $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
+  $until = str('until', 10);
+  if ($until === '') {
+    $was = loadingWindow();
+    setSetting('loading_window', ['until' => null, 'opened_by' => $was['opened_by'], 'opened_at' => $was['opened_at'], 'closed_at' => now()]);
+    audit('loading_window_closed', '');
+    return ['window' => loadingWindow()];
+  }
+  if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $until) || $until < today() || $until > date('Y-m-d', strtotime('+180 days'))) fail('bad_date');
+  setSetting('loading_window', ['until' => $until, 'opened_by' => (int) $u['id'], 'opened_at' => now()]);
+  audit('loading_window_opened', $until);
+  notifyRole('hr', tx('You can load the existing staff until ' . $until, 'تقدر تدخل الموظفين الحاليين لحد ' . $until),
+    tx('The CEO opened the window for adding the people who already work here, one by one or from a file. After that date new people join through a job opening.',
+       'المدير التنفيذي فتح الفترة لإدخال الناس اللي شغالين فعلا، واحد واحد أو من ملف. بعد التاريخ ده الناس الجديدة بتيجي من خلال وظيفة مفتوحة.'), '#/import');
+  return ['window' => loadingWindow()];
+}
+/** Grade checks around a person: their line manager should sit above them, and they above their own team. Warnings, never a block. */
+function gradeWarnings(int $id): array {
+  $e = employeeRow($id); $out = [];
+  $r = gradeRank($e['level'] ?? null); if (!$r) return [];
+  $p = fn($x) => ['id' => (int) $x['id'], 'code' => $x['code'], 'name' => $x['name'], 'name_ar' => $x['name_ar'], 'grade' => $x['level']];
+  if ($e['manager_id'] && ($m = one('SELECT id, code, name, name_ar, level FROM employees WHERE id = ?', [$e['manager_id']]))) {
+    $mr = gradeRank($m['level'] ?? null);
+    if ($mr && $mr <= $r) $out[] = ['kind' => 'manager', 'person' => $p($e), 'manager' => $p($m)];
+  }
+  foreach (all("SELECT id, code, name, name_ar, level FROM employees WHERE manager_id = ? AND status != 'left'", [$id]) as $k) {
+    $kr = gradeRank($k['level'] ?? null);
+    if ($kr && $kr >= $r) $out[] = ['kind' => 'report', 'person' => $p($k), 'manager' => $p($e)];
+  }
   return $out;
 }
 
@@ -106,6 +182,7 @@ function a_employeeSave(): array {
   if ($old && isPrivilegedRole((string) $old['role']) && isset($row['role']) && $row['role'] !== $old['role'] && $u['role'] !== 'ceo') fail('ceo_only', 403);
   // your own record: only your contact details (everything else goes through HR or the CEO)
   if ($id && $id == $u['id']) $row = array_intersect_key($row, array_flip(['email', 'mobile', 'address', 'emergency_contact', 'name', 'name_ar']));
+  if (array_key_exists('code', $row) && trim((string) $row['code']) === '') unset($row['code']); // left empty: the system gives the next code (a new person) or keeps it (an edit)
   if (isset($row['code'])) {
     $row['code'] = strtoupper($row['code']);
     if (!preg_match('/^[A-Z0-9-]{2,20}$/', $row['code'])) fail('bad_code');
@@ -141,8 +218,12 @@ function a_employeeSave(): array {
     if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', tx('Profile change: ' . nameEn($old), 'تعديل في ملف: ' . nameAr($old)), tx('Changed by ' . nameEn($u) . ': ' . implode(', ', $watch), 'عدله ' . $who . ': ' . implode('، ', $watch)), '#/people/' . $id);
     foreach (['role' => ['your role in the system', 'دورك في النظام'], 'basic' => ['your basic pay', 'مرتبك الأساسي'], 'carried_leave' => ['your leave balance', 'رصيد إجازاتك'], 'level' => ['your grade', 'درجتك'], 'job_key' => ['your job', 'وظيفتك'], 'manager_id' => ['your line manager', 'مديرك المباشر']] as $k => $label)
       if (in_array($k, $changed, true)) notify($id, tx('An update on your file: ' . $label[0], 'تحديث في ملفك: ' . $label[1]), tx('Updated by ' . nameEn($u), 'اتعدل بواسطة ' . $who), '#/me');
-    return ['id' => $id] + ($dupes ? ['duplicates' => $dupes] : []);
+    $gw = array_intersect($changed, ['level', 'manager_id', 'job_key']) ? gradeWarnings($id) : [];
+    return ['id' => $id] + ($dupes ? ['duplicates' => $dupes] : []) + ($gw ? ['grade_warnings' => $gw] : []);
   }
+  // every new person comes through hiring (job opening, candidate, offer accepted); only the CEO adds someone directly,
+  // the setup account adds the CEO, and HR adds people only while the CEO has the "Loading existing staff" window open
+  $how = hiringPath() ?? directAddCheck($u, (string) ($row['role'] ?? 'employee'), str('reason', 300));
   if (empty($row['code'])) $row['code'] = nextEmployeeCode(); // the system gives the code; HR can still type one
   foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);
   $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
@@ -158,11 +239,12 @@ function a_employeeSave(): array {
   $newId = insert('employees', $row);
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
   if (!in_array($row['role'], ['ceo', 'legal'], true)) createChecklist('onboarding', $newId, $row['hire_date']);
-  audit('employee_created', $row['code']);
+  audit('employee_created', $row['code'], $how);
   if ($u['role'] !== 'ceo' && $row['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
   if (!empty($row['manager_id'])) notify((int) $row['manager_id'], tx('Someone new is joining your team: ' . nameEn($row), 'زميل جديد في فريقك: ' . nameAr($row)), tx('Starts on ' . $row['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $row['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $newId);
   $dupes = !empty($row['mobile']) ? mobileDuplicates((string) $row['mobile'], $newId) : [];
-  return ['id' => $newId, 'activation_code' => $row['activation_code']] + ($dupes ? ['duplicates' => $dupes] : []);
+  $gw = gradeWarnings($newId);
+  return ['id' => $newId, 'code' => $row['code'], 'activation_code' => $row['activation_code']] + ($dupes ? ['duplicates' => $dupes] : []) + ($gw ? ['grade_warnings' => $gw] : []);
 }
 
 function a_employeeActivation(): array {
@@ -255,6 +337,6 @@ function a_departmentSave(): array {
 
 function a_org(): array {
   requireUser();
-  return ['people' => all("SELECT e.id, e.code, e.name, e.name_ar, e.title, e.manager_id, e.status, d.name AS dept, d.name_ar AS dept_ar FROM employees e
+  return ['people' => all("SELECT e.id, e.code, e.name, e.name_ar, e.title, e.level, e.manager_id, e.status, d.name AS dept, d.name_ar AS dept_ar FROM employees e
     LEFT JOIN departments d ON d.id = e.department_id WHERE e.status != 'left' AND e.role != 'legal' ORDER BY e.code")];
 }
