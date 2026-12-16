@@ -56,12 +56,22 @@ async function startLine() {
 /* ---------- Home: the app tiles ---------- */
 App.pages.home = async (el) => {
   setTitle(t('m_home'));
-  const [, st] = await Promise.all([navLoad(), startLine()]);
-  if (!el.isConnected) return;
-  // the setup account is not a person: its Home is only its setup steps (each step opens its page) until the CEO is added
-  if (st.setup && st.setup.setup_account && typeof setupCard === 'function') { el.innerHTML = '<div class="home-apps" id="setupHome"></div>'; await setupCard($('#setupHome', el)); return; }
+  // the setup account is not a person: its Home is only its setup steps (each step opens its page) until the CEO is added.
+  // It is asked before anything is drawn, so no tile ever shows and then goes.
+  if (App.me.code === 'ADMIN' && typeof setupCard === 'function') {
+    const s = await get('setup').catch(() => null);
+    if (!el.isConnected) return;
+    if (s && s.setup_account) { el.innerHTML = '<div class="home-apps" id="setupHome"></div>'; await setupCard($('#setupHome', el)); return; }
+  }
+  // the tiles are drawn at once (the last known badges, if any); the badges and the Getting started line then fill in place,
+  // in a slot that keeps its height, so nothing jumps on a slow network
   const gs = navGroups();
-  el.innerHTML = `<div class="home-apps">${st.html}<div class="tiles" id="appTiles">${gs.map(g => appTile('#/apps/' + g.k, g.k, 'g:' + g.k, g.ic, g.label, navGroupCount(g))).join('')}</div></div>`;
+  el.innerHTML = `<div class="home-apps"><div class="start-slot" id="startSlot"></div><div class="tiles" id="appTiles">${gs.map(g => appTile('#/apps/' + g.k, g.k, 'g:' + g.k, g.ic, g.label, navGroupCount(g))).join('')}</div></div>`;
+  const [, st] = await Promise.all([navLoad(), startLine()]);
+  if (!el.isConnected || !$('#appTiles', el)) return;
+  navPaint();
+  const slot = $('#startSlot', el); if (slot && st.html) slot.innerHTML = st.html;
+  $('.home-apps', el).dataset.ready = '1';
 };
 
 /* ---------- an app: its pages as small tiles ---------- */
@@ -69,9 +79,9 @@ App.pages.apps = async (el, arg) => {
   const g = navGroups().find(x => x.k === arg);
   if (!g) { location.replace('#/home'); return; }
   setTitle(g.label);
-  await navLoad();
-  if (!el.isConnected) return;
   el.innerHTML = `<div class="home-apps"><div class="tiles small" id="pageTiles">${g.pages.map(p => appTile('#/' + p.k, p.k, p.k, p.ic, p.label, navCount(p.k), true)).join('')}</div></div>`;
+  await navLoad();
+  if (el.isConnected && $('#pageTiles', el)) { navPaint(); $('.home-apps', el).dataset.ready = '1'; }
 };
 
 /* ---------- Getting started: the full list, out of the way of Home ---------- */
