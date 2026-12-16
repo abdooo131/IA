@@ -95,7 +95,9 @@ function seedDemo(): void {
     'warning_id' => insert('warnings', ['employee_id' => $hub['id'], 'step' => 'verbal', 'reason' => $c1['number'] . ': late opening of the hub twice in one week (demo).', 'issued_by' => $ceo, 'issued_at' => now(), 'status' => 'active', 'expires_on' => date('Y-m-d', strtotime('+6 months'))])]);
   openCaseFor($hub, 'shortage', ['amount' => 350, 'day' => date('Y-m-d', strtotime('-2 days')), 'report' => 'The evening COD handover was 350 EGP short against the reconciliation sheet (demo).', 'evidence' => 'Reconciliation sheet (demo)'], $hr);
   if (function_exists('hrplusSeed')) hrplusSeed(); // invented custody, training, contracts and candidates
-  if (function_exists('legalSeed')) legalSeed();
-  if (function_exists('recruitSeed')) recruitSeed(); // invented applicants from the careers page, interviews and one offer letter sent // approved starter contract templates, the demo lawyer S-011, three outside contracts
+  if (function_exists('contactsSeed')) contactsSeed(); // invented mobiles, personal emails and emergency contacts (S-008 left without, as a new joiner)
+  if (function_exists('custodySeed')) custodySeed();   // phone numbers on the company phone and SIM, receipts, one signed scan placeholder, one repaired issue
+  if (function_exists('legalSeed')) legalSeed(); // approved starter contract templates, the demo lawyer S-011, three outside contracts
+  if (function_exists('recruitSeed')) recruitSeed(); // invented applicants from the careers page, interviews and one offer letter sent
   unset($_SESSION['uid']);
 }

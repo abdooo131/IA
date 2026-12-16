@@ -21,7 +21,7 @@ function a_profileSave(): array {
   foreach (SELF_FIELDS as $k) {
     if (!array_key_exists($k, $in)) continue;
     $v = trim(mb_substr((string) $in[$k], 0, $k === 'address' ? 300 : 200));
-    if ($k === 'mobile') { $v = cleanDigits($v); if ($v !== '' && !preg_match('/^\+?[0-9 ]{8,16}$/', $v)) fail('bad_phone'); if ($v === '') fail('missing_mobile'); }
+    if ($k === 'mobile') { if ($v === '') fail('missing_mobile'); $v = normPhone($v); if ($v === null) fail('bad_phone'); } // an Egyptian mobile, kept as 01xxxxxxxxx
     if ($k === 'email') { $v = strtolower($v); if ($v === '' || $v === strtolower((string) $u['email'])) continue; if (!filter_var($v, FILTER_VALIDATE_EMAIL)) fail('bad_email'); }
     if ($k === 'emergency_contact') $v = cleanDigits($v);
     if ($v === (string) ($u[$k] ?? '')) continue;

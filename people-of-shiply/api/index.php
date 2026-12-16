@@ -110,10 +110,17 @@ $ROUTES = [
   'interviewSave' => ['a_interviewSave', true, true], 'interviewCancel' => ['a_interviewCancel', true, true], 'myInterviews' => ['a_myInterviews', true, false], 'interviewFeedback' => ['a_interviewFeedback', true, true],
   'offerPreview' => ['a_offerPreview', true, true], 'offerSend' => ['a_offerSend', true, true], 'offerWithdraw' => ['a_offerWithdraw', true, true], 'offerLetter' => ['a_offerLetter', true, false],
   'candidateMessage' => ['a_candidateMessage', true, true],
+  // contact details and emergency contacts (modules/contacts.php); custody receipts, register and issues (modules/custody.php)
+  'contacts' => ['a_contacts', true, false], 'contactsSave' => ['a_contactsSave', true, true], 'emergencySave' => ['a_emergencySave', true, true], 'emergencyDelete' => ['a_emergencyDelete', true, true],
+  'contactsMissing' => ['a_contactsMissing', true, false], 'directory' => ['a_directory', true, false],
+  'assetFind' => ['a_assetFind', true, false], 'custodyPerson' => ['a_custodyPerson', true, false], 'custodyGive' => ['a_custodyGive', true, true], 'custodyReceipt' => ['a_custodyReceipt', true, false],
+  'custodyScanUpload' => ['a_custodyScanUpload', true, true], 'custodyScan' => ['a_custodyScan', true, false], 'custodyTerms' => ['a_custodyTerms', true, false], 'custodyTermsSave' => ['a_custodyTermsSave', true, true],
+  'assetsCsv' => ['a_assetsCsv', true, false], 'assetHistory' => ['a_assetHistory', true, false], 'assetIssueSave' => ['a_assetIssueSave', true, true], 'assetIssueFile' => ['a_assetIssueFile', true, false],
+  'assetIssueDecide' => ['a_assetIssueDecide', true, true],
 ];
 
 try {
-  $schemaV = 22;
+  $schemaV = 23;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();

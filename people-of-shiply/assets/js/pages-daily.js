@@ -128,6 +128,8 @@ App.pages.import = async (el) => {
         <div><b>contract_type</b>: <code>full_time</code>, <code>part_time</code>, <code>temporary</code> · <b>gender</b>: <code>male</code>, <code>female</code> · <b>field_work</b>, <b>track_attendance</b>: <code>1</code> ${L('أو', 'or')} <code>0</code></div>
         <div><b>${L('التواريخ', 'Dates')}</b>: 2026-01-31 ${L('أو', 'or')} 31/01/2026 · <b>shift_start</b>, <b>shift_end</b>: 09:00 · <b>manager_code</b>: ${L('كود المدير (موجود أو في نفس الملف)', 'the manager\'s code (already added or in the same file)')}</div>
         <div><b>job_key</b>: ${(App.jobs || []).map(x => `<code>${esc(x.key)}</code> ${esc(L(x.title_ar, x.title))}`).join(' · ')}</div>
+        <div><b>mobile</b>, <b>mobile2</b>, <b>whatsapp</b>: ${L('موبايل مصري زي 01012345678 (بيقبل +20 والأرقام العربي)', 'an Egyptian mobile like 01012345678 (+20 and Arabic digits are fine)')} · <b>personal_email</b> · <b>email</b>: ${L('إيميل الشغل', 'the work email')}</div>
+        <div><b>emergency_name</b>, <b>emergency_relation</b> (<code>father</code>, <code>mother</code>, <code>spouse</code>, <code>brother</code>, <code>sister</code>, <code>friend</code>, <code>other</code>), <b>emergency_phone</b>: ${L('أول رقم طوارئ، والباقي من ملف الزميل', 'the first emergency contact; more can be added on the person\'s file')}</div>
       </div></details>
     <div id="impOut"></div>`;
   try { const dj = await get('departments'); const box = $('details .small', el); if (box) box.children[2].innerHTML = `<b>department</b>: ${dj.departments.map(d => esc(L(d.name_ar || d.name, d.name))).join(', ') || L('ضيف الإدارات الأول (الموظفين، الإدارات)', 'add the departments first (People, Departments)')}`; } catch (e) { }
