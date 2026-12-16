@@ -180,6 +180,7 @@ async function importDone(box, r) {
 
 /* ---------- check in flags for HR and managers ---------- */
 async function flagsCard(el) {
+  if (!App.me.is_manager && !(App.me.perms || []).includes('attendance.all')) return;
   const j = await get('attFlags').catch(() => null); if (!j) return;
   const box = document.createElement('div');
   box.innerHTML = `<div class="sec"><h2>${L('حضور محتاج نظرة', 'Check ins to look at')} <span class="muted small">${L('آخر 7 أيام', 'last 7 days')}</span></h2></div>
