@@ -220,6 +220,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: The Next policy button moved into the hub policy reader, so after agreeing to one policy a person goes straight to the next one waiting (or back to the hub when all are read). Hub, daily and HR extras screen tests pass.
 * 2026-12-16: Daily polish pass (sections 2, 3, 4, 10, 12): bulk import of people, rest days and rotas, field check in trust flags, camera only selfie, check in without signal, notices in each reader's language, automated emails with CEO rules and stop links, one "For you to do" list, CEO pulse tiles, payroll comparison and approval screen, "My work" rename and phone polish. Tested with 110 API checks and a browser walk of every role on desktop and phone in English and Arabic. Liveness and real phone tests still open.
 * 2026-12-16: Policy library and knowledge hub built and tested (section 8): policy categories and 55 placeholders for the 54 Shiply policies and the research list, draft, review and publish with pending changes, hide, publish right for the CEO, named people audience, full history, and the private Help and resources hub with guides, questions and who to ask.
 * 2026-12-16: Phone alerts (web push) built and tested (section 12), on the CEO's request that staff get alerts on the phones they install the app on. Seeing it on a real phone waits for the keys on the live server.

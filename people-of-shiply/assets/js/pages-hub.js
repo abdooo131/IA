@@ -167,6 +167,10 @@ function bothLangs(o, k) {
   const second = first === mine && other && String(other).trim() ? other : '';
   return { first, second, dir2: App.lang === 'en' ? 'rtl' : 'ltr' };
 }
+function polNextLink(j, p) { // the next policy still waiting for this person, or home when all are read
+  const next = j.policies.find(x => !x.my_ack && x.id !== p.id);
+  return `<div style="margin-top:14px;text-align:end"><a id="polNext" class="btn ${p.my_ack ? 'pri' : 'ghost'} sm" href="${next ? '#/hub/policy/' + next.id : '#/hub'}">${next ? L('السياسة اللي بعدها', 'Next policy') + ': ' + esc(tx(next, 'title')) : L('خلصت كل السياسات، ارجع للمركز', 'All read, back to the hub')} ${App.lang === 'en' ? '→' : '←'}</a></div>`;
+}
 function hubPolicy(el, j, id) {
   const p = j.policies.find(x => x.id === id);
   if (!p) {
@@ -189,6 +193,7 @@ function hubPolicy(el, j, id) {
       ${b.second ? `<button class="btn ghost sm" id="otherLang" style="margin-top:6px">${App.lang === 'en' ? 'اقرا بالعربي' : 'Read in English'}</button><div id="polOther" class="hidden" dir="${b.dir2}" style="margin-top:10px">${richHTML(b.second)}</div>` : ''}
       <div class="hb-ack">${p.my_ack ? `<span class="chip good" style="font-size:14px;padding:6px 12px">✓ ${L('وافقت عليها', 'You agreed')} ${fmtDT(p.my_ack)}</span><div class="grow muted small">${L('لو السياسة اتغيرت هنطلب منك تقرا النسخة الجديدة.', 'If the policy changes we will ask you to read the new version.')}</div>`
         : `<div class="grow"><b>${L('خلصت قراية؟', 'Finished reading?')}</b><div class="muted small">${L('موافقتك بتتسجل على النسخة دي بالظبط.', 'Your agreement is recorded against this exact version.')}</div></div><button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}</div>
+    ${polNextLink(j, p)}
     </article></div>`;
   $('#otherLang') && $('#otherLang').addEventListener('click', () => $('#polOther').classList.toggle('hidden'));
   $('#ack') && $('#ack').addEventListener('click', async e => { busy(e.target, true); try { await api('policyAck', { id: p.id }); toast(L('شكرا، اتسجلت موافقتك', 'Thanks, your agreement is recorded')); App.refreshBadges(); App.go(); } catch (er) { fail(er); busy(e.target, false); } });

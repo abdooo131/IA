@@ -245,20 +245,7 @@ async function mailMineCard(el) {
 }
 
 /* ---------- policies: after agreeing, go straight to the next one waiting ---------- */
-{
-  const page = App.pages.policies;
-  App.pages.policies = async (el, arg) => {
-    await page(el, arg);
-    if (!arg || !/^\d+$/.test(arg)) return;
-    const j = await get('policies').catch(() => null); if (!j) return;
-    const next = j.policies.find(p => p.applies && !p.my_ack && String(p.id) !== String(arg));
-    const row = $('.card .row:last-child', el); if (!row || $('#polNext', el)) return;
-    const a = document.createElement('a'); a.id = 'polNext'; a.className = 'btn ' + (next ? 'pri' : 'ghost');
-    a.href = next ? '#/policies/' + next.id : '#/home';
-    a.textContent = next ? L('السياسة اللي بعدها ←', 'Next policy to read →') : L('خلصت كله، رجوع للرئيسية', 'All read. Back home');
-    if (next || j.policies.every(p => !p.applies || p.my_ack)) row.appendChild(a);
-  };
-}
+/* the Next policy link now lives in the hub reader (pages-hub.js polNextLink) */
 
 /* ---------- send what was recorded without signal ---------- */
 setInterval(() => { if (typeof OffQ !== 'undefined') OffQ.flush(); }, 60000);
