@@ -31,6 +31,8 @@ rsync -a --delete --exclude config.php --exclude 'data/' "$SRC"/ "$APP"/
 chown -R root:root "$APP"
 chown -R www-data:www-data "$APP/data"
 chmod 750 "$APP/data"
+# the chown above also hits a config.php kept from an earlier run: the web server must still read it
+[ -f "$APP/config.php" ] && { chown root:www-data "$APP/config.php"; chmod 640 "$APP/config.php"; }
 
 echo "== 3/8 Database"
 if [ ! -f /root/.people_db_pass ]; then (umask 077; openssl rand -hex 24 > /root/.people_db_pass); fi
