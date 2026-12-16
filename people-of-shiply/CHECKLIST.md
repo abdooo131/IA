@@ -39,6 +39,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟨 Login lockout works per code and IP; one office IP can lock a colleague out. Needs per account lockout with unlock.
 * 🟨 Security headers (CSP, frame and HSTS) on the server: not set yet.
 * ⬜ National ID and bank account encrypted in the database.
+* 🟦 Dates on screens use the phone's local date, not UTC.
+* 🟦 Month arithmetic stops at the month end (hired 30 November: probation ends 28 February).
 
 ## 2. Look, language and tone
 
@@ -69,14 +71,15 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Check in with selfie and site location; field staff anywhere.
 * 🟦 Grace 15 minutes, lateness tiers 2%, 10%, half a day.
 * 🟦 Days before go live and before the rules were published never count.
-* 🟨 Go live is the first attendance row in the data, so one backdated punch can turn past days into absences for everyone. WFH is now limited to 7 days back on working days; go live must become a fixed setting.
-* 🟨 Leavers with a future last day, and people whose schedule changed, can get false absences and no show cases. Needs left_at respected and dated schedule history.
-* 🟨 Egypt public holidays: only 4 seeded; both Eids, Arafat, Hijri New Year, Prophet's Birthday, Sham El Nessim, 30 June, 23 July, 6 October missing.
-* 🟨 Office staff who leave the site cannot check out; needs check out anywhere, flagged.
+* 🟦 Go live is a fixed date the CEO sets in Settings; before it, or while it is not set, no day counts and nobody gets check in reminders. WFH is limited to 7 days back on working days.
+* 🟦 Leavers count only up to their last day (no absence, no no show case, no reminders); people not tracked (the CEO) get no reminders; every schedule change is dated, so past days keep the work pattern that applied then.
+* 🟦 Egypt public holidays for 2026 and 2027 seeded once (15 days a year); the Islamic dates are marked "expected date" and HR confirms them when they are announced.
+* 🟦 Office staff can check out away from the site; the check out is flagged and shown to HR in company attendance.
 * 🟨 Selfie can be faked with any image; needs camera only and a liveness check.
-* ⬜ Night shifts that cross midnight.
+* 🟦 Night shifts that cross midnight: the shift ends the next morning, and a check out after midnight belongs to the previous day's shift (lateness and overtime counted against it). Tested at function level.
 * ⬜ Check in without signal (offline queue).
-* ⬜ Extra pay for working on a holiday or rest day.
+* 🟦 Working on an official holiday or a rest day pays one extra day per day (setting, Egyptian Labour Law double pay).
+* 🟦 Lateness and no show penalties are deducted only once the work rules are published and only from that day; a no show costs the day and the penalty whatever the deduct absence switch says.
 
 ## 5. Leave
 
@@ -86,8 +89,9 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Approved leave that has not started can be cancelled; manager and HR are told.
 * ⏳ Sick leave days and pay, unpaid and emergency limits, maternity. Waiting on CEO (policy interview).
 * 🟨 Sick leave needs a certificate but requests cannot carry attachments yet.
-* ⬜ Year end carry forward, expiry, and proration for people who join mid year.
-* ⬜ Leave that crosses New Year split across the two years.
+* 🟦 Year end carry forward up to 7 days, carried days expire after 3 months (both settings), the yearly entitlement is prorated from the hire date in the year someone joins, and every leave is checked against the balance of the year it falls in.
+* 🟦 Leave that crosses New Year is counted in each year for its own days.
+* 🟦 Probation: a confirmation by the approval chain makes the person active at once (the letter is paperwork); ending probation decided after its end date makes today the last day.
 
 ## 6. Requests and approvals
 
@@ -127,7 +131,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Cash shortages: entry and file upload; second within 12 months ends employment.
 * 🟦 Seven gross misconduct cases lead to termination after the case.
 * 🟦 Warnings expire (verbal 6 months, written and final 12) and stay on the record.
-* 🟨 The person who opens a case can also decide it; should be someone else.
+* 🟦 The person who opens a case cannot decide it (the CEO excepted).
 * 🟦 Speak up (whistleblowing): anyone raises a concern with their name or without it. Anonymous reports keep no name, code, IP or time of day; the reporter follows up and adds information with a reference and private key shown once. Reports go to the CEO; HR too only if the CEO switches it on and the reporter did not choose "CEO only". The CEO replies, tracks status, and closes with a written outcome. Waiting on the CEO: who else may receive reports, and the written speak up policy with protection from retaliation.
 * ⏳ Automatic warnings: each no show day climbs the whole ladder (4 absent days reach "final"), leave approved afterwards does not undo the warnings, and they are issued before the 3 day response window. Waiting on the CEO: one ladder or one per kind, one warning per absence episode, and wait for the response or not.
 * 🟨 Speak up: the CEO's notification of a new report carries the time it arrived; a very small office could guess who was online. Needs a delayed or daily digest notification if the CEO wants stronger anonymity.
@@ -139,16 +143,16 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Bank file only after approval and only when every person has a bank account.
 * 🟦 Pay never goes below zero; the rest is carried to next month and now really collected there (before this fix it was lost).
 * 🟦 A leaver whose settlement had an empty last day no longer stays on the payroll.
-* 🟨 Payroll can still be run for the current month before it ends; late absences and January merchant uploads are then missed. Needs a month end lock.
-* 🟨 Unpaid leave is charged for weekends inside the range; overtime can be paid on leave days. Needs fixing.
+* 🟦 Month end lock: a month is prepared and sent only after it ends, unless the CEO allows an early run with a reason (kept in the audit log).
+* 🟦 Unpaid leave counts only working days; overtime cannot be asked for or paid on a day on leave or with no check in, and is capped at check out minus the shift end.
 * 🟦 My month: everything that decides a person's pay, visible to them.
 * 🟦 KPIs, bonus (80% gate, 120% cap), commission plans per person, monthly merchant upload.
 * ⏳ Social insurance and tax start after probation by CEO choice; the law expects insurance from day one. Waiting on lawyer and CEO.
 * 🟨 Income tax: brackets above 600,000 a year, year to date withholding and the Martyrs' Fund are missing. Needs the accountant.
 * 🟨 Insurance limits are 2025 figures; no minimum insurable wage, no monthly insurance export.
 * ⏳ Bank file format: generic CSV until we know the bank. Waiting on CEO.
-* ⬜ Loans and advances ledger linked to payroll and the final settlement.
-* ⬜ Items approved after a month is run (late overtime, expenses) paid next month.
+* 🟦 Advances ledger (amount, instalments, paid, remaining) for finance, HR and the person; payroll deducts against it, and a leaver's last pay and final settlement take the whole remaining balance.
+* 🟦 Overtime and expenses approved after their month's payroll was approved are paid in the next run, shown "from <month>", and never twice.
 
 ## 11. Sales and CRM
 
@@ -193,6 +197,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Attendance, leave and pay correctness built and tested (sections 1, 4, 5, 9, 10): go live setting, leavers, dated schedules, Egypt holidays 2026 and 2027, check out away flagged, night shifts, unpaid leave and overtime rules, month end lock with CEO early permission, late items paid next month, advances ledger, holiday work pay, leave year with carry forward, case opener cannot decide, local dates, month arithmetic, probation decisions, penalties only from publishing.
 * 2026-12-16: Extra access for one person built and tested (section 1), on the CEO's request.
 * 2026-12-16: Reports page with CSV export built and tested (section 13).
 * 2026-12-16: CEO confirmed revenue per shipment for leads and the papers list; medical fitness certificate added to the papers (section 7). Papers test passed.
