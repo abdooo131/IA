@@ -15,6 +15,11 @@
     bad_whatsapp: ['اكتب رقم الواتساب', 'Please add the WhatsApp number'], bad_company_phone: ['رقم الشركة مش مظبوط', 'Please check the company number'],
     bad_relation: ['اختار صلة القرابة', 'Choose the relation'], missing_phone: ['اكتب رقم الموبايل', 'Please add a phone number'], too_many_contacts: ['أقصى حاجة 3 أرقام طوارئ', 'Up to 3 emergency contacts'],
     bad_phone: ['رقم الموبايل مش مظبوط (موبايل مصري زي 01012345678)', 'Please check the mobile (an Egyptian mobile like 01012345678)'],
+    bad_mail_local: ['الجزء الأول من الإيميل حروف إنجليزي ونقط بس، من غير أرقام', 'The first part may only have English letters and dots, no numbers'],
+    mail_taken: ['الإيميل ده مستخدم، اختار غيره', 'That address is already taken, please choose another'], has_work_email: ['الزميل عنده إيميل شغل خلاص', 'They already have a work email'],
+    mailcow_off: ['سيرفر الإيميل لسه مش متوصل بالنظام. مفيش حاجة اتحفظت، جرب تاني بعدين.', 'The mail server is not connected to the system yet. Nothing was saved; try again later.'],
+    mailcow_unreachable: ['سيرفر الإيميل مردش. مفيش حاجة اتحفظت، جرب تاني بعد شوية.', 'The mail server did not answer. Nothing was saved; please try again in a little while.'],
+    mailcow_refused: ['سيرفر الإيميل رفض الطلب. مفيش حاجة اتحفظت، كلم مسؤول السيستم.', 'The mail server refused it. Nothing was saved; please ask the system admin.'],
   });
   if (typeof CHG_FIELD === 'object') Object.assign(CHG_FIELD, { mobile2: ['الموبايل التاني', 'Second mobile'], personal_email: ['الإيميل الشخصي', 'Personal email'], whatsapp: ['واتساب', 'WhatsApp'],
     company_phone: ['رقم الشركة', 'Company phone'], emergency: ['رقم طوارئ', 'Emergency contact'], email: ['إيميل الشغل', 'Work email'] });
@@ -42,6 +47,9 @@ async function contactsCardInto(box, e, self) {
         ${c.can_edit ? `<div class="hp-acts"><button class="btn sm ghost" data-eme="${x.id}">${t('edit')}</button><button class="btn sm ghost" data-emd="${x.id}">${t('del')}</button></div>` : ''}</div>`).join('') || `<div class="muted small">${L('مفيش لسه', 'None yet')}</div>`}
       ${c.can_edit && c.emergency.length < j.max ? `<button class="btn ghost sm" id="emAdd" style="margin-top:8px">${L('ضيف رقم طوارئ', 'Add an emergency contact')}</button>` : ''}` : ''}`;
   const again = () => contactsCardInto(box, e, self);
+  if (!c.work_email && !c.is_self && ['hr', 'ceo'].includes(App.me.role) && e.status !== 'left' && e.role !== 'legal') {
+    const wb = document.createElement('div'); wb.id = 'workEmailBox'; wb.style.marginTop = '14px'; box.appendChild(wb); workEmailCard(wb, e.id, null, again).catch(() => wb.remove());
+  }
   $('#ctEdit', box) && ($('#ctEdit', box).onclick = () => contactsDialog(e, c, again));
   $('#emAdd', box) && ($('#emAdd', box).onclick = () => emergencyDialog(e, {}, again));
   $$('[data-eme]', box).forEach(b => b.onclick = () => emergencyDialog(e, c.emergency.find(x => x.id == b.dataset.eme), again));
@@ -82,17 +90,47 @@ function emergencyDialog(e, x, done) {
   $('[data-go]', el).onclick = ev => hpSend(ev.target, 'emergencySave', { employee_id: e.id, id: x.id || 0, ...formData(el) }, () => { close(); toast(L('اتحفظ', 'Saved')); done && done(); });
 }
 
+/* ---------- the work email: short recommended addresses, HR presses Create email ---------- */
+async function workEmailCard(box, empId, pre, done) {
+  const j = pre || await get('mailboxSuggest', { employee_id: empId });
+  if (j.has_email) { box.innerHTML = ''; return; }
+  const d = esc(j.domain), sg = j.suggestions || [];
+  box.innerHTML = `<h4 style="margin:0 0 4px">${L('إيميل الشغل', 'Work email')}</h4>
+    ${j.enabled ? '' : `<div class="note warn" style="margin:6px 0">${L('سيرفر الإيميل لسه مش متوصل بالنظام، فالإيميل مش هيتعمل دلوقتي. تقدر تختار وتدوس تاني بعدين.', 'The mail server is not connected to the system yet, so the mailbox cannot be made now. You can choose and press again later.')}</div>`}
+    <p class="muted small" style="margin:0 0 6px">${L('اختار عنوان من المقترحات أو اكتب واحد. حروف إنجليزي ونقط بس.', 'Choose one of the suggestions or type your own. English letters and dots only.')}</p>
+    <div class="stack">${sg.map((l, i) => `<label class="check"><input type="radio" name="we_pick" value="${esc(l)}" ${i ? '' : 'checked'}> <span dir="ltr">${esc(l)}@${d}</span></label>`).join('')}
+      <label class="check"><input type="radio" name="we_pick" value="" ${sg.length ? '' : 'checked'}> ${L('عنوان تاني:', 'Another one:')} <input class="i" dir="ltr" name="we_local" style="max-width:200px;display:inline-block" placeholder="name"> <span dir="ltr" class="muted" style="white-space:nowrap">@${d}</span></label></div>
+    <button class="btn pri sm" data-wec style="margin-top:8px">${L('اعمل الإيميل', 'Create email')}</button><div data-weout></div>`;
+  $('[name=we_local]', box).oninput = () => { const o = $('[name=we_pick][value=""]', box); if (o) o.checked = true; };
+  $('[data-wec]', box).onclick = async ev => {
+    const pick = ($('[name=we_pick]:checked', box) || {}).value || '', local = (pick || $('[name=we_local]', box).value).trim().toLowerCase();
+    if (!/^[a-z]+(\.[a-z]+)*$/.test(local)) { toast(errMsg('bad_mail_local'), true); return; }
+    busy(ev.target, true);
+    try {
+      const r = await api('mailboxCreate', { employee_id: empId, local });
+      box.innerHTML = `<h4 style="margin:0 0 4px">${L('إيميل الشغل اتعمل', 'Work email created')}</h4><p><b dir="ltr">${esc(r.address)}</b></p>
+        <p class="small">${L('الرقم السري المؤقت (بيظهر مرة واحدة بس، مش متسجل في أي مكان). أول دخول هيطلب منه يغيره:', 'Temporary password (shown once only, not kept anywhere). The first sign in asks them to change it:')}</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><input class="i num" dir="ltr" readonly data-wepw value="${esc(r.password)}" style="max-width:240px;font-weight:700"><button class="btn ghost sm" data-wecp>${L('انسخ', 'Copy')}</button></div>`;
+      $('[data-wecp]', box).onclick = async () => { const i = $('[data-wepw]', box); try { await navigator.clipboard.writeText(i.value); } catch (x) { i.select(); document.execCommand && document.execCommand('copy'); } toast(L('اتنسخ. ابعته له في رسالة خاصة.', 'Copied. Send it to them in a private message.')); };
+    } catch (er) { fail(er); busy(ev.target, false); }
+  };
+}
+
 /* ---------- HR: contacts missing and shared mobiles ---------- */
 App.pages.contacts = async el => {
   setTitle(L('بيانات تواصل ناقصة', 'Contacts missing'));
   if (!['hr', 'ceo'].includes(App.me.role)) { el.innerHTML = `<div class="card empty">${errMsg('not_allowed')}</div>`; return; }
   const j = await get('contactsMissing');
+  const mm = await get('mailboxMissing').catch(() => null);
   el.innerHTML = `<div class="card" style="margin-bottom:14px"><h3>${L('ناقصهم موبايل أو رقم طوارئ', 'No mobile or no emergency contact')} <span class="chip num">${j.missing.length}</span></h3>
       <p class="muted small" style="margin:0 0 6px">${L('كل واحد بيقدر يضيفهم من ملفي، وأول أسبوع بيفكر الزملاء الجداد. تقدر كمان تضيفهم من ملف الزميل.', 'Everyone can add these from My file, and the first week list reminds new joiners. You can also add them on the person\'s file.')}</p>
       ${j.missing.map(p => `<div class="li"><div class="grow"><a href="#/people/${p.id}"><b>${esc(nm(p))}</b></a> <span class="muted small num">${esc(p.code)}</span><div class="muted small">${esc(p.title || '')}</div></div>
         ${p.no_mobile ? `<span class="chip sm warn">${L('مفيش موبايل', 'No mobile')}</span>` : ''}${p.no_emergency ? `<span class="chip sm warn">${L('مفيش رقم طوارئ', 'No emergency contact')}</span>` : ''}</div>`).join('') || `<div class="muted small">${L('الكل كامل. تمام!', 'Everyone is complete. Lovely!')}</div>`}</div>
     <div class="card"><h3>${L('نفس الموبايل لأكتر من زميل', 'Same mobile on more than one person')}</h3>
-      ${j.shared.map(s => `<div class="li"><div class="grow"><span class="num" dir="ltr">${esc(s.mobile)}</span><div class="small">${s.people.map(p => `<a href="#/people/${p.id}">${esc(nm(p))}</a> <span class="num">${esc(p.code)}</span>`).join(' · ')}</div></div></div>`).join('') || `<div class="muted small">${L('مفيش تكرار', 'No duplicates')}</div>`}</div>`;
+      ${j.shared.map(s => `<div class="li"><div class="grow"><span class="num" dir="ltr">${esc(s.mobile)}</span><div class="small">${s.people.map(p => `<a href="#/people/${p.id}">${esc(nm(p))}</a> <span class="num">${esc(p.code)}</span>`).join(' · ')}</div></div></div>`).join('') || `<div class="muted small">${L('مفيش تكرار', 'No duplicates')}</div>`}</div>`
+    + (mm ? `<div class="card" style="margin-top:14px" id="noWorkEmail"><h3>${L('لسه ملهمش إيميل شغل', 'No work email yet')} <span class="chip num">${mm.people.length}</span></h3>
+      <p class="muted small" style="margin:0 0 6px">${L('افتح ملف الزميل واختار إيميل ودوس اعمل الإيميل.', 'Open the person\'s file, choose an address and press Create email.')}${mm.enabled ? '' : ' ' + L('سيرفر الإيميل لسه مش متوصل.', 'The mail server is not connected yet.')}</p>
+      ${mm.people.map(p => `<div class="li"><div class="grow"><a href="#/people/${p.id}"><b>${esc(nm(p))}</b></a> <span class="muted small num">${esc(p.code)}</span><div class="muted small">${esc(p.title || '')}</div></div></div>`).join('') || `<div class="muted small">${L('الكل عنده إيميل', 'Everyone has one')}</div>`}</div>` : '');
 };
 
 /* ---------- the company directory under the org chart: work email and company phone ---------- */

@@ -103,6 +103,7 @@ function migrate(): void {
     "profile_changes (id $pk, employee_id INT NOT NULL, field VARCHAR(40) NOT NULL, old_value VARCHAR(300), new_value VARCHAR(300), status VARCHAR(20) NOT NULL, created_at VARCHAR(20), decided_by INT, decided_at VARCHAR(20), note VARCHAR(300))",
   ] as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   if (function_exists('hrplusMigrate')) hrplusMigrate(); // contracts, custody, reviews, training, hiring, templates, client contacts (modules/hrplus.php)
+  if (function_exists('mailboxMigrate')) mailboxMigrate();   // company mailboxes on mailcow: the mailbox state of each person (modules/mailbox.php)
   if (function_exists('contactsMigrate')) contactsMigrate(); // structured contact details and emergency contacts (modules/contacts.php)
   if (function_exists('custodyMigrate')) custodyMigrate();   // custody receipts, signed scans, item issues and history (modules/custody.php)
   if (function_exists('legalMigrate')) legalMigrate(); // contracts register, contract files, template library, the lawyer (modules/legal.php)

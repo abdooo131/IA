@@ -238,8 +238,9 @@ function a_offboard(): array {
   if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$e['id']])) createChecklist('offboarding', (int) $e['id'], $last);
   update('employees', (int) $e['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));
   audit('offboarding_started', $e['code'], ['last_day' => $last, 'reason' => str('reason', 300)]);
+  $mb = $last <= today() && function_exists('mailboxDisableFor') ? mailboxDisableFor((int) $e['id']) : null; // a later last day: the background job turns it off the day after
   notifyRole('admin', tx('Leaving: ' . nameEn($e), 'إنهاء خدمة: ' . nameAr($e)), tx('Last day ' . $last . '. Please close their accounts in both systems.', 'آخر يوم ' . $last . '. اقفل الحسابات في النظامين.'), '#/people/' . $e['id']);
-  return [];
+  return $mb && $mb['status'] !== 'skipped' ? ['mailbox' => $mb] : [];
 }
 
 function a_departments(): array { requireUser(); return ['departments' => all('SELECT d.*, (SELECT COUNT(*) FROM employees e WHERE e.department_id = d.id AND e.status != \'left\') AS headcount FROM departments d ORDER BY name')]; }
