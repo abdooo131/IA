@@ -3,7 +3,7 @@
 // offer deck and the contract are both drawn from it, so they cannot disagree.
 declare(strict_types=1);
 
-const DEAL_STATUSES = ['draft', 'offer_sent', 'pending_approval', 'contract_waiting', 'contract_uploaded', 'won', 'lost'];
+const DEAL_STATUSES = ['draft', 'offer_sent', 'accepted', 'pending_approval', 'contract_waiting', 'contract_uploaded', 'won', 'lost'];
 /** Comparing a deal with the company standard: the whole deal counts, except what is about the client and this one contract
     (client name and logo, the client party's details, contract number, dates and place of signing, the salesperson's contact
     on the closing slide, and the builder's own view settings). Same rules as SECTIONS and SKIP in sales/app.js. */
@@ -25,8 +25,10 @@ function salesStandard(): array {
 function dealRow(int $id): array { $d = one('SELECT * FROM deals WHERE id = ?', [$id]); if (!$d) fail('not_found', 404); return $d; }
 function canSeeDeal(array $u, array $d): bool { return $d['owner_id'] == $u['id'] || can($u, 'deals.all'); }
 function canManageDeals(array $u): bool { return can($u, 'deals.manage'); }
+/** The company standard price card: only the CEO changes it; everyone who works with deals reads it. */
+function canEditStandard(array $u): bool { return ($u['role'] ?? '') === 'ceo'; }
 function canEditDeal(array $u, array $d): bool {
-  return !(int) $d['locked'] && in_array($d['status'], ['draft', 'offer_sent', 'lost'], true) && ($d['owner_id'] == $u['id'] || canManageDeals($u));
+  return !(int) $d['locked'] && in_array($d['status'], ['draft', 'offer_sent', 'accepted', 'lost'], true) && ($d['owner_id'] == $u['id'] || canManageDeals($u));
 }
 
 /* ---------- comparing a deal with the standard ---------- */
@@ -89,7 +91,7 @@ function dealOut(array $d, array $u, bool $withData = false): array {
   $o['can_edit'] = canEditDeal($u, $d);
   $o['can_manage'] = canManageDeals($u);
   $o['has_file'] = (bool) $d['signed_file'];
-  unset($o['signed_file'], $o['data']);
+  unset($o['signed_file'], $o['data'], $o['scan_reminded']);
   if ($withData) $o['data'] = $data;
   return $o;
 }
@@ -98,7 +100,7 @@ function dealOut(array $d, array $u, bool $withData = false): array {
 function a_deals(): array {
   $u = requireUser(); need(can($u, 'deals.use') || can($u, 'deals.all'));
   $rows = can($u, 'deals.all') ? all('SELECT * FROM deals ORDER BY updated_at DESC') : all('SELECT * FROM deals WHERE owner_id = ? ORDER BY updated_at DESC', [$u['id']]);
-  return ['deals' => array_map(fn($d) => dealOut($d, $u), $rows), 'can_create' => can($u, 'deals.use'), 'can_standard' => canManageDeals($u)];
+  return ['deals' => array_map(fn($d) => dealOut($d, $u), $rows), 'can_create' => can($u, 'deals.use'), 'can_standard' => canEditStandard($u)];
 }
 
 function a_deal(): array {
@@ -108,6 +110,10 @@ function a_deal(): array {
   $out['history'] = all("SELECT a.at, a.action, a.detail, " . nmSql('e') . " AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id
     WHERE a.target = ? ORDER BY a.id DESC LIMIT 40", [$d['number']]);
   $out['request'] = $d['approval_request'] ? one('SELECT id, status, chain, step FROM requests WHERE id = ?', [$d['approval_request']]) : null;
+  $out['lead'] = $d['lead_id'] ? one('SELECT id, number, company, stage, created_at FROM leads WHERE id = ?', [$d['lead_id']]) : null;
+  $out['flow'] = dealFlow($d);
+  $out['scans'] = dealScans((int) $d['id']);
+  $out['can_verify'] = canManageDeals($u) && ((int) $d['owner_id'] !== (int) $u['id'] || $u['role'] === 'ceo');
   return ['deal' => $out, 'standard' => salesStandard()];
 }
 
@@ -155,8 +161,8 @@ function a_dealStatus(): array {
   $u = requireUser();
   $d = dealRow((int) arg('id')); need(canSeeDeal($u, $d)); need($d['owner_id'] == $u['id'] || canManageDeals($u));
   $s = str('status', 20);
-  need(in_array($s, ['draft', 'offer_sent', 'lost'], true), 'bad_status');
-  need(!(int) $d['locked'] && in_array($d['status'], ['draft', 'offer_sent', 'lost'], true), 'wrong_status', 409);
+  need(in_array($s, ['draft', 'offer_sent', 'accepted', 'lost'], true), 'bad_status');
+  need(!(int) $d['locked'] && in_array($d['status'], ['draft', 'offer_sent', 'accepted', 'lost'], true), 'wrong_status', 409);
   update('deals', (int) $d['id'], ['status' => $s, 'updated_at' => now()]);
   audit('deal_' . $s, $d['number'], ['note' => str('note', 500)]);
   leadSyncDeal((int) $d['id']);
@@ -167,7 +173,7 @@ function a_dealStatus(): array {
 function a_dealIssue(): array {
   $u = requireUser();
   $d = dealRow((int) arg('id')); need(canSeeDeal($u, $d)); need($d['owner_id'] == $u['id'] || canManageDeals($u));
-  need(in_array($d['status'], ['draft', 'offer_sent'], true) && !(int) $d['locked'], 'wrong_status', 409);
+  need(in_array($d['status'], ['draft', 'offer_sent', 'accepted'], true) && !(int) $d['locked'], 'wrong_status', 409);
   $data = json_decode((string) $d['data'], true) ?: [];
   $changes = dealChanges($data, salesStandard());
   // a sales manager's own off standard deal still needs a second person: it goes to the CEO
@@ -211,24 +217,121 @@ function dealDecided(array $req, string $status): void {
   }
 }
 
+/* ---------- signed scans: every signed client contract is kept, every upload a new version ----------
+   deal_scans holds one row per file (a PDF, or one photo per page). A version is one upload; uploading again keeps the
+   old versions. Files live in data/uploads/deals and are only served by dealFile after the deal permission check.
+   The company Contracts register can list them with dealScanList(). */
+function dealScanTable(): void {
+  static $done = false; if ($done) return; $done = true;
+  $pk = isMysql() ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  db()->exec("CREATE TABLE IF NOT EXISTS deal_scans (id $pk, deal_id INT NOT NULL, contract_no VARCHAR(30), revision INT DEFAULT 1, version INT NOT NULL,
+    page INT DEFAULT 1, pages INT DEFAULT 1, file VARCHAR(300) NOT NULL, mime VARCHAR(80), size INT, name VARCHAR(200), uploaded_by INT, uploaded_at VARCHAR(20))" . (isMysql() ? ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4' : ''));
+  addColumn('deals', 'scan_reminded', 'VARCHAR(10)'); // last day the owner was reminded to upload the signed copy
+}
+/** Every scan of a deal, newest version first: id, version, revision, page, pages, mime, size, name, by, at, current. */
+function dealScans(int $dealId): array {
+  dealScanTable();
+  $rows = all('SELECT s.id, s.contract_no, s.revision, s.version, s.page, s.pages, s.mime, s.size, s.name, s.uploaded_at, ' . nmSql('e') . ' AS uploaded_by_name
+    FROM deal_scans s LEFT JOIN employees e ON e.id = s.uploaded_by WHERE s.deal_id = ? ORDER BY s.version DESC, s.page', [$dealId]);
+  $top = $rows ? (int) $rows[0]['version'] : 0;
+  foreach ($rows as &$r) { foreach (['id', 'revision', 'version', 'page', 'pages', 'size'] as $k) $r[$k] = (int) $r[$k]; $r['current'] = $r['version'] === $top; }
+  return $rows;
+}
+/** For the company Contracts register: the latest signed scan of every client contract (one row per file). */
+function dealScanList(): array {
+  dealScanTable();
+  return all('SELECT s.*, d.number, d.client, d.status, d.owner_id FROM deal_scans s JOIN deals d ON d.id = s.deal_id
+    WHERE s.version = (SELECT MAX(x.version) FROM deal_scans x WHERE x.deal_id = s.deal_id) ORDER BY s.uploaded_at DESC, s.page');
+}
+/** Pages in a PDF, counted roughly from its page objects (at least 1). */
+function pdfPages(string $path): int {
+  $raw = (string) @file_get_contents($path, false, null, 0, 20 * 1024 * 1024);
+  return max(1, preg_match_all('#/Type\s*/Page(?!s)#', $raw));
+}
+/** The uploaded files of this request as a flat list, whether sent as file, file[] or files[]. */
+function uploadedFiles(): array {
+  $out = [];
+  foreach (['file', 'files'] as $key) {
+    $f = $_FILES[$key] ?? null; if (!$f) continue;
+    if (is_array($f['name'])) { foreach ($f['name'] as $i => $n) $out[] = ['name' => $n, 'tmp_name' => $f['tmp_name'][$i], 'error' => $f['error'][$i], 'size' => $f['size'][$i]]; }
+    else $out[] = $f;
+  }
+  return array_values(array_filter($out, fn($f) => $f['error'] !== UPLOAD_ERR_NO_FILE));
+}
+
+/** Upload the signed contract: a PDF or photos of each page (phone camera works). Every upload is a new version; old ones are kept. */
 function a_dealUpload(): array {
   $u = requireUser();
   $d = dealRow((int) arg('id')); need(canSeeDeal($u, $d)); need($d['owner_id'] == $u['id'] || canManageDeals($u));
-  need($d['status'] === 'contract_waiting', 'wrong_status', 409);
-  $f = $_FILES['file'] ?? null;
-  if (!$f || $f['error'] !== UPLOAD_ERR_OK) fail('no_file');
-  if ($f['size'] > 10 * 1024 * 1024) fail('file_too_big');
-  $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']);
-  $ext = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? null;
-  if (!$ext) fail('bad_file_type');
+  need(in_array($d['status'], ['contract_waiting', 'contract_uploaded'], true), 'wrong_status', 409);
+  $files = uploadedFiles();
+  if (!$files) fail('no_file');
+  if (count($files) > 20) fail('too_many');
+  $types = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+  foreach ($files as $f) {
+    if ($f['error'] !== UPLOAD_ERR_OK) fail($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE ? 'file_too_big' : 'no_file');
+    if ($f['size'] > 10 * 1024 * 1024) fail('file_too_big');
+    if (!isset($types[(new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name'])])) fail('bad_file_type');
+  }
+  dealScanTable();
+  $version = (int) val('SELECT COALESCE(MAX(version), 0) FROM deal_scans WHERE deal_id = ?', [$d['id']]) + 1;
   $dir = POS_ROOT . '/data/uploads/deals/' . date('Y-m'); if (!is_dir($dir)) mkdir($dir, 0770, true);
-  $name = $dir . '/' . preg_replace('/[^A-Za-z0-9-]/', '', (string) $d['contract_no']) . '-r' . $d['revision'] . '-' . bin2hex(random_bytes(6)) . '.' . $ext;
-  if (!move_uploaded_file($f['tmp_name'], $name)) { if (!rename($f['tmp_name'], $name)) fail('save_failed', 500); }
-  update('deals', (int) $d['id'], ['signed_file' => substr($name, strlen(POS_ROOT) + 1), 'signed_mime' => $mime, 'status' => 'contract_uploaded', 'uploaded_at' => now(), 'updated_at' => now()]);
-  audit('deal_signed_uploaded', $d['number'], ['contract' => $d['contract_no']]);
+  $base = preg_replace('/[^A-Za-z0-9-]/', '', (string) $d['contract_no']) . '-r' . $d['revision'] . '-v' . $version;
+  $first = null; $pagesTotal = 0;
+  foreach ($files as $i => $f) {
+    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($f['tmp_name']); $ext = $types[$mime];
+    $name = $dir . '/' . $base . '-p' . ($i + 1) . '-' . bin2hex(random_bytes(6)) . '.' . $ext;
+    if (!move_uploaded_file($f['tmp_name'], $name)) { if (!rename($f['tmp_name'], $name)) fail('save_failed', 500); }
+    $pages = $ext === 'pdf' ? pdfPages($name) : 1; $pagesTotal += $pages;
+    $rel = substr($name, strlen(POS_ROOT) + 1);
+    insert('deal_scans', ['deal_id' => (int) $d['id'], 'contract_no' => $d['contract_no'], 'revision' => (int) $d['revision'], 'version' => $version, 'page' => $i + 1, 'pages' => $pages,
+      'file' => $rel, 'mime' => $mime, 'size' => (int) $f['size'], 'name' => mb_substr(basename((string) $f['name']), 0, 200), 'uploaded_by' => (int) $u['id'], 'uploaded_at' => now()]);
+    if ($first === null) $first = [$rel, $mime];
+  }
+  update('deals', (int) $d['id'], ['signed_file' => $first[0], 'signed_mime' => $first[1], 'status' => 'contract_uploaded', 'uploaded_at' => now(), 'updated_at' => now()]);
+  audit('deal_signed_uploaded', $d['number'], ['contract' => $d['contract_no'], 'version' => $version, 'files' => count($files), 'pages' => $pagesTotal]);
+  leadSyncDeal((int) $d['id']);
   foreach (all("SELECT id FROM employees WHERE role IN ('sales_manager','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r)
     notify((int) $r['id'], tx('A signed client contract to check', 'عقد عميل موقع محتاج مراجعة'), $d['contract_no'] . ' · ' . $d['client'], '#/deals/' . $d['id']);
-  return [];
+  return ['version' => $version, 'files' => count($files), 'pages' => $pagesTotal];
+}
+
+/** Reminds the owner, every 3 days, of an issued contract still waiting for its signed copy (2 days after issue). */
+function dealScanReminders(): void {
+  dealScanTable();
+  $t = today(); $due = date('Y-m-d H:i:s', strtotime('-2 days')); $again = date('Y-m-d', strtotime('-3 days'));
+  foreach (all("SELECT id, number, client, contract_no, owner_id FROM deals WHERE status = 'contract_waiting' AND issued_at <= ? AND (scan_reminded IS NULL OR scan_reminded <= ?)", [$due, $again]) as $d) {
+    notify((int) $d['owner_id'], tx('Waiting for the signed copy: ' . $d['client'], 'مستنيين النسخة الموقعة: ' . $d['client']),
+      tx($d['contract_no'] . ' · scan or photograph the signed contract and upload it on the deal', $d['contract_no'] . ' · صور العقد الموقع أو اعمله سكان وارفعه على الصفقة'), '#/deals/' . $d['id']);
+    update('deals', (int) $d['id'], ['scan_reminded' => $t]);
+  }
+}
+
+/* ---------- one flow from lead to active client ----------
+   The steps every deal walks through, each with whether it is done, who did it and when (from the audit log). */
+const DEAL_FLOW = ['lead', 'deal', 'offer', 'accepted', 'contract', 'signed', 'active'];
+function dealFlow(?array $d, ?array $lead = null): array {
+  if (!$lead && $d && $d['lead_id']) $lead = one('SELECT * FROM leads WHERE id = ?', [$d['lead_id']]);
+  $acts = [];
+  if ($d) foreach (all('SELECT a.action, a.at, ' . nmSql('e') . ' AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.target = ? ORDER BY a.id', [$d['number']]) as $r) $acts[$r['action']] = $r;
+  $rank = $d ? (['draft' => 1, 'offer_sent' => 2, 'accepted' => 3, 'pending_approval' => 3, 'contract_waiting' => 4, 'contract_uploaded' => 5, 'won' => 6, 'lost' => 1][$d['status']] ?? 1) : -1;
+  if ($d && $d['status'] === 'lost') { if (isset($acts['deal_accepted'])) $rank = 3; elseif (isset($acts['deal_offer_sent'])) $rank = 2; }
+  $by = ['deal' => 'deal_created', 'offer' => 'deal_offer_sent', 'accepted' => 'deal_accepted', 'contract' => 'deal_contract_issued', 'signed' => 'deal_signed_uploaded', 'active' => 'deal_won'];
+  $steps = []; $now = null; $lost = $d && $d['status'] === 'lost';
+  foreach (DEAL_FLOW as $i => $k) {
+    $done = $k === 'lead' ? ($lead !== null || $d !== null) : $rank >= $i;
+    $s = ['key' => $k, 'state' => $done ? 'done' : 'todo', 'by' => null, 'at' => null];
+    if ($k === 'lead') {
+      if ($lead) { $s['at'] = $lead['created_at']; $s['by'] = $lead['created_by'] ? val('SELECT ' . nmSql() . ' FROM employees WHERE id = ?', [$lead['created_by']]) : null; $s['source'] = $lead['source']; $s['number'] = $lead['number']; }
+      else $s['note'] = 'no_lead';
+    } elseif ($done && isset($acts[$by[$k]])) { $s['at'] = $acts[$by[$k]]['at']; $s['by'] = $acts[$by[$k]]['actor']; }
+    elseif ($k === 'deal' && $d) { $s['at'] = $d['created_at']; $s['by'] = val('SELECT ' . nmSql() . ' FROM employees WHERE id = ?', [$d['owner_id']]); }
+    if ($k === 'contract' && $d && $d['status'] === 'pending_approval') $s['state'] = 'wait';
+    if (!$done && $now === null && !$lost) { $now = $k; if ($s['state'] === 'todo') $s['state'] = 'now'; }
+    if ($k === 'contract' && $s['state'] === 'wait') $now = 'contract';
+    $steps[] = $s;
+  }
+  return ['steps' => $steps, 'now' => $now, 'lost' => $lost];
 }
 
 function a_dealVerify(): array {
@@ -272,24 +375,31 @@ function a_dealReopen(): array {
   return [];
 }
 
+/** A signed copy: the current one, or one file of any version with &scan=ID. Only for people who can see the deal. */
 function a_dealFile(): void {
   $u = requireUser();
   $d = dealRow((int) ($_GET['id'] ?? 0)); need(canSeeDeal($u, $d));
-  if (!$d['signed_file']) fail('no_file', 404);
-  $path = realpath(POS_ROOT . '/' . $d['signed_file']);
+  $file = $d['signed_file']; $mime = $d['signed_mime']; $suffix = '';
+  if (!empty($_GET['scan'])) {
+    dealScanTable();
+    $s = one('SELECT * FROM deal_scans WHERE id = ? AND deal_id = ?', [(int) $_GET['scan'], $d['id']]); if (!$s) fail('not_found', 404);
+    $file = $s['file']; $mime = $s['mime']; $suffix = '-v' . $s['version'] . '-p' . $s['page'];
+  }
+  if (!$file) fail('no_file', 404);
+  $path = realpath(POS_ROOT . '/' . $file);
   if (!$path || !str_starts_with($path, realpath(POS_ROOT . '/data/uploads'))) fail('not_found', 404);
-  header('Content-Type: ' . $d['signed_mime']);
-  header('Content-Disposition: inline; filename="' . $d['contract_no'] . '-signed.' . pathinfo($path, PATHINFO_EXTENSION) . '"');
+  header('Content-Type: ' . $mime);
+  header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9-]/', '', (string) $d['contract_no']) . '-signed' . $suffix . '.' . pathinfo($path, PATHINFO_EXTENSION) . '"');
   header('Content-Length: ' . filesize($path));
   readfile($path);
 }
 
 function a_salesStandard(): array {
   $u = requireUser(); need(can($u, 'deals.use') || can($u, 'deals.all'));
-  return ['standard' => salesStandard(), 'can_edit' => canManageDeals($u)];
+  return ['standard' => salesStandard(), 'can_edit' => canEditStandard($u)];
 }
 function a_salesStandardSave(): array {
-  $u = requireUser(); need(canManageDeals($u));
+  $u = requireUser(); need(canEditStandard($u));
   $data = arg('data'); if (!is_array($data)) fail('bad_data');
   $data['client'] = ['name' => '', 'logo' => ''];
   $data['contract']['no'] = '';

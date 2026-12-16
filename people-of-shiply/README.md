@@ -111,7 +111,7 @@ The `data` folder holds the database (when using SQLite), the uploaded signed co
 
 ## How it is built
 
-* `sales/`: the offer and contract builder used by Deals, for signed in people only. The first company standard (the price card) is private in `api/sales-standard.php` (opening that address prints nothing) and reaches the builder only through the signed in API; after a sales manager saves the standard it lives in the database. The builder code itself carries no prices. `make-standard.js` rebuilds the private file's structure and keeps its values.
+* Offer and contract builder: `assets/js/pages-builder.js` with `assets/builder.css` and `assets/builder-slides.css`, opened inside the app at `#/deals/ID/offer`, `#/deals/ID/contract` and `#/deals/standard`. `sales/` now only redirects old links and keeps the slide images. The first company standard (the price card) is private in `api/sales-standard.php` (opening that address prints nothing) and reaches the builder only through the signed in API; after the CEO saves the standard it lives in the database. The builder code itself carries no prices. `make-standard.js` rebuilds the private file's structure and keeps its values.
 
 * `api/`: PHP. `index.php` is the single entry point (`api/?a=action`). `schema.php` holds the tables and default settings, and `modules/` holds one file per area.
 * `assets/`: plain JavaScript, no build step. `core.js` holds the shell, menu, language and helpers; `pages-me.js` and `pages-manage.js` hold the pages.

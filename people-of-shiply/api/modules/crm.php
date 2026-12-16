@@ -175,7 +175,7 @@ function a_client(): array {
       'contact_name' => $l['contact_name'] ?? null, 'phone' => $l['phone'] ?? null, 'email' => $l['email'] ?? null, 'city' => $l['city'] ?? null,
       'business_type' => $l['business_type'] ?? null, 'monthly_volume' => isset($l['monthly_volume']) ? (int) $l['monthly_volume'] : null, 'lead_id' => $l['id'] ?? null, 'lead_number' => $l['number'] ?? null],
     'months' => all('SELECT month, shipments, revenue FROM merchant_months WHERE deal_id = ? ORDER BY month DESC LIMIT 12', [$d['id']]),
-    'health' => clientHealth((int) $d['id']), 'activities' => $acts, 'can_note' => true] + (function_exists('clientExtras') ? clientExtras($d, $u) : []); // contacts, documents, renewal (hrplus.php)
+    'health' => clientHealth((int) $d['id']), 'activities' => $acts, 'can_note' => true, 'flow' => dealFlow($d, $l)] + (function_exists('clientExtras') ? clientExtras($d, $u) : []); // contacts, documents, renewal (hrplus.php)
 }
 function a_clientNote(): array {
   $u = requireUser();
@@ -213,7 +213,7 @@ function a_lead(): array {
   $acts = all('SELECT a.*, ' . nmSql('e') . ' AS actor FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ? ORDER BY a.id DESC', [$l['id']]);
   $deal = $l['deal_id'] ? one('SELECT id, number, status, contract_no, revision FROM deals WHERE id = ?', [$l['deal_id']]) : null;
   return ['lead' => leadOut($l), 'activities' => $acts, 'deal' => $deal, 'all' => can($u, 'crm.all'), 'people' => can($u, 'crm.all') ? salesPeople() : [],
-    'can_deal' => can($u, 'deals.use')];
+    'can_deal' => can($u, 'deals.use'), 'flow' => dealFlow($l['deal_id'] ? one('SELECT * FROM deals WHERE id = ?', [$l['deal_id']]) : null, $l)];
 }
 
 /* ---------- write ---------- */
@@ -310,7 +310,7 @@ function a_leadToDeal(): array {
 function leadSyncDeal(int $dealId): void {
   $d = one('SELECT id, status, lead_id, owner_id FROM deals WHERE id = ?', [$dealId]);
   if (!$d || !$d['lead_id']) return;
-  $stage = ['draft' => 'offer', 'offer_sent' => 'offer', 'pending_approval' => 'negotiation', 'contract_waiting' => 'negotiation',
+  $stage = ['draft' => 'offer', 'offer_sent' => 'offer', 'accepted' => 'offer', 'pending_approval' => 'negotiation', 'contract_waiting' => 'negotiation',
     'contract_uploaded' => 'negotiation', 'won' => 'won', 'lost' => 'lost'][$d['status']] ?? null;
   $l = one('SELECT id, stage FROM leads WHERE id = ?', [$d['lead_id']]);
   if (!$stage || !$l || $l['stage'] === $stage) return;
@@ -369,6 +369,7 @@ function a_leadPublic(): array {
 function leadReminders(): void {
   $t = today();
   clientReminders();
+  if (function_exists('dealScanReminders')) dealScanReminders(); // issued contracts still waiting for the signed copy (deals.php)
   foreach (all("SELECT * FROM leads WHERE stage NOT IN ('won','lost') AND owner_id IS NOT NULL AND next_action_at IS NOT NULL AND next_action_at <= ?
     AND (reminded_on IS NULL OR reminded_on < ?)", [$t, $t]) as $l) {
     notify((int) $l['owner_id'], tx(($l['next_action_at'] < $t ? 'Follow up overdue: ' : 'Follow up today: ') . $l['company'], ($l['next_action_at'] < $t ? 'متابعة متأخرة: ' : 'متابعة النهارده: ') . $l['company']), $l['next_action'] ?: tx('Follow up with the client', 'تابع مع العميل'), '#/crm/' . $l['id']);
