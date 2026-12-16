@@ -173,6 +173,10 @@ function a_firstWeek(): array {
     $n = count(pendingPolicies($u));
     $steps[] = ['key' => 'policies', 'title' => $n ? tx("Read the policies for you ($n to go)", "اقرا السياسات اللي تخصك (فاضل $n)") : tx('Read the policies for you', 'اقرا السياسات اللي تخصك'), 'link' => '#/hub/policies', 'done' => $n === 0];
   }
+  if (function_exists('emergencyOf')) { // how to reach them and who to call in an emergency
+    $hasEm = (int) val('SELECT COUNT(*) FROM emergency_contacts WHERE employee_id = ?', [$id]) > 0;
+    $steps[] = ['key' => 'contacts', 'title' => tx('Add your mobile and an emergency contact', 'ضيف موبايلك ورقم حد نكلمه في الطوارئ'), 'link' => '#/me', 'done' => !empty($u['mobile']) && $hasEm];
+  }
   if (function_exists('pushReady') && pushReady())
     $steps[] = ['key' => 'alerts', 'title' => tx('Turn on phone alerts', 'شغل تنبيهات التليفون'), 'link' => '#/me', 'done' => (int) val('SELECT COUNT(*) FROM push_subscriptions WHERE employee_id = ?', [$id]) > 0];
   $m = $u['manager_id'] ? one('SELECT id, name, name_ar FROM employees WHERE id = ?', [$u['manager_id']]) : null;

@@ -190,8 +190,9 @@ function canManageAssets(array $u): bool { return in_array($u['role'], ['admin',
 function assetRow(int $id): array { $a = one('SELECT * FROM assets WHERE id = ?', [$id]); if (!$a) fail('not_found', 404); return $a; }
 function custodyRow(int $id): array { $c = one('SELECT * FROM asset_custody WHERE id = ?', [$id]); if (!$c) fail('not_found', 404); return $c; }
 function custodyOf(int $empId, bool $openOnly = false): array {
-  return all('SELECT c.*, a.type, a.tag, a.serial, a.name, a.value, a.status AS asset_status FROM asset_custody c JOIN assets a ON a.id = c.asset_id WHERE c.employee_id = ?'
+  $rows = all('SELECT c.*, a.type, a.tag, a.serial, a.name, a.value, a.status AS asset_status, a.imei, a.phone_number FROM asset_custody c JOIN assets a ON a.id = c.asset_id WHERE c.employee_id = ?'
     . ($openOnly ? ' AND c.back_on IS NULL' : '') . ' ORDER BY c.back_on IS NOT NULL, c.id DESC', [$empId]);
+  return function_exists('custodyDecorate') ? array_map('custodyDecorate', $rows) : $rows; // receipt numbers and the signed paper (custody.php)
 }
 
 /** Admin and HR manage; the CEO sees everything; everyone else sees what they hold. */
@@ -199,16 +200,17 @@ function a_assets(): array {
   $u = requireUser();
   $mine = custodyOf((int) $u['id']);
   if (!canManageAssets($u) && $u['role'] !== 'ceo') return ['mine' => $mine, 'manage' => false, 'view_all' => false];
-  $assets = all('SELECT a.*, c.id AS custody_id, c.employee_id, c.out_on, c.ack_at, e.code, e.name AS holder, e.name_ar AS holder_ar FROM assets a
-    LEFT JOIN asset_custody c ON c.asset_id = a.id AND c.back_on IS NULL LEFT JOIN employees e ON e.id = c.employee_id ORDER BY a.type, a.tag');
+  $assets = registerRows(); // the equipment register with condition, since when, signed paper and open issues (custody.php)
   // leavers (last day set or offboarding started) and what they still hold
   $leavers = [];
   foreach (all("SELECT DISTINCT e.id, e.code, e.name, e.name_ar, e.left_at FROM employees e WHERE (e.left_at IS NOT NULL AND e.left_at != '') OR e.id IN (SELECT employee_id FROM checklists WHERE kind = 'offboarding') ORDER BY e.left_at") as $e) {
     $open = custodyOf((int) $e['id'], true);
     $leavers[] = $e + ['outstanding' => $open, 'value' => array_sum(array_map(fn($x) => (float) $x['value'], $open))];
   }
-  return ['mine' => $mine, 'assets' => $assets, 'leavers' => $leavers, 'manage' => canManageAssets($u), 'view_all' => true,
-    'people' => all("SELECT id, code, name, name_ar FROM employees WHERE status != 'left' ORDER BY code")];
+  return ['mine' => $mine, 'assets' => $assets, 'leavers' => $leavers, 'manage' => canManageAssets($u), 'view_all' => true, 'is_ceo' => $u['role'] === 'ceo',
+    'unsigned' => unsignedCustody(), 'issues_for_ceo' => issuesForCeo(), 'terms_approved' => (bool) custodyTerms()['approved'],
+    'departments' => all('SELECT id, name, name_ar FROM departments ORDER BY name'),
+    'people' => all("SELECT id, code, name, name_ar, department_id FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code")];
 }
 function a_assetPerson(): array {
   $u = requireUser();
@@ -220,7 +222,10 @@ function a_assetSave(): array {
   $u = requireUser(); need(canManageAssets($u));
   $id = (int) arg('id', 0);
   $type = str('type', 20); if (!in_array($type, ASSET_TYPES, true)) fail('bad_type');
-  $row = ['type' => $type, 'tag' => str('tag', 60), 'serial' => str('serial', 80), 'name' => str('name', 200), 'value' => max(0, round((float) arg('value', 0), 2)), 'notes' => str('notes', 500)];
+  $row = ['type' => $type, 'tag' => str('tag', 60), 'serial' => westernDigits(str('serial', 80)), 'name' => str('name', 200), 'value' => max(0, round((float) westernDigits((string) arg('value', 0)), 2)), 'notes' => str('notes', 500),
+    'imei' => westernDigits(str('imei', 40)) ?: null, 'accessories' => str('accessories', 300) ?: null];
+  if (str('cond', 300) !== '') $row['cond'] = str('cond', 300);
+  $pn = str('phone_number', 40); if ($pn !== '') { $row['phone_number'] = normPhone($pn); if ($row['phone_number'] === null) fail('bad_phone'); } else $row['phone_number'] = null;
   if ($row['tag'] === '' && $row['serial'] === '') fail('missing_tag');
   if ($row['tag'] !== '' && val('SELECT COUNT(*) FROM assets WHERE tag = ? AND id != ?', [$row['tag'], $id])) fail('tag_taken');
   $st = str('status', 20);
@@ -228,7 +233,9 @@ function a_assetSave(): array {
     $a = assetRow($id);
     if (in_array($st, ['available', 'retired', 'lost'], true) && $a['status'] !== 'assigned') $row['status'] = $st;
     update('assets', $id, $row);
-  } else $id = insert('assets', $row + ['status' => 'available', 'created_by' => $u['id'], 'created_at' => now()]);
+    if ((float) $a['value'] !== (float) $row['value']) assetLog($id, 'value', $a['value'] . ' -> ' . $row['value'], (int) $u['id']); // depreciation is set by hand
+    if (($row['status'] ?? $a['status']) !== $a['status']) assetLog($id, 'status', $a['status'] . ' -> ' . $row['status'], (int) $u['id']);
+  } else { $id = insert('assets', $row + ['status' => 'available', 'created_by' => $u['id'], 'created_at' => now()]); assetLog($id, 'created', 'value ' . $row['value'], (int) $u['id']); }
   audit('asset_saved', $row['tag'] ?: $row['serial'], $row);
   return ['id' => $id];
 }
@@ -240,12 +247,14 @@ function a_assetHandOver(): array {
   $e = employeeRow((int) arg('employee_id'));
   if ($e['status'] === 'left') fail('bad_employee');
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403); // someone else records what you take
-  $on = hpDate('date'); $cond = str('condition', 300); if ($cond === '') fail('missing_condition');
-  $id = insert('asset_custody', ['asset_id' => $a['id'], 'employee_id' => $e['id'], 'out_on' => $on, 'out_condition' => $cond, 'out_by' => $u['id'], 'created_at' => now()]);
-  update('assets', (int) $a['id'], ['status' => 'assigned']);
+  $on = hpDate('date'); $cond = str('condition', 300) ?: (string) ($a['cond'] ?? ''); if ($cond === '') fail('missing_condition'); // the last known condition when none is typed
+  $rid = newReceipt('out', (int) $e['id'], (int) $u['id']); // the numbered paper the person signs (custody.php)
+  $id = insert('asset_custody', ['asset_id' => $a['id'], 'employee_id' => $e['id'], 'out_on' => $on, 'out_condition' => $cond, 'out_by' => $u['id'], 'created_at' => now(),
+    'receipt_id' => $rid, 'accessories' => $a['accessories'] ?? null, 'value_out' => (float) $a['value']]);
+  update('assets', (int) $a['id'], ['status' => 'assigned', 'cond' => $cond]);
   audit('asset_handed_over', $e['code'], ['asset' => $a['tag'] ?: $a['serial'], 'condition' => $cond]);
   notify((int) $e['id'], tx('Please confirm what you received: ' . ($a['name'] ?: $a['type']), 'من فضلك أكد إنك استلمت: ' . ($a['name'] ?: $a['type'])), ($a['tag'] ?: $a['serial']) . ' · ' . $cond, '#/assets');
-  return ['id' => $id];
+  return ['id' => $id, 'receipt_id' => $rid];
 }
 function a_assetReturn(): array {
   $u = requireUser(); need(canManageAssets($u));
@@ -256,11 +265,12 @@ function a_assetReturn(): array {
   $cond = str('condition', 300); if ($cond === '') fail('missing_condition');
   $next = str('status', 20); if (!in_array($next, ['available', 'retired', 'lost'], true)) $next = 'available';
   update('asset_custody', (int) $c['id'], ['back_on' => $on, 'back_condition' => $cond, 'back_by' => $u['id']]);
-  update('assets', (int) $c['asset_id'], ['status' => $next]);
+  update('assets', (int) $c['asset_id'], ['status' => $next, 'cond' => $cond]);
   $e = employeeRow((int) $c['employee_id']);
+  $rid = custodyReturnReceipt([(int) $c['id']], (int) $e['id'], (int) $u['id']); // a return receipt to print; its signed copy is optional (custody.php)
   audit('asset_returned', $e['code'], ['asset' => (int) $c['asset_id'], 'condition' => $cond, 'status' => $next]);
   custodyAutoTick((int) $e['id']);
-  return ['outstanding' => count(custodyOf((int) $e['id'], true))];
+  return ['outstanding' => count(custodyOf((int) $e['id'], true)), 'receipt_id' => $rid];
 }
 /** The holder confirms in the app that they have it (the time is kept). */
 function a_assetAck(): array {
@@ -602,7 +612,8 @@ function a_candidateConvert(): array {
   if ($c['stage'] !== 'hired') fail('wrong_status', 409);
   if ($c['employee_id']) fail('already_converted', 409);
   $offer = json_decode((string) $c['offer'], true) ?: [];
-  $emp = ['code' => str('code', 20), 'name' => $c['name'], 'name_ar' => $c['name_ar'] ?: null, 'mobile' => $c['phone'], 'email' => $c['email'],
+  // the candidate's phone and email become the primary mobile and the personal email (the work email comes later from IT)
+  $emp = ['code' => str('code', 20), 'name' => $c['name'], 'name_ar' => $c['name_ar'] ?: null, 'mobile' => normPhone((string) $c['phone']), 'personal_email' => normEmail((string) $c['email']) ?: null,
     'title' => $offer['title'] ?? $o['title'], 'job_key' => $o['job_key'] ?: null, 'department_id' => $o['department_id'], 'manager_id' => $o['hiring_manager_id'],
     'hire_date' => $offer['start_date'] ?? today(), 'probation_months' => $offer['probation_months'] ?? null, 'basic' => $offer['basic'] ?? 0, 'allowances' => $offer['allowances'] ?? 0];
   $emp = array_filter($emp, fn($v) => $v !== null && $v !== '');

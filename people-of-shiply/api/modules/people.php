@@ -46,7 +46,8 @@ function a_employeeSave(): array {
   $f = (array) arg('employee', []);
   $allowed = ['code', 'name', 'name_ar', 'title', 'department_id', 'manager_id', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'address',
     'emergency_contact', 'gender', 'hire_date', 'contract_type', 'probation_months', 'site_id', 'field_work', 'shift_start', 'shift_end', 'basic', 'allowances',
-    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level', 'job_key', 'schedule', 'on_call', 'track_attendance', 'overtime_eligible', 'overtime_rate_day', 'overtime_rate_night'];
+    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level', 'job_key', 'schedule', 'on_call', 'track_attendance', 'overtime_eligible', 'overtime_rate_day', 'overtime_rate_night',
+    'mobile2', 'personal_email', 'whatsapp', 'whatsapp_same', 'company_phone'];
   $row = [];
   foreach ($allowed as $k) if (array_key_exists($k, $f)) $row[$k] = is_string($f[$k]) ? trim(mb_substr($f[$k], 0, 300)) : $f[$k];
   // a job title from the company ladder fills the title, the grade and the work pattern unless they were set by hand
@@ -76,6 +77,15 @@ function a_employeeSave(): array {
     $row[$k] = round((float) $row[$k], 3);
   }
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
+  // personal numbers: the person, HR and the CEO change them (IT admin adding a new person may type them once); company phone: HR and the CEO
+  if ($id && $id != $u['id'] && !hasRole($u, 'hr', 'ceo')) unset($row['mobile'], $row['mobile2'], $row['personal_email'], $row['whatsapp'], $row['whatsapp_same']);
+  if (!hasRole($u, 'hr', 'ceo')) unset($row['company_phone']);
+  foreach (['mobile' => true, 'mobile2' => false, 'whatsapp' => false, 'company_phone' => true] as $k => $eg) if (array_key_exists($k, $row)) {
+    if ((string) $row[$k] === '') { $row[$k] = null; continue; }
+    $n = normPhone((string) $row[$k], $eg); if ($n === null) fail($k === 'mobile' ? 'bad_phone' : 'bad_' . $k); $row[$k] = $n;
+  }
+  if (array_key_exists('personal_email', $row)) { $n = normEmail((string) $row['personal_email']); if ($n === null) fail('bad_personal_email'); $row['personal_email'] = $n ?: null; }
+  if (array_key_exists('whatsapp_same', $row)) $row['whatsapp_same'] = $row['whatsapp_same'] ? 1 : 0;
   if (isset($row['bank_account']) && str_starts_with((string) $row['bank_account'], '•')) unset($row['bank_account']); // a masked value sent back is not a change
   // after hiring, salary and pay plan changes are a CEO decision (a raise goes through the CEO, never quietly)
   if ($id && $u['role'] !== 'ceo') {
@@ -127,10 +137,11 @@ function a_employeeSave(): array {
         tx($on ? 'From now on, time you work after your shift is recorded automatically when you check out, and your manager confirms it.' : 'Time after your shift is no longer recorded as overtime. Ask HR if you have a question.',
           $on ? 'من دلوقتي الوقت اللي بتشتغله بعد الشيفت بيتسجل أوتوماتيك لما تسجل انصراف، ومديرك بيأكده.' : 'الوقت بعد الشيفت مبقاش بيتسجل وقت إضافي. لو عندك سؤال كلم الموارد البشرية.'), '#/me');
     }
+    $dupes = array_key_exists('mobile', $row) && in_array('mobile', $changed, true) ? mobileDuplicates((string) $row['mobile'], $id) : [];
     if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', tx('Profile change: ' . nameEn($old), 'تعديل في ملف: ' . nameAr($old)), tx('Changed by ' . nameEn($u) . ': ' . implode(', ', $watch), 'عدله ' . $who . ': ' . implode('، ', $watch)), '#/people/' . $id);
     foreach (['role' => ['your role in the system', 'دورك في النظام'], 'basic' => ['your basic pay', 'مرتبك الأساسي'], 'carried_leave' => ['your leave balance', 'رصيد إجازاتك'], 'level' => ['your grade', 'درجتك'], 'job_key' => ['your job', 'وظيفتك'], 'manager_id' => ['your line manager', 'مديرك المباشر']] as $k => $label)
       if (in_array($k, $changed, true)) notify($id, tx('An update on your file: ' . $label[0], 'تحديث في ملفك: ' . $label[1]), tx('Updated by ' . nameEn($u), 'اتعدل بواسطة ' . $who), '#/me');
-    return ['id' => $id];
+    return ['id' => $id] + ($dupes ? ['duplicates' => $dupes] : []);
   }
   foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);
   $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
@@ -149,7 +160,8 @@ function a_employeeSave(): array {
   audit('employee_created', $row['code']);
   if ($u['role'] !== 'ceo' && $row['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
   if (!empty($row['manager_id'])) notify((int) $row['manager_id'], tx('Someone new is joining your team: ' . nameEn($row), 'زميل جديد في فريقك: ' . nameAr($row)), tx('Starts on ' . $row['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $row['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $newId);
-  return ['id' => $newId, 'activation_code' => $row['activation_code']];
+  $dupes = !empty($row['mobile']) ? mobileDuplicates((string) $row['mobile'], $newId) : [];
+  return ['id' => $newId, 'activation_code' => $row['activation_code']] + ($dupes ? ['duplicates' => $dupes] : []);
 }
 
 function a_employeeActivation(): array {
