@@ -295,6 +295,7 @@ function menuItems() {
 }
 /** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
 function pageAllowed(name, arg) {
+  if (name === 'apps') return true; // the Apps grid only ever shows the pages below (pages-apps.js)
   const it = menuItems().find(i => i.k === name);
   if (App.me && App.me.role === 'legal') return !!it; // the lawyer opens only the pages in their menu
   if (!it || it.show === undefined || it.show) return true;
@@ -356,12 +357,12 @@ App.render = function () {
     </aside>
     <div class="main"><header class="topbar">
       <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="jump" id="jump">${icon('search')}<input id="jumpIn" placeholder="${L('دور على صفحة أو زميل…', 'Jump to a page or a colleague…')}" autocomplete="off"><kbd>Ctrl K</kbd><div class="jump-res hidden" id="jumpRes"></div></div>
+      <a class="iconbtn" id="appsBtn" href="#/apps" title="${L('التطبيقات', 'Apps')}" aria-label="${L('التطبيقات', 'Apps')}">${icon('grid')}</a>
       <button class="iconbtn" id="langBtn">${icon('globe')}<span class="hide-sm">${App.lang === 'en' ? 'عربي' : 'English'}</span></button>
       <button class="iconbtn" id="bellBtn" title="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
       <button class="iconbtn" id="outBtn" title="${t('logout')}">${icon('logout')}</button>
     </header><section class="content" id="page"></section></div>
-    <nav class="bottombar" id="bottombar">${bottomItems().map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#" id="moreBtn">${icon('more')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
-  $('#moreBtn').onclick = e => { e.preventDefault(); $('#menuBtn').click(); };
+    <nav class="bottombar" id="bottombar">${bottomItems().map(([k, ic, l]) => `<a href="#/${k}" data-k="${k}">${icon(ic)}<span>${l}</span></a>`).join('')}<a href="#/apps" id="moreBtn" data-k="apps">${icon('grid')}<span>${L('المزيد', 'More')}</span></a></nav></div>`;
   $('#menuBtn').onclick = () => { $('#side').classList.add('open'); const s = document.createElement('div'); s.className = 'scrim'; s.onclick = () => { $('#side').classList.remove('open'); s.remove(); }; document.body.appendChild(s); };
   $('#nav').addEventListener('click', e => { const a = e.target.closest('a.item'); if (a && a.dataset.soon) { e.preventDefault(); toast(L(`الجزء ده جاي في المرحلة ${a.dataset.soon}`, `Coming in phase ${a.dataset.soon}`)); } $('#side').classList.remove('open'); $('.scrim')?.remove(); });
   $('#langBtn').onclick = async () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); api('setLang', { lang: App.lang }).catch(() => {}); App.render(); };
