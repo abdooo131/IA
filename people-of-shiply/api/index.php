@@ -110,6 +110,8 @@ $ROUTES = [
   'interviewSave' => ['a_interviewSave', true, true], 'interviewCancel' => ['a_interviewCancel', true, true], 'myInterviews' => ['a_myInterviews', true, false], 'interviewFeedback' => ['a_interviewFeedback', true, true],
   'offerPreview' => ['a_offerPreview', true, true], 'offerSend' => ['a_offerSend', true, true], 'offerWithdraw' => ['a_offerWithdraw', true, true], 'offerLetter' => ['a_offerLetter', true, false],
   'candidateMessage' => ['a_candidateMessage', true, true],
+  // every new person comes through hiring; the CEO's "Loading existing staff" window lets HR enter the current team at go live (modules/people.php)
+  'loadingWindow' => ['a_loadingWindow', true, false], 'loadingWindowSave' => ['a_loadingWindowSave', true, true],
   // contact details and emergency contacts (modules/contacts.php); custody receipts, register and issues (modules/custody.php)
   'contacts' => ['a_contacts', true, false], 'contactsSave' => ['a_contactsSave', true, true], 'emergencySave' => ['a_emergencySave', true, true], 'emergencyDelete' => ['a_emergencyDelete', true, true],
   'contactsMissing' => ['a_contactsMissing', true, false], 'directory' => ['a_directory', true, false],
@@ -141,6 +143,7 @@ try {
       @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nOpen the app, sign in with\nEmployee code: ADMIN\nActivation code: $act\nThen choose a password and add the CEO.\nThis file is deleted by itself once you have signed in.\nLocked out later? On the server run: php tools/new_code.php ADMIN\n");
     }
   }
+  if (function_exists('fillManagementGrades') && !setting('grades_mgmt_v')) fillManagementGrades(); // one time: names for the management grades G7 to G10 where empty
   if (function_exists('ensurePolicySpots') && !setting('policy_spots_v')) ensurePolicySpots(); // one time: policy categories, placeholders, starter hub articles
   startSession();
   $a = (string) ($_GET['a'] ?? '');

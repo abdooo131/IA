@@ -634,7 +634,8 @@ function a_candidateConvert(): array {
   $emp = array_filter($emp, fn($v) => $v !== null && $v !== '');
   // a_employeeSave reads its input with arg(): this request carries neither "id" nor "employee", so the form values come from here
   $_POST['employee'] = $emp; unset($_POST['id']);
-  $r = a_employeeSave();
+  hiringPath(['how' => 'hiring', 'candidate' => (int) $c['id'], 'opening' => (int) $o['id']]); // the normal way in: no direct add rule applies
+  try { $r = a_employeeSave(); } finally { hiringPath(null, true); }
   unset($_POST['employee']);
   $newId = (int) $r['id'];
   $emp['code'] = (string) val('SELECT code FROM employees WHERE id = ?', [$newId]); // the system may have given the code

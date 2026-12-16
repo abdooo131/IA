@@ -297,8 +297,15 @@ function importCheck(array $u, array $rows): array {
   }
   return ['rows' => $out, 'unknown_columns' => $unknown, 'ok' => count(array_filter($out, fn($x) => !$x['errors'])), 'bad' => count(array_filter($out, fn($x) => (bool) $x['errors']))];
 }
+/** Importing is for loading the people who already work here: the CEO, or HR while the CEO has the loading window open. New people join through hiring. */
+function importAllowed(array $u): string {
+  $mode = directAddMode($u);
+  if ($mode === '') fail('hire_through_opening', 403);
+  if ($mode === 'setup') fail('setup_adds_ceo_only', 403);
+  return $mode;
+}
 function a_importPreview(): array {
-  $u = requireUser(); need(can($u, 'people.edit'));
+  $u = requireUser(); need(can($u, 'people.edit')); importAllowed($u);
   $chk = importCheck($u, importRows());
   $_SESSION['import'] = ['at' => time(), 'rows' => $chk['rows'], 'by' => (int) $u['id']];
   return ['preview' => array_map(fn($x) => array_diff_key($x, ['row' => 1]), $chk['rows']), 'unknown_columns' => $chk['unknown_columns'], 'ready' => $chk['ok'], 'bad' => $chk['bad']];
@@ -306,6 +313,10 @@ function a_importPreview(): array {
 /** Imports the rows of the last preview that have no errors, in one go. Each new person gets an activation code, shown once. */
 function a_importRun(): array {
   $u = requireUser(); need(can($u, 'people.edit'));
+  $mode = importAllowed($u);
+  $reason = str('reason', 300);
+  if ($mode === 'ceo' && $reason === '' && !loadingWindow()['open']) fail('missing_reason'); // outside the loading window the CEO says why
+  $how = ['how' => $mode === 'ceo' && $reason === '' ? 'window' : $mode, 'import' => true] + ($reason !== '' ? ['reason' => $reason] : []);
   $imp = $_SESSION['import'] ?? null;
   if (!$imp || (int) $imp['by'] !== (int) $u['id'] || time() - (int) $imp['at'] > 1800) fail('import_expired');
   $good = array_values(array_filter($imp['rows'], fn($x) => !$x['errors']));
@@ -325,13 +336,14 @@ function a_importRun(): array {
       importContactsSave($id, $em);
       recordScheduleChange(null, employeeRow($id), (int) $u['id']);
       createChecklist('onboarding', $id, $row['hire_date']);
+      audit('employee_created', (string) $row['code'], $how);
       $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? ''];
     }
     foreach ($managers as $id => $mc) { $mid = val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); if ($mid) update('employees', (int) $id, ['manager_id' => (int) $mid]); }
     db()->commit();
   } catch (Throwable $ex) { db()->rollBack(); throw $ex; }
   unset($_SESSION['import']);
-  audit('employees_imported', count($made) . ' people', ['codes' => array_column($made, 'code'), 'skipped_rows' => count($imp['rows']) - count($good)]);
+  audit('employees_imported', count($made) . ' people', ['codes' => array_column($made, 'code'), 'skipped_rows' => count($imp['rows']) - count($good)] + $how);
   if ($u['role'] !== 'ceo') notifyRole('ceo', tx(count($made) . ' people were imported', 'اتضاف ' . count($made) . ' زميل بالاستيراد'), tx('By ' . nameEn($u) . ': ' . implode(', ', array_column($made, 'code')), 'بواسطة ' . nameAr($u) . ': ' . implode('، ', array_column($made, 'code'))), '#/people');
   foreach ($managers as $id => $mc) { $mid = (int) val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); $p = employeeRow((int) $id);
     if ($mid) notify($mid, tx('Someone new is joining your team: ' . nameEn($p), 'زميل جديد في فريقك: ' . nameAr($p)), tx('Starts on ' . $p['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $p['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $id); }

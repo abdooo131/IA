@@ -19,7 +19,8 @@ const RP_TAB = {
   people: ['الموظفين', 'People'], attendance: ['الحضور', 'Attendance'], requests: ['الإجازات والطلبات', 'Leave and requests'],
   pay: ['المرتبات', 'Pay'], sales: ['المبيعات', 'Sales'], discipline: ['الانضباط', 'Discipline'], hiring: ['التعيينات', 'Hiring'],
 };
-const rpState = { from: null, to: null, mode: 'month' };
+const rpState = { from: null, to: null, mode: 'month', grade: '' };
+const RP_GRADED = ['people', 'attendance']; // tabs that can be filtered by grade
 const rpN = v => v === null || v === undefined ? '—' : Number(v).toLocaleString(App.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 1 });
 const rpM = v => v === null || v === undefined ? '—' : money(v);
 const rpPct = v => v === null || v === undefined ? '—' : rpN(v) + '%';
@@ -46,12 +47,13 @@ App.pages.reports = async (el, arg) => {
   setTitle(t('m_reports'));
   if (!rpState.from) { const m = todayISO().slice(0, 7); rpState.from = m + '-01'; rpState.to = rpMonthEnd(m); }
   const tab = (arg || '').split('/')[0];
-  const j = await get('reports', Object.assign(tab ? { tab } : {}, { from: rpState.from, to: rpState.to }));
+  const j = await get('reports', Object.assign(tab ? { tab } : {}, { from: rpState.from, to: rpState.to }, rpState.grade && (!tab || RP_GRADED.includes(tab)) ? { grade: rpState.grade } : {}));
+  const graded = RP_GRADED.includes(j.tab);
   rpState.from = j.from; rpState.to = j.to;
   const month = j.from.slice(0, 7), isMonth = j.from === month + '-01' && j.to === rpMonthEnd(month);
   if (!isMonth) rpState.mode = 'range';
   const pay = j.tab === 'pay';
-  const csv = `api/?a=reportsCsv&tab=${encodeURIComponent(j.tab)}&from=${j.from}&to=${j.to}`;
+  const csv = `api/?a=reportsCsv&tab=${encodeURIComponent(j.tab)}&from=${j.from}&to=${j.to}${graded && rpState.grade ? '&grade=' + encodeURIComponent(rpState.grade) : ''}`;
   el.innerHTML = `<div class="tabs rp-tabs">${j.tabs.map(x => `<button data-tab="${x.key}" class="${x.key === j.tab ? 'on' : ''}">${L(...RP_TAB[x.key])}</button>`).join('')}</div>
     <div class="rp-bar">
       ${pay ? '' : `<label class="f">${L('الفترة', 'Period')}<select class="i" id="rpMode"><option value="month" ${rpState.mode === 'month' ? 'selected' : ''}>${L('شهر', 'A month')}</option><option value="range" ${rpState.mode === 'range' ? 'selected' : ''}>${L('من تاريخ لتاريخ', 'From a date to a date')}</option></select></label>`}
@@ -59,12 +61,14 @@ App.pages.reports = async (el, arg) => {
       ${pay ? '' : `<label class="f ${rpState.mode === 'range' ? '' : 'hidden'}" id="rpFromF">${L('من', 'From')}<input class="i" type="date" id="rpFrom" value="${j.from}"></label>
       <label class="f ${rpState.mode === 'range' ? '' : 'hidden'}" id="rpToF">${L('لحد', 'To')}<input class="i" type="date" id="rpTo" value="${j.to}"></label>
       <button class="btn ghost ${rpState.mode === 'range' ? '' : 'hidden'}" id="rpGo">${L('اعرض', 'Show')}</button>`}
+      ${graded ? `<label class="f">${L('الدرجة', 'Grade')}<select class="i" id="rpGrade"><option value="">${L('كل الدرجات', 'All grades')}</option>${(App.levels || []).map(l => `<option value="${esc(l.code)}" ${rpState.grade === l.code ? 'selected' : ''}>${esc(l.code)} · ${esc(L(l.title_ar, l.title))}</option>`).join('')}<option value="none" ${rpState.grade === 'none' ? 'selected' : ''}>${L('من غير درجة', 'No grade yet')}</option></select></label>` : ''}
       <div class="grow"></div>
       <a class="btn pri" id="rpCsv" href="${csv}" download>${icon('file')} ${L('تنزيل CSV', 'Download CSV')}</a>
     </div>
     <div id="rpBody">${rpRender(j)}</div>`;
   $$('[data-tab]', el).forEach(b => b.onclick = () => { location.hash = '#/reports/' + b.dataset.tab; });
   const reload = () => App.go();
+  $('#rpGrade', el) && ($('#rpGrade', el).onchange = e => { rpState.grade = e.target.value; reload(); });
   const mon = $('#rpMonth', el);
   mon.onchange = () => { if (!mon.value) return; rpState.mode = pay ? rpState.mode : 'month'; rpState.from = mon.value + '-01'; rpState.to = rpMonthEnd(mon.value); reload(); };
   if (!pay) {
@@ -90,6 +94,8 @@ function rpPeople(d) {
   const st = d.statuses;
   return `<div class="stats">${rpStat(rpN(d.headcount), L('عدد الموظفين في آخر الفترة', 'Headcount at the end of the period'))}${rpStat(rpN(d.joiners.length), L('انضموا', 'Joined'))}
       ${rpStat(rpN(d.leavers.length), L('سابوا', 'Left'))}${rpStat(rpN(d.documents.length + d.unsigned.length), L('أوراق ناقصة', 'Papers missing'), d.documents.length + d.unsigned.length ? 'txt-warn' : '')}</div>
+    ${d.grades ? rpCard(L('العدد حسب الدرجة', 'Headcount by grade'), rpTable([L('الدرجة', 'Grade'), L('المسمى', 'Title'), L('العدد', 'People')],
+      d.grades.filter(x => x.count || x.grade).map(x => `<tr><td class="num"><b>${esc(x.grade || '—')}</b></td><td>${esc(L(x.title_ar, x.title))}</td><td class="num">${rpN(x.count)}</td></tr>`))) : ''}
     ${rpCard(L('العدد حسب القسم والحالة', 'Headcount by department and status'), rpTable([L('القسم', 'Department'), L('الإجمالي', 'Total'), ...st.map(s => rpSt(s))],
       d.departments.map(x => `<tr><td>${rpDept(x)}</td><td class="num"><b>${rpN(x.total)}</b></td>${st.map(s => `<td class="num">${rpN(x.by_status[s] || 0)}</td>`).join('')}</tr>`)))}
     <div class="rp-grid">

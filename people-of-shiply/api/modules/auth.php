@@ -233,7 +233,9 @@ function a_load(): array {
   $out = ['csrf' => $_SESSION['csrf'], 'me' => null];
   if ($u) {
     $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(array_keys(permMap()), fn($p) => can($u, $p))),
-      'two_step_required' => twoStepRequired($u), 'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0];
+      'two_step_required' => twoStepRequired($u), 'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0,
+      // adding a person without a job opening: '' (only through hiring), ceo, setup (the CEO only) or window (HR while loading existing staff)
+      'direct_add' => function_exists('directAddMode') ? directAddMode($u) : '', 'loading_until' => function_exists('loadingWindow') && loadingWindow()['open'] ? loadingWindow()['until'] : null];
     $out['company'] = setting('company');
     $out['levels'] = setting('levels') ?? [];
     $out['job_titles'] = setting('job_titles') ?? [];

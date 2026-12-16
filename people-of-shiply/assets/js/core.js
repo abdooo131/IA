@@ -116,6 +116,10 @@ const ERR = {
   bad_file_type: ['الملف لازم PDF أو صورة', 'File must be a PDF or image'], file_too_big: ['الملف أكبر من 10 ميجا', 'File is larger than 10 MB'], no_file: ['اختار ملف', 'Choose a file'],
   leave_after_probation: ['الإجازة السنوية بتبدأ بعد فترة الاختبار', 'Annual leave starts after probation'], bad_job: ['الوظيفة دي مش في الهيكل', 'This job is not in the structure'],
   bad_schedule: ['نظام العمل ده مش موجود', 'Unknown work pattern'], unknown_merchant: ['تاجر مش معروف', 'Unknown merchant'], not_a_number: ['مش رقم', 'Not a number'],
+  hire_through_opening: ['الناس الجديدة بتنضم من خلال وظيفة مفتوحة: افتح وظيفة في صفحة التعيينات، ولما المرشح يوافق على العرض اعمل الموظف من ملفه. الإضافة المباشرة للمدير التنفيذي بس، أو للموارد البشرية وقت فترة إدخال الموظفين الحاليين.', 'New people join through a job opening: open one on the Hiring page, and once the candidate accepts the offer, create the employee from their file. Adding someone directly is for the CEO only, or for HR while the CEO has the loading existing staff window open.'],
+  setup_adds_ceo_only: ['حساب الإعداد بيضيف المدير التنفيذي بس. المدير التنفيذي هو اللي بيكمل باقي الفريق.', 'The setup account adds the CEO only. The CEO takes it from there for everyone else.'],
+  bad_grade_code: ['كود الدرجة لازم يكون حروف إنجليزي وأرقام ومش متكرر، زي G11', 'A grade code is English letters and numbers, used once, like G11'], missing_grade_name: ['اكتب اسم لكل درجة', 'Give each grade a name'],
+  bad_band: ['نطاق المرتب لازم أرقام، وأوله مش أكبر من آخره', 'A pay band is numbers, and its start is not above its end'], grades_g1_g10: ['الدرجات من G1 لـ G10 لازم تفضل موجودة', 'Grades G1 to G10 must stay'],
   wrong_pin: ['الرقم السري الحالي غلط', 'Current password is wrong'], bad_csrf: ['انتهت الجلسة، حدث الصفحة', 'Session expired, refresh the page'], server_error: ['حصل خطأ، جرب تاني', 'Something went wrong, try again'],
 };
 function t(k) { const v = DICT[k]; return v ? v[App.lang === 'en' ? 1 : 0] : k; }
