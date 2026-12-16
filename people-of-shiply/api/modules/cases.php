@@ -257,7 +257,7 @@ function disciplineCheck(bool $force = false): array {
     update('cases', (int) $c['id'], $set); $made[] = $c['number'];
   };
   // leavers whose last day has passed are not checked (attSummary also stops at the last day)
-  foreach (all("SELECT * FROM employees WHERE status != 'left' AND role != 'admin' AND (left_at IS NULL OR left_at = '' OR left_at >= ?)", [today()]) as $e) {
+  foreach (all("SELECT * FROM employees WHERE status != 'left' AND role NOT IN ('admin','legal') AND (left_at IS NULL OR left_at = '' OR left_at >= ?)", [today()]) as $e) {
     $flex = !empty(scheduleOf($e)['flex']); // flexible hours have no lateness
     $absentAll = [];
     foreach ([date('Y-m', strtotime('first day of last month')), date('Y-m')] as $m) {

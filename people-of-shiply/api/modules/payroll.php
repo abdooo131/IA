@@ -86,7 +86,7 @@ function kpiScore(array $e, string $month, ?array $rows = null): array {
 function monthArg(): string { $m = str('month', 7); return preg_match('/^\d{4}-\d{2}$/', $m) ? $m : date('Y-m'); }
 /** People whose KPIs $u may look at and set targets for: their own team, or everyone with kpi.manage. */
 function kpiPeople(array $u): array {
-  $all = all("SELECT * FROM employees WHERE status != 'left' ORDER BY code");
+  $all = all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code");
   if (can($u, 'kpi.manage') || hasRole($u, 'ceo')) return array_values(array_filter($all, fn($e) => $e['id'] != $u['id'] || hasRole($u, 'ceo')));
   return array_values(array_filter($all, fn($e) => $e['id'] != $u['id'] && canSeeEmployee($u, $e)));
 }
@@ -188,7 +188,7 @@ function commissionFor(array $e, string $month): array {
 function a_commission(): array {
   $u = requireUser(); $month = monthArg();
   $all = can($u, 'pay.view') || hasRole($u, 'sales_manager', 'ceo');
-  $people = $all ? all("SELECT * FROM employees WHERE status != 'left' ORDER BY code") : array_merge([$u], array_filter(all("SELECT * FROM employees WHERE status != 'left' AND id != ?", [$u['id']]), fn($e) => canSeeEmployee($u, $e)));
+  $people = $all ? all("SELECT * FROM employees WHERE status != 'left' AND role != 'legal' ORDER BY code") : array_merge([$u], array_filter(all("SELECT * FROM employees WHERE status != 'left' AND id != ?", [$u['id']]), fn($e) => canSeeEmployee($u, $e)));
   $rows = [];
   foreach ($people as $e) { $c = commissionFor($e, $month); if ($c['eligible']) $rows[] = ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'title' => $e['title']] + $c; }
   return ['month' => $month, 'rows' => $rows, 'uploaded' => merchantsUploaded($month), 'can_upload' => can($u, 'kpi.manage')];
@@ -402,7 +402,7 @@ function computeRun(int $runId): void {
   $old = [];
   foreach (all('SELECT id, employee_id, adjustments FROM payroll_lines WHERE run_id = ?', [$runId]) as $l) $old[$l['employee_id']] = $l;
   $seen = [];
-  foreach (all("SELECT * FROM employees WHERE hire_date <= ? AND ((left_at IS NULL OR left_at = '') AND status != 'left' OR left_at >= ?) AND (basic > 0 OR allowances > 0) ORDER BY code", [$to, $from]) as $e) {
+  foreach (all("SELECT * FROM employees WHERE hire_date <= ? AND ((left_at IS NULL OR left_at = '') AND status != 'left' OR left_at >= ?) AND (basic > 0 OR allowances > 0) AND role != 'legal' ORDER BY code", [$to, $from]) as $e) {
     $l = $old[$e['id']] ?? null; $adj = $l ? (json_decode((string) $l['adjustments'], true) ?: []) : [];
     $row = ['data' => json_encode(payLine($e, $m, $adj), JSON_UNESCAPED_UNICODE), 'adjustments' => json_encode($adj, JSON_UNESCAPED_UNICODE)];
     if ($l) update('payroll_lines', (int) $l['id'], $row); else insert('payroll_lines', $row + ['run_id' => $runId, 'employee_id' => $e['id']]);

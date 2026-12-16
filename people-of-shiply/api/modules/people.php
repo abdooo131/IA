@@ -83,7 +83,7 @@ function a_employeeSave(): array {
   if ($old && $old['role'] === 'ceo' && $u['role'] !== 'ceo') fail('not_allowed', 403);
   if (isset($row['role']) && $row['role'] === 'ceo' && $u['role'] !== 'ceo' && $hasCeo) fail('not_allowed', 403);
   // giving someone HR, finance or admin powers is a CEO decision (keeps duties apart)
-  $privileged = ['hr', 'finance', 'admin', 'ceo'];
+  $privileged = PRIVILEGED_ROLES; // HR, finance, admin, the lawyer and the CEO
   if (isset($row['role']) && in_array($row['role'], $privileged, true) && ($old['role'] ?? '') !== $row['role'] && $u['role'] !== 'ceo' && $hasCeo) fail('ceo_only', 403);
   if ($old && in_array($old['role'], $privileged, true) && isset($row['role']) && $row['role'] !== $old['role'] && $u['role'] !== 'ceo') fail('ceo_only', 403);
   // your own record: only your contact details (everything else goes through HR or the CEO)
@@ -122,12 +122,14 @@ function a_employeeSave(): array {
   $row['probation_end'] = addMonths($row['hire_date'], (int) $row['probation_months']);
   // the CEO is not on probation and does not check in with the app (the setting can be changed later on their file)
   if ($row['role'] === 'ceo') { $row['status'] = 'active'; $row['probation_months'] = 0; $row['probation_end'] = null; $row['track_attendance'] = 0; $row['contract_signed'] = 1; }
+  // the lawyer can be an outside person: no probation, no check in, no pay, no papers
+  if ($row['role'] === 'legal') { $row['status'] = 'active'; $row['probation_months'] = 0; $row['probation_end'] = null; $row['track_attendance'] = 0; $row['contract_signed'] = 1; $row['basic'] = 0; $row['allowances'] = 0; $row['manager_id'] = null; }
   $row['activation_code'] = newActivationCode();
   $row['activation_at'] = now();
   $row['created_at'] = now();
   $newId = insert('employees', $row);
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
-  if ($row['role'] !== 'ceo') createChecklist('onboarding', $newId, $row['hire_date']);
+  if (!in_array($row['role'], ['ceo', 'legal'], true)) createChecklist('onboarding', $newId, $row['hire_date']);
   audit('employee_created', $row['code']);
   if ($u['role'] !== 'ceo' && $row['role'] !== 'ceo') notifyRole('ceo', tx('New person added: ' . nameEn($row), 'زميل جديد اتضاف: ' . nameAr($row)), tx('Added by ' . nameEn($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? ', with pay ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : ''), 'ضافه ' . nameAr($u) . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0) > 0 ? '، بمرتب ' . ((float) ($row['basic'] ?? 0) + (float) ($row['allowances'] ?? 0)) : '')), '#/people/' . $newId);
   if (!empty($row['manager_id'])) notify((int) $row['manager_id'], tx('Someone new is joining your team: ' . nameEn($row), 'زميل جديد في فريقك: ' . nameAr($row)), tx('Starts on ' . $row['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $row['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $newId);
@@ -224,5 +226,5 @@ function a_departmentSave(): array {
 function a_org(): array {
   requireUser();
   return ['people' => all("SELECT e.id, e.code, e.name, e.name_ar, e.title, e.manager_id, e.status, d.name AS dept, d.name_ar AS dept_ar FROM employees e
-    LEFT JOIN departments d ON d.id = e.department_id WHERE e.status != 'left' ORDER BY e.code")];
+    LEFT JOIN departments d ON d.id = e.department_id WHERE e.status != 'left' AND e.role != 'legal' ORDER BY e.code")];
 }

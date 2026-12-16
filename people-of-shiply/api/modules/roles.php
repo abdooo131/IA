@@ -24,6 +24,9 @@ const PERM_INFO = [
   'sites.manage'    => ['Set office and hub locations', 'يحدد أماكن المكاتب والهبات', 'Company'],
   'settings.manage' => ['Change company settings and work rules', 'يغير إعدادات الشركة وقواعد العمل', 'Company'],
   'audit.view'      => ['Read the audit log', 'يقرا سجل العمليات', 'Company'],
+  'contracts.view'  => ['See the contracts register and contract files', 'يشوف سجل العقود وملفاتها', 'Contracts'],
+  'contracts.manage' => ['Add outside contracts, upload signed scans, edit contract templates', 'يضيف عقود خارجية ويرفع النسخ الموقعة ويعدل قوالب العقود', 'Contracts'],
+  'policies.review' => ['Read every policy, drafts included, and comment', 'يقرا كل السياسات حتى المسودات ويعلق عليها', 'Contracts'],
 ];
 const ROLE_INFO = [
   'employee'        => ['Team member', 'زميل', 'Everything about their own work: attendance, requests, pay, documents, policies.', 'كل حاجة تخص شغله: الحضور والطلبات والمرتب والمستندات والسياسات.'],
@@ -33,6 +36,7 @@ const ROLE_INFO = [
   'hr'              => ['HR', 'الموارد البشرية', 'People files, documents, policies, attendance for everyone.', 'ملفات الزملاء والمستندات والسياسات وحضور الكل.'],
   'finance'         => ['Finance', 'المالية', 'Prepares payroll, sees pay and deals.', 'بيجهز المرتبات وبيشوف المرتبات والصفقات.'],
   'admin'           => ['System admin', 'مسؤول النظام', 'Settings, sites and the audit log. Does not see pay or discipline.', 'الإعدادات والأماكن وسجل العمليات. مبيشوفش المرتبات ولا الجزاءات.'],
+  'legal'           => ['Lawyer', 'المحامي', 'Reads every policy (drafts too), the contracts register with every file, and the template library; comments on drafts. Cannot publish, approve, sign, or see pay, attendance, discipline, the CRM or Speak up. Two step sign in is a must.', 'بيقرا كل السياسات (حتى المسودات) وسجل العقود بكل ملفاته ومكتبة القوالب، وبيكتب ملاحظاته على المسودات. مبينشرش ولا بيعتمد ولا بيوقع، ومبيشوفش المرتبات ولا الحضور ولا الجزاءات ولا العملاء المحتملين ولا اتكلم بأمان. الدخول بخطوتين إجباري.'],
   'ceo'             => ['CEO', 'المدير التنفيذي', 'Everything, and the final approvals.', 'كل حاجة، والموافقات النهائية.'],
 ];
 /** Rules written in the code that no setting can turn off. Shown on the page so everyone knows them. */
@@ -91,6 +95,7 @@ function a_personPerms(): array {
   $u = requireUser(); if ($u['role'] !== 'ceo') fail('ceo_only', 403);
   $e = employeeRow((int) arg('id'));
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
+  if ($e['role'] === 'legal') fail('locked_rule'); // the lawyer's access is fixed
   $want = array_values(array_unique(array_intersect((array) arg('perms', []), array_diff(array_keys(PERM_INFO), ['pay.run']))));
   $old = json_decode((string) ($e['extra_perms'] ?? ''), true) ?: [];
   update('employees', (int) $e['id'], ['extra_perms' => $want ? json_encode($want) : null]);
@@ -111,7 +116,9 @@ function a_roleSet(): array {
   if ($e['role'] === $to) return a_roles();
   if (($e['role'] === 'ceo' || $to === 'ceo') && $u['role'] !== 'ceo') fail('ceo_only', 403);
   if ((in_array($to, PRIVILEGED_ROLES, true) || in_array($e['role'], PRIVILEGED_ROLES, true)) && $u['role'] !== 'ceo') fail('ceo_only', 403);
-  update('employees', (int) $e['id'], ['role' => $to]);
+  $set = ['role' => $to];
+  if ($to === 'legal') $set += ['track_attendance' => 0, 'extra_perms' => null]; // the lawyer does not check in and has no extra powers
+  update('employees', (int) $e['id'], $set);
   audit('employee_updated', $e['code'], ['role' => [$e['role'], $to]]);
   notify((int) $e['id'], tx('Your role in the system changed', 'دورك في النظام اتغير'), tx(ROLE_INFO[$to][0], ROLE_INFO[$to][1]), '#/home');
   if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Role change: ' . nameEn($e), 'تغيير دور: ' . nameAr($e)), tx(ROLE_INFO[$e['role']][0] . ' → ' . ROLE_INFO[$to][0], ROLE_INFO[$e['role']][1] . ' ← ' . ROLE_INFO[$to][1]), '#/roles');

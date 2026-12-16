@@ -109,7 +109,7 @@ function totpMatch(string $secretB32, string $code, int $last = 0): ?int {
   foreach ([0, -1, 1] as $d) { $st = $now + $d; if ($st > $last && hash_equals(hotp($secretB32, $st), $code)) return $st; }
   return null;
 }
-function twoStepRoles(): array { $r = setting('two_step')['roles'] ?? ['ceo', 'finance', 'hr']; return is_array($r) ? array_values(array_intersect($r, ROLES)) : []; }
+function twoStepRoles(): array { $r = setting('two_step')['roles'] ?? ['ceo', 'finance', 'hr']; $r = is_array($r) ? array_values(array_intersect($r, ROLES)) : []; if (!in_array('legal', $r, true)) $r[] = 'legal'; return $r; } // the lawyer always signs in with two steps
 function twoStepRequired(array $e): bool { return in_array($e['role'], twoStepRoles(), true); }
 function otpauthUrl(array $e, string $secret): string {
   $issuer = 'People of Shiply';
@@ -327,12 +327,12 @@ function a_home(): array {
   if (can($u, 'docs.verify') || can($u, 'people.edit')) {
     $soon = date('Y-m-d', strtotime('+' . (setting('probation')['alert_days_before'] ?? 30) . ' days'));
     $out['hr'] = [
-      'headcount' => (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left'"),
+      'headcount' => (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left' AND role != 'legal'"),
       'on_probation' => (int) val("SELECT COUNT(*) FROM employees WHERE status = 'probation'"),
       'probation_ending' => all("SELECT id, code, name, name_ar, probation_end FROM employees WHERE status = 'probation' AND probation_end <= ? ORDER BY probation_end", [$soon]),
       'waiting_signature' => (int) val("SELECT COUNT(*) FROM documents WHERE status = 'waiting'"),
       'to_verify' => (int) val("SELECT COUNT(*) FROM documents WHERE status = 'uploaded'"),
-      'unsigned_contracts' => (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left' AND contract_signed = 0"),
+      'unsigned_contracts' => (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left' AND role != 'legal' AND contract_signed = 0"),
       'present_today' => (int) val('SELECT COUNT(*) FROM attendance WHERE day = ?', [today()]),
     ];
   }
@@ -348,6 +348,7 @@ function tick(): void {
   try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
+  try { if (function_exists('contractsReminders')) contractsReminders(); } catch (Throwable $e) { error_log('[pos tick contracts] ' . $e->getMessage()); }
   try { if (function_exists('mailDigest')) mailDigest(); } catch (Throwable $e) { error_log('[pos tick digest] ' . $e->getMessage()); }
   if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }

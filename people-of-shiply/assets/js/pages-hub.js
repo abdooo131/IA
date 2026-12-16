@@ -334,7 +334,7 @@ function policyMenu(btn, p, j, done) {
     ['review', L('ابعتها للمراجعة', 'Send for review'), j.can_edit && ['draft', 'in_review'].includes(p.work_state) && !p.placeholder && !p.rules],
     ['publish', p.revision ? L('انشر التعديلات', 'Publish the changes') : L('انشر', 'Publish'), j.can_publish && hasWork && !p.placeholder],
     ['hide', p.status === 'hidden' ? L('أظهرها تاني', 'Show again') : L('اخفيها', 'Hide'), canHide && !(p.placeholder && p.status !== 'hidden')],
-    ['agreed', L('مين وافق', 'Who agreed'), p.status === 'published'], ['view', L('شوفها زي الموظفين', 'View as staff'), p.status === 'published']];
+    ['agreed', L('مين وافق', 'Who agreed'), p.status === 'published' && App.me.role !== 'legal'], ['view', L('شوفها زي الموظفين', 'View as staff'), p.status === 'published']];
   const m = document.createElement('div'); m.className = 'pl-menu';
   m.innerHTML = items.filter(i => i[2]).map(([k, l]) => `<button data-a="${k}">${esc(l)}</button>`).join('');
   const row = btn.closest('.pl-row') || btn.parentElement; row.appendChild(m);
@@ -438,7 +438,8 @@ function policyPage(el, d) {
     ${(o.body || o.body_ar) ? `<div class="grid g2" style="align-items:start"><div dir="ltr"><b class="small muted">English</b>${richHTML(o.body)}</div><div dir="rtl"><b class="small muted">عربي</b>${richHTML(o.body_ar)}</div></div>` : `<div class="hb-empty">${L('لسه محدش كتب النص. دوس "اكتبها" وابدأ.', 'Nobody has written the text yet. Press "Write it" to start.')}</div>`}`;
   const kv = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
   const who = (by, at) => [by ? esc(bi(by)) : '', at ? fmtDT(at) : ''].filter(Boolean).join(' · ');
-  el.innerHTML = `<div class="hb">${backLink(d.can_edit || d.can_publish ? '#/policies' : '#/hub', d.can_edit || d.can_publish ? L('مكتبة السياسات', 'Policy library') : t('m_hub'))}
+  const lib = d.can_edit || d.can_publish || (App.me.perms || []).includes('policies.review'); // the lawyer reads from the library too
+  el.innerHTML = `<div class="hb">${backLink(lib ? '#/policies' : '#/hub', lib ? L('مكتبة السياسات', 'Policy library') : t('m_hub'))}
     <div class="card" style="margin-bottom:14px"><div class="row sb"><div style="min-width:0"><div class="hb-meta" style="margin-bottom:4px">${plChip(st)}${w.revision && w.state ? `<span class="chip rev">${L('في تعديلات مستنية', 'Changes waiting')}</span>` : ''}${p.pkey ? `<span class="chip num">${esc(p.pkey)}</span>` : ''}${cat ? `<span class="chip info">${esc(catName(cat))}</span>` : ''}</div>
       <h2 style="margin:0">${esc(tx(p, 'title'))}</h2></div>
       <div class="row">${d.can_edit ? `<button class="btn ghost" data-act="edit">${p.placeholder ? L('اكتبها', 'Write it') : t('edit')}</button>` : ''}
@@ -446,7 +447,7 @@ function policyPage(el, d) {
         ${d.can_edit && w.revision && w.state ? `<button class="btn ghost" data-act="discard">${L('الغي التعديلات', 'Discard changes')}</button>` : ''}
         ${canPub ? `<button class="btn pri" data-act="publish">${w.revision ? L('انشر التعديلات', 'Publish the changes') : L('انشر', 'Publish')}</button>` : ''}
         ${(live ? d.can_publish : d.can_edit) && !(p.placeholder && p.status !== 'hidden') ? `<button class="btn ghost" data-act="hide">${p.status === 'hidden' ? L('أظهرها تاني', 'Show again') : L('اخفيها', 'Hide')}</button>` : ''}
-        ${p.status === 'published' ? `<a class="btn ghost" href="#/hub/policy/${p.id}">${L('شوفها زي الموظفين', 'View as staff')}</a><button class="btn ghost" data-act="agreed">${L('مين وافق', 'Who agreed')}</button>` : ''}</div></div>
+        ${p.status === 'published' ? `<a class="btn ghost" href="#/hub/policy/${p.id}">${L('شوفها زي الموظفين', 'View as staff')}</a>${App.me.role !== 'legal' ? `<button class="btn ghost" data-act="agreed">${L('مين وافق', 'Who agreed')}</button>` : ''}` : ''}</div></div>
       ${d.i_review ? `<div class="note warn" style="margin-top:14px"><b>${L('السياسة دي مستنية مراجعتك', 'This policy is waiting for your review')}</b>${p.review_sent_by ? ` · ${L('بعتها', 'sent by')} ${esc(bi(p.review_sent_by))}` : ''}
         ${p.review_result === 'approved' ? `<div style="margin-top:6px">✓ ${L('وافقت عليها، مستنية النشر', 'You approved it; it waits to be published')}</div>` : `<label class="f" style="margin-top:10px">${L('ملاحظتك (لازمة لو هترجعها)', 'Your note (needed to send it back)')}<textarea class="i" id="revNote" rows="3"></textarea></label>
         <div class="row" style="margin-top:8px"><button class="btn good" data-act="approve">${L('موافق، جاهزة للنشر', 'Approve, ready to publish')}</button><button class="btn bad" data-act="sendback">${L('رجعها بملاحظات', 'Send back with a note')}</button></div>`}</div>` : ''}

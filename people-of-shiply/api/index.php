@@ -92,14 +92,23 @@ $ROUTES = [
   'mailRules' => ['a_mailRules', true, false], 'mailRulesSave' => ['a_mailRulesSave', true, true], 'mailUnsub' => ['a_mailUnsub', false, false],
   'attFlags' => ['a_attFlags', true, false], 'punchLate' => ['a_punchLate', true, true],
   // the first days of a real company (modules/setup.php): getting started list, welcome message with the activation code
+  // contracts register, contract files, the contract template library and the lawyer (modules/legal.php)
+  'creg' => ['a_creg', true, false], 'cregGet' => ['a_cregGet', true, false], 'cregOutsideSave' => ['a_cregOutsideSave', true, true], 'cregStatus' => ['a_cregStatus', true, true],
+  'cregUpload' => ['a_cregUpload', true, true], 'cregFile' => ['a_cregFile', true, false], 'cregFiles' => ['a_cregFiles', true, false], 'cregSettings' => ['a_cregSettings', true, true],
+  'cregAmend' => ['a_cregAmend', true, true], 'legalComments' => ['a_legalComments', true, false], 'legalComment' => ['a_legalComment', true, true],
+  'ctpl' => ['a_ctpl', true, false], 'ctplGet' => ['a_ctplGet', true, false], 'ctplSave' => ['a_ctplSave', true, true], 'ctplStatus' => ['a_ctplStatus', true, true],
+  'ctplSuggest' => ['a_ctplSuggest', true, false], 'ctplPreview' => ['a_ctplPreview', true, true], 'ctplIssue' => ['a_ctplIssue', true, true], 'ctplDecide' => ['a_ctplDecide', true, true],
+  'ctplBatch' => ['a_ctplBatch', true, true], 'myContracts' => ['a_myContracts', true, false], 'legalHome' => ['a_legalHome', true, false],
+  'legalAdd' => ['a_legalAdd', true, true], 'legalRemove' => ['a_legalRemove', true, true],
   'setup' => ['a_setup', true, false], 'setupMark' => ['a_setupMark', true, true], 'welcomeInfo' => ['a_welcomeInfo', true, false], 'welcomeSend' => ['a_welcomeSend', true, true], 'firstWeek' => ['a_firstWeek', true, false],
 ];
 
 try {
-  $schemaV = 19;
+  $schemaV = 20;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
+    if (function_exists('legalEnsure')) legalEnsure(); // contract templates move into the library once
     if ($have !== null && (int) $have < 5) upgradeTo5();
     if ($have !== null && (int) $have < 6) upgradeTo6();
     if ($have !== null && (int) $have < 7) upgradeTo7();
@@ -124,6 +133,8 @@ try {
   if ($csrf && $_SERVER['REQUEST_METHOD'] !== 'POST') fail('post_required', 405);
   if ($csrf && !hash_equals($_SESSION['csrf'], (string) ($_SERVER['HTTP_X_CSRF'] ?? ''))) fail('bad_csrf', 403);
   if ($auth) requireUser();
+  // the lawyer (role legal) only reaches what the role is for: policies, contracts, templates and their own account
+  if (($u0 = me()) && ($u0['role'] ?? '') === 'legal' && !in_array($a, LEGAL_ACTIONS, true)) fail('not_allowed', 403);
   if (me()) tick();
   $out = $fn();
   if (is_array($out) && $a !== 'templates') $out = docTitlesInLang($out); // a document's name in the reader's language

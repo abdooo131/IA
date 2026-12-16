@@ -746,6 +746,8 @@ function templateEditorSave(): array {
   $id = (int) arg('id', 0);
   $old = $id ? one('SELECT * FROM doc_templates WHERE id = ?', [$id]) : null;
   if ($id && !$old) fail('not_found', 404);
+  // contract templates now live in the contract template library (modules/legal.php): versions there go through the lawyer and the CEO
+  if ($old && function_exists('legalMigrate') && val('SELECT COUNT(*) FROM contract_templates WHERE doc_template_id = ?', [$id])) fail('in_library', 409);
   $row = ['title' => str('title', 200), 'title_ar' => str('title_ar', 200), 'body' => templateClean((string) arg('body', '')), 'body_en' => templateClean((string) arg('body_en', '')),
     'prefix' => strtoupper(preg_replace('/[^A-Za-z]/', '', str('prefix', 10))) ?: ($old['prefix'] ?? 'DOC'), 'active' => arg('active', 1) ? 1 : 0];
   if ($old) $row['signers'] = arg('signers') !== null ? str('signers', 100) : $old['signers']; else $row['signers'] = str('signers', 100);
