@@ -119,7 +119,7 @@ function a_warnings(): array {
 }
 function canWarn(array $u, array $e): bool {
   if ($u['id'] == $e['id'] || $e['role'] === 'ceo') return false; // nobody warns themselves, and the CEO answers to the owners, not to this system
-  if (in_array($e['role'], ['hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') return false; // HR, finance and admin are warned by the CEO only
+  if ((in_array($e['role'], ['hr', 'finance', 'admin'], true) || (isCustomRole((string) $e['role']) && isPrivilegedRole((string) $e['role']))) && $u['role'] !== 'ceo') return false; // HR, finance and admin are warned by the CEO only
   return hasRole($u, 'hr', 'ceo') || ((int) $e['manager_id'] === (int) $u['id']);
 }
 function a_warningIssue(): array {

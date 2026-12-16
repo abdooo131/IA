@@ -85,7 +85,8 @@ const ERR = {
   bad_email: ['الإيميل مش مظبوط', 'Please check the email'], bad_phone: ['رقم الموبايل مش مظبوط', 'Please check the mobile number'],
   bad_code: ['الكود لازم حروف إنجليزي وأرقام بس', 'The code can only have English letters and numbers'],
   bad_manager: ['الشخص مينفعش يكون مدير نفسه', 'Someone cannot be their own manager'],
-  bad_role: ['الدور ده مش موجود', 'That role does not exist'], bad_location: ['مقدرناش نعرف مكانك. شغل الموقع وجرب تاني', 'We could not read your location. Turn location on and try again'],
+  bad_role: ['الدور ده مش موجود', 'That role does not exist'], role_exists: ['فيه دور بنفس الاسم', 'A role with this name already exists'], role_name_needed: ['اكتب اسم الدور بالإنجليزي', 'Type the role name in English'],
+  role_in_use: ['فيه ناس ليهم الدور ده. انقلهم لدور تاني الأول', 'People still hold this role. Move them to another role first'], builtin_role: ['الأدوار الأساسية مبتتمسحش، تقدر تغير اسمها بس', 'Built in roles cannot be deleted, only renamed'], bad_location: ['مقدرناش نعرف مكانك. شغل الموقع وجرب تاني', 'We could not read your location. Turn location on and try again'],
   bad_selfie: ['الصورة مطلعتش. جرب تاني', 'The photo did not come through. Try again'],
   future_day: ['اليوم ده لسه مجاش', 'That day has not come yet'], locked: ['الشهر ده اتقفل خلاص', 'This month is already closed'],
   month_exists: ['الشهر ده متعمل قبل كده', 'This month already exists'], not_found: ['مش لاقيين ده. يمكن اتمسح', 'We could not find that. It may have been removed'],
@@ -120,6 +121,24 @@ const ERR = {
 };
 function t(k) { const v = DICT[k]; return v ? v[App.lang === 'en' ? 1 : 0] : k; }
 function L(ar, en) { return App.lang === 'en' ? (en || ar) : (ar || en); }
+/* ---------- roles: one list of names for every role, built in and the ones the CEO added (sent by the server with load) ---------- */
+const BUILTIN_ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'legal', 'ceo'];
+function setRoles(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  App.roles = list;
+  list.forEach(r => { DICT['role_' + r.key] = [r.label_ar || r.label, r.label || r.label_ar]; });
+  try { localStorage.setItem('pos_roles', JSON.stringify(list)); } catch { }
+}
+try { const c = JSON.parse(localStorage.getItem('pos_roles') || 'null'); if (Array.isArray(c)) { App.roles = c; c.forEach(r => { DICT['role_' + r.key] = [r.label_ar || r.label, r.label || r.label_ar]; }); } } catch { }
+/** Every role key: built in first, then the custom ones. */
+const roleKeys = () => (App.roles && App.roles.length ? App.roles.map(r => r.key) : BUILTIN_ROLES.slice());
+const roleName = k => (DICT['role_' + k] ? t('role_' + k) : k);
+const isCustomRole = k => !!(App.roles || []).find(r => r.key === k && r.custom);
+/** A page shown by role name: the built in roles listed keep today's rule; a custom role sees it when the matrix gives it $perm. */
+function roleOr(perms, ...roles) {
+  const me = App.me || {}, p = me.perms || [];
+  return roles.includes(me.role) || (isCustomRole(me.role) && [].concat(perms).some(x => p.includes(x)));
+}
 function errMsg(code) {
   if (code && code.startsWith('notice_days:')) { const n = code.split(':')[1]; return L(`الإجازة السنوية لازم تتطلب قبلها بـ ${n} أيام على الأقل`, `Annual leave must be requested at least ${n} days ahead`); }
   if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
@@ -264,7 +283,7 @@ const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 
 
 function menuItems() {
   const me = App.me, p = me.perms || [], r = me.role;
-  const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
+  const sales = roleOr(['crm.use', 'deals.use'], 'sales', 'sales_manager', 'account_manager', 'ceo');
   // the lawyer: policies, contracts, contract files and templates only (the server refuses everything else too)
   if (r === 'legal') return [{ g: 'g_me', k: 'home', ic: 'home' }, { g: 'g_me', k: 'policies', ic: 'book', l: 'm_pol' }, { g: 'g_me', k: 'hub', ic: 'compass', l: 'm_hub' },
     { g: 'g_people', k: 'register', ic: 'file', l: 'm_register' }, { g: 'g_people', k: 'cfiles', ic: 'folder', l: 'm_cfiles' }, { g: 'g_people', k: 'ctemplates', ic: 'edit', l: 'm_ctemplates' }];
@@ -281,7 +300,7 @@ function menuItems() {
     { g: 'g_sales', k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
     { g: 'g_sales', k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
     { g: 'g_people', k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { g: 'g_people', k: 'org', ic: 'org', l: 'm_org' }, { g: 'g_people', k: 'ladder', ic: 'ladder', l: 'm_ladder' },
-    { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
+    { g: 'g_people', k: 'reports', ic: 'chart', l: 'm_reports', show: roleOr(['attendance.all', 'crm.use', 'crm.all'], 'ceo', 'hr', 'finance', 'sales_manager', 'sales') || me.is_manager },
     { g: 'g_people', k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
     { g: 'g_people', k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
     { g: 'g_people', k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
@@ -290,8 +309,8 @@ function menuItems() {
     { g: 'g_people', k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { g: 'g_people', k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { g: 'g_people', k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { g: 'g_people', k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { g: 'g_admin', k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { g: 'g_admin', k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { g: 'g_admin', k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { g: 'g_admin', k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
-    { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
-    { g: 'g_admin', k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: ['ceo', 'admin'].includes(r) },
+    { g: 'g_admin', k: 'roles', ic: 'shield', l: 'm_roles', show: roleOr('settings.manage', 'ceo', 'hr', 'admin') },
+    { g: 'g_admin', k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: roleOr('audit.view', 'ceo', 'admin') },
   ];
 }
 /** Pages a person may open: the ones in their menu. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
@@ -354,7 +373,7 @@ App.render = function () {
   root.innerHTML = `<div class="app">
     <aside class="side" id="side"><div class="top">${logoHTML('navy')}<div class="sub">People</div></div>
       <nav id="nav">${menu()}</nav>
-      <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${t('role_' + App.me.role)}</div></div></a>
+      <a class="me" href="#/me"><div class="avatar">${esc(initials(App.me))}</div><div style="min-width:0"><div class="me-n">${esc(nm(App.me))}</div><div class="me-s">${esc(App.me.code)} · ${esc(roleName(App.me.role))}</div></div></a>
     </aside>
     <div class="main"><header class="topbar">
       <button class="iconbtn menu-btn" id="menuBtn" aria-label="menu">${icon('menu')}</button><span class="tb-logo">${logoHTML(false)}</span><div class="title" id="pageTitle"></div><div class="jump" id="jump">${icon('search')}<input id="jumpIn" placeholder="${L('دور على صفحة أو زميل…', 'Jump to a page or a colleague…')}" autocomplete="off"><kbd>Ctrl K</kbd><div class="jump-res hidden" id="jumpRes"></div></div>
@@ -409,7 +428,7 @@ App.go = async function () {
   window.scrollTo(0, 0);
   try { await page(el, decodeURIComponent(arg || '')); } catch (e) { fail(e); el.innerHTML = `<div class="card empty">${esc(errMsg(e.code))}</div>`; }
 };
-function setRef(j) { App.levels = j.levels || []; App.jobs = j.job_titles || []; App.tracks = j.tracks || []; App.schedules = j.schedules || {}; }
+function setRef(j) { setRoles(j.roles); App.levels = j.levels || []; App.jobs = j.job_titles || []; App.tracks = j.tracks || []; App.schedules = j.schedules || {}; }
 const gradeOf = c => (App.levels || []).find(l => l.code === c);
 const jobOf = k => (App.jobs || []).find(x => x.key === k);
 const trackOf = k => (App.tracks || []).find(x => x.key === k);

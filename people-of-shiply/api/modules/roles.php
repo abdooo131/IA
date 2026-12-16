@@ -48,9 +48,11 @@ const FIXED_RULES = [
   ['Only the CEO gives one person extra powers on top of their role; preparing payroll is never given this way.', 'المدير التنفيذي بس هو اللي بيدي شخص واحد صلاحيات زيادة على دوره؛ تجهيز المرتبات عمره ما بيتدى بالطريقة دي.'],
   ['Contract changes and final settlements need the CEO.', 'تعديل العقود والتسوية النهائية محتاجين المدير التنفيذي.'],
   ['Everyone always sees their own pay, attendance, warnings and documents.', 'كل واحد دايما بيشوف مرتبه وحضوره وإنذاراته ومستنداته.'],
+  ['A role the CEO adds gets only the powers ticked for it. Approving, publishing the work rules, changing roles and the CEO account stay with the CEO.', 'الدور اللي المدير التنفيذي بيضيفه بياخد بس الصلاحيات اللي اتعلم عليها. الموافقات النهائية ونشر لايحة العمل وتغيير الأدوار وحساب المدير التنفيذي بيفضلوا مع المدير التنفيذي.'],
 ];
 
-function canSeeRoles(array $u): bool { return in_array($u['role'], ['ceo', 'hr', 'admin'], true); }
+/** The roles page: the CEO, HR and the system admin, or anyone whose role (custom roles included) may change company settings. */
+function canSeeRoles(array $u): bool { return hasRoleOr($u, 'settings.manage', 'ceo', 'hr', 'admin'); }
 
 function a_roles(): array {
   $u = requireUser(); need(canSeeRoles($u));
@@ -58,35 +60,141 @@ function a_roles(): array {
   $perms = [];
   foreach (PERM_INFO as $k => [$en, $ar, $grp]) {
     $cells = [];
-    foreach (ROLES as $r) $cells[$r] = ['on' => in_array($r, $map[$k] ?? [], true), 'default' => in_array($r, $def[$k] ?? [], true), 'locked' => permLocked($k, $r)];
+    foreach (allRoles() as $r) {
+      $on = in_array($r, $map[$k] ?? [], true);
+      $cells[$r] = ['on' => $on, 'default' => isCustomRole($r) ? $on : in_array($r, $def[$k] ?? [], true), 'locked' => permLocked($k, $r)];
+    }
     $perms[] = ['key' => $k, 'label' => $en, 'label_ar' => $ar, 'group' => $grp, 'cells' => $cells];
   }
   $people = all("SELECT id, code, name, name_ar, title, role FROM employees WHERE status != 'left' ORDER BY code");
-  $roles = [];
-  foreach (ROLES as $r) $roles[] = ['key' => $r, 'label' => ROLE_INFO[$r][0], 'label_ar' => ROLE_INFO[$r][1], 'about' => ROLE_INFO[$r][2], 'about_ar' => ROLE_INFO[$r][3],
-    'privileged' => in_array($r, PRIVILEGED_ROLES, true), 'people' => array_values(array_filter($people, fn($p) => $p['role'] === $r))];
+  $roles = []; $names = setting('role_names') ?: [];
+  foreach (allRoles() as $r) {
+    [$en, $ar, $about, $aboutAr] = roleInfo($r);
+    $roles[] = ['key' => $r, 'label' => $en, 'label_ar' => $ar, 'about' => $about, 'about_ar' => $aboutAr, 'custom' => isCustomRole($r), 'renamed' => isset($names[$r]),
+      'privileged' => isPrivilegedRole($r), 'people' => array_values(array_filter($people, fn($p) => $p['role'] === $r))];
+  }
   $extras = [];
   foreach (all("SELECT id, code, name, name_ar, title, role, extra_perms FROM employees WHERE status != 'left' AND extra_perms IS NOT NULL AND extra_perms NOT IN ('', '[]') ORDER BY code") as $p)
     $extras[] = ['id' => (int) $p['id'], 'code' => $p['code'], 'name' => $p['name'], 'name_ar' => $p['name_ar'], 'title' => $p['title'], 'role' => $p['role'], 'perms' => json_decode((string) $p['extra_perms'], true) ?: []];
   return ['roles' => $roles, 'perms' => $perms, 'fixed' => FIXED_RULES, 'can_edit' => $u['role'] === 'ceo', 'extras' => $extras, 'all_people' => $people,
-    'grantable' => array_values(array_diff(array_keys(PERM_INFO), ['pay.run'])),
+    'grantable' => array_values(array_diff(array_keys(PERM_INFO), ['pay.run'])), 'starts_like' => rolesStartLike(), 'labels' => roleLabels(),
     'can_assign' => can($u, 'people.edit'), 'changed' => (bool) (setting('perm_overrides') ?: [])];
 }
+/** Roles a new role may start from: any role but the CEO and the lawyer (their powers are not copied). */
+function rolesStartLike(): array { return array_values(array_diff(allRoles(), ['ceo', 'legal'])); }
 
-/** CEO only: switch one power on or off for one role, or reset everything to the company default. */
+/** CEO only: switch one power on or off for one role, or reset the built in roles to the company default (custom roles keep theirs). */
 function a_rolesSave(): array {
   $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
-  if (arg('reset')) { setSetting('perm_overrides', []); audit('roles_reset'); return a_roles(); }
+  if (arg('reset')) { setSetting('perm_overrides', []); permMap(true); audit('roles_reset'); return a_roles(); }
   $perm = str('perm', 40); $role = str('role', 30); $on = (bool) arg('on');
-  if (!isset(PERM_INFO[$perm]) || !in_array($role, ROLES, true)) fail('bad_input');
+  if (!isset(PERM_INFO[$perm]) || !in_array($role, allRoles(), true)) fail('bad_input');
   if (permLocked($perm, $role)) fail('locked_rule');
-  $ov = setting('perm_overrides') ?: [];
-  $cur = permMap()[$perm];
-  $cur = $on ? array_values(array_unique([...$cur, $role])) : array_values(array_diff($cur, [$role]));
-  $ov[$perm] = $cur;
-  setSetting('perm_overrides', $ov);
+  if (isCustomRole($role)) {
+    $all = setting('custom_roles') ?: [];
+    $cur = array_values(array_intersect((array) ($all[$role]['perms'] ?? []), array_keys(PERM_INFO)));
+    $all[$role]['perms'] = $on ? array_values(array_unique([...$cur, $perm])) : array_values(array_diff($cur, [$perm]));
+    setSetting('custom_roles', $all); customRoles(true);
+  } else {
+    $ov = setting('perm_overrides') ?: [];
+    $cur = array_values(array_intersect(permMap()[$perm], ROLES));
+    $cur = $on ? array_values(array_unique([...$cur, $role])) : array_values(array_diff($cur, [$role]));
+    $ov[$perm] = $cur;
+    setSetting('perm_overrides', $ov);
+  }
   permMap(true);
   audit('role_power_changed', $role, ['perm' => $perm, 'on' => $on]);
+  return a_roles();
+}
+
+/** The names typed for a role: English is a must, Arabic falls back to English. No hyphens are needed; any text is kept as typed. */
+function roleNamesIn(): array {
+  $en = trim(str('label', 40)); $ar = trim(str('label_ar', 40));
+  $about = trim(str('about', 240)); $aboutAr = trim(str('about_ar', 240));
+  if ($en === '' || mb_strlen($en) < 2) fail('role_name_needed');
+  return [$en, $ar, $about, $aboutAr];
+}
+/** Is this name already used by another role (English or Arabic, any case)? */
+function roleNameTaken(string $en, string $ar, string $except = ''): bool {
+  foreach (allRoles() as $r) {
+    if ($r === $except) continue;
+    [$e, $a] = roleInfo($r);
+    if (mb_strtolower($e) === mb_strtolower($en) || ($ar !== '' && $a === $ar) || mb_strtolower($r) === mb_strtolower($en)) return true;
+  }
+  return false;
+}
+
+/** CEO only: add a role. It starts with the powers of the role it "starts like"; the CEO then ticks what it needs in the matrix. */
+function a_roleAdd(): array {
+  $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
+  [$en, $ar, $about, $aboutAr] = roleNamesIn();
+  $like = str('like', 30) ?: 'employee';
+  if (!in_array($like, rolesStartLike(), true)) fail('bad_role');
+  if (roleNameTaken($en, $ar)) fail('role_exists', 409);
+  if (count(customRoles()) >= 40) fail('too_many');
+  $slug = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower($en)), '_');
+  $slug = substr($slug !== '' ? $slug : 'role', 0, 20); $slug = rtrim($slug, '_') ?: 'role';
+  $used = array_merge(ROLES, array_keys(customRoles()), (array) (setting('role_keys_used') ?: []));
+  $key = 'r_' . $slug; $n = 2;
+  while (in_array($key, $used, true)) $key = 'r_' . $slug . '_' . $n++;
+  $perms = array_values(array_filter(array_keys(PERM_INFO), fn($p) => in_array($like, permMap()[$p] ?? [], true) && $p !== 'pay.run'));
+  $all = setting('custom_roles') ?: [];
+  $all[$key] = ['key' => $key, 'label' => $en, 'label_ar' => $ar, 'about' => $about, 'about_ar' => $aboutAr, 'perms' => $perms, 'like' => $like, 'created_at' => now(), 'created_by' => (int) $u['id']];
+  setSetting('custom_roles', $all);
+  setSetting('role_keys_used', array_values(array_unique([...(array) (setting('role_keys_used') ?: []), $key])));
+  customRoles(true); permMap(true);
+  audit('role_added', $key, ['label' => $en, 'label_ar' => $ar, 'like' => $like, 'perms' => $perms]);
+  return ['key' => $key] + a_roles();
+}
+
+/** CEO only: rename a role. Built in roles keep their key and only change the name people see; custom roles also change their description. */
+function a_roleEdit(): array {
+  $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
+  $key = str('key', 30);
+  if (!in_array($key, allRoles(), true)) fail('bad_role');
+  [$en, $ar, $about, $aboutAr] = roleNamesIn();
+  if (roleNameTaken($en, $ar, $key)) fail('role_exists', 409);
+  $before = roleInfo($key);
+  if (isCustomRole($key)) {
+    $all = setting('custom_roles') ?: [];
+    $all[$key] = array_merge($all[$key], ['label' => $en, 'label_ar' => $ar, 'about' => $about, 'about_ar' => $aboutAr]);
+    setSetting('custom_roles', $all); customRoles(true);
+  } else {
+    $names = setting('role_names') ?: [];
+    $base = ROLE_INFO[$key];
+    $row = array_filter(['label' => $en !== $base[0] ? $en : '', 'label_ar' => $ar !== '' && $ar !== $base[1] ? $ar : '', 'about' => $about !== '' && $about !== $base[2] ? $about : '', 'about_ar' => $aboutAr !== '' && $aboutAr !== $base[3] ? $aboutAr : '']);
+    if ($row) $names[$key] = $row; else unset($names[$key]);
+    setSetting('role_names', $names);
+  }
+  $after = roleInfo($key);
+  audit('role_renamed', $key, ['from' => [$before[0], $before[1]], 'to' => [$after[0], $after[1]]]);
+  return a_roles();
+}
+
+/** CEO only: delete a custom role. Refused while someone still holds it, unless move_to names the role they move to first.
+    Its key is never given to another role. */
+function a_roleDelete(): array {
+  $u = requireUser(); need($u['role'] === 'ceo', 'ceo_only');
+  $key = str('key', 30);
+  if (in_array($key, ROLES, true)) fail('builtin_role', 409);
+  if (!isCustomRole($key)) fail('bad_role');
+  $moveTo = str('move_to', 30);
+  $holders = all("SELECT * FROM employees WHERE role = ? AND status != 'left'", [$key]);
+  if ($holders && $moveTo === '') fail('role_in_use', 409);
+  if ($moveTo !== '' && ($moveTo === $key || !in_array($moveTo, array_diff(allRoles(), ['ceo', 'legal']), true))) fail('bad_role');
+  $to = $moveTo !== '' ? $moveTo : 'employee';
+  $info = roleInfo($key); $toInfo = roleInfo($to);
+  $moved = [];
+  foreach (all('SELECT * FROM employees WHERE role = ?', [$key]) as $e) { // people who left keep no stale key either
+    update('employees', (int) $e['id'], ['role' => $to]);
+    $moved[] = $e['code'];
+    if ($e['status'] !== 'left') notify((int) $e['id'], tx('Your role in the system changed', 'دورك في النظام اتغير'), tx($toInfo[0], $toInfo[1]), '#/home');
+  }
+  if ($moved) audit('role_holders_moved', $key, ['to' => $to, 'people' => $moved]);
+  $all = setting('custom_roles') ?: []; unset($all[$key]); setSetting('custom_roles', $all);
+  setSetting('role_keys_used', array_values(array_unique([...(array) (setting('role_keys_used') ?: []), $key])));
+  customRoles(true); permMap(true);
+  audit('role_deleted', $key, ['label' => $info[0], 'label_ar' => $info[1], 'moved_to' => $moved ? $to : null]);
   return a_roles();
 }
 
@@ -111,16 +219,16 @@ function a_personPerms(): array {
 function a_roleSet(): array {
   $u = requireUser(); need(can($u, 'people.edit'));
   $e = employeeRow((int) arg('id')); $to = str('role', 30);
-  if (!in_array($to, ROLES, true)) fail('bad_role');
+  if (!in_array($to, allRoles(), true)) fail('bad_role');
   if ((int) $e['id'] === (int) $u['id']) fail('not_self');
   if ($e['role'] === $to) return a_roles();
   if (($e['role'] === 'ceo' || $to === 'ceo') && $u['role'] !== 'ceo') fail('ceo_only', 403);
-  if ((in_array($to, PRIVILEGED_ROLES, true) || in_array($e['role'], PRIVILEGED_ROLES, true)) && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  if ((isPrivilegedRole($to) || isPrivilegedRole((string) $e['role'])) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $set = ['role' => $to];
   if ($to === 'legal') $set += ['track_attendance' => 0, 'extra_perms' => null]; // the lawyer does not check in and has no extra powers
   update('employees', (int) $e['id'], $set);
   audit('employee_updated', $e['code'], ['role' => [$e['role'], $to]]);
-  notify((int) $e['id'], tx('Your role in the system changed', 'دورك في النظام اتغير'), tx(ROLE_INFO[$to][0], ROLE_INFO[$to][1]), '#/home');
-  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Role change: ' . nameEn($e), 'تغيير دور: ' . nameAr($e)), tx(ROLE_INFO[$e['role']][0] . ' → ' . ROLE_INFO[$to][0], ROLE_INFO[$e['role']][1] . ' ← ' . ROLE_INFO[$to][1]), '#/roles');
+  notify((int) $e['id'], tx('Your role in the system changed', 'دورك في النظام اتغير'), tx(roleInfo($to)[0], roleInfo($to)[1]), '#/home');
+  if ($u['role'] !== 'ceo') notifyRole('ceo', tx('Role change: ' . nameEn($e), 'تغيير دور: ' . nameAr($e)), tx(roleInfo((string) $e['role'])[0] . ' → ' . roleInfo($to)[0], roleInfo((string) $e['role'])[1] . ' ← ' . roleInfo($to)[1]), '#/roles');
   return a_roles();
 }

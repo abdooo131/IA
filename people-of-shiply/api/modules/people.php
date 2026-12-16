@@ -93,7 +93,7 @@ function a_employeeSave(): array {
     foreach (['basic', 'allowances', 'insured_wage'] as $k) if (array_key_exists($k, $row) && (float) $row[$k] !== (float) ($oldPay[$k] ?? 0)) fail('ceo_only', 403);
   }
   foreach (['hire_date', 'birth_date'] as $k) if (!empty($row[$k]) && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $row[$k])) fail('bad_date');
-  if (isset($row['role']) && !in_array($row['role'], ROLES, true)) fail('bad_role');
+  if (isset($row['role']) && !in_array($row['role'], allRoles(), true)) fail('bad_role');
   $old = $id ? employeeRow($id) : null;
   // any CEO row ever (even one marked as left) blocks the bootstrap path, so nobody can remove the CEO and crown themselves
   $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo'") > 0;
@@ -101,9 +101,9 @@ function a_employeeSave(): array {
   if ($old && $old['role'] === 'ceo' && $u['role'] !== 'ceo') fail('not_allowed', 403);
   if (isset($row['role']) && $row['role'] === 'ceo' && $u['role'] !== 'ceo' && $hasCeo) fail('not_allowed', 403);
   // giving someone HR, finance or admin powers is a CEO decision (keeps duties apart)
-  $privileged = PRIVILEGED_ROLES; // HR, finance, admin, the lawyer and the CEO
-  if (isset($row['role']) && in_array($row['role'], $privileged, true) && ($old['role'] ?? '') !== $row['role'] && $u['role'] !== 'ceo' && $hasCeo) fail('ceo_only', 403);
-  if ($old && in_array($old['role'], $privileged, true) && isset($row['role']) && $row['role'] !== $old['role'] && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  // privileged: HR, finance, admin, the lawyer, the CEO, and any role the CEO added that holds powers beyond the ordinary roles (isPrivilegedRole)
+  if (isset($row['role']) && isPrivilegedRole((string) $row['role']) && ($old['role'] ?? '') !== $row['role'] && $u['role'] !== 'ceo' && $hasCeo) fail('ceo_only', 403);
+  if ($old && isPrivilegedRole((string) $old['role']) && isset($row['role']) && $row['role'] !== $old['role'] && $u['role'] !== 'ceo') fail('ceo_only', 403);
   // your own record: only your contact details (everything else goes through HR or the CEO)
   if ($id && $id == $u['id']) $row = array_intersect_key($row, array_flip(['email', 'mobile', 'address', 'emergency_contact', 'name', 'name_ar']));
   if (isset($row['code'])) {
@@ -169,7 +169,7 @@ function a_employeeActivation(): array {
   $e = employeeRow((int) arg('id'));
   // resetting HR, finance, admin or CEO access can hand over their powers, so only the CEO does it (never your own)
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
-  if (in_array($e['role'], ['ceo', 'hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  if ((in_array($e['role'], ['ceo', 'hr', 'finance', 'admin'], true) || (isCustomRole((string) $e['role']) && isPrivilegedRole((string) $e['role']))) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $code = newActivationCode();
   // a working account's new code never lands in the hands of the person who reset it (that would let them sign in as someone else):
   // it goes to the person on Slack, or only the CEO sees it
@@ -232,7 +232,7 @@ function a_offboard(): array {
   // nobody ends their own service here, the CEO is never offboarded through the system, and HR, finance or admin only by the CEO
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
   if ($e['role'] === 'ceo') fail('ceo_only', 403);
-  if (in_array($e['role'], ['hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo') fail('ceo_only', 403);
+  if ((in_array($e['role'], ['hr', 'finance', 'admin'], true) || (isCustomRole((string) $e['role']) && isPrivilegedRole((string) $e['role']))) && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $last = str('last_day', 10); if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $last)) fail('bad_date');
   if (!val("SELECT COUNT(*) FROM checklists WHERE employee_id = ? AND kind = 'offboarding'", [$e['id']])) createChecklist('offboarding', (int) $e['id'], $last);
   update('employees', (int) $e['id'], ['left_at' => $last] + ($last <= today() ? ['status' => 'left'] : []));

@@ -419,7 +419,7 @@ App.pages.policies = async (el, arg) => {
     const p = j.policies.find(x => x.id == arg); if (!p) return location.hash = '#/policies';
     setTitle(L(p.title_ar, p.title));
     el.innerHTML = `<a class="btn ghost sm" href="#/policies">← ${t('back')}</a><div class="card" style="margin-top:12px"><div class="row sb"><h2>${esc(L(p.title_ar, p.title))}</h2><span class="chip">${L('نسخة', 'Version')} ${p.version}</span></div>
-      <div class="muted small" style="margin:6px 0 14px">${L('اتنشرت', 'Published')} ${fmtDate(p.published_at)}${manage ? ' · ' + audienceText(p) : ''}</div><div class="policy-body">${esc(L(p.body_ar, p.body))}</div>
+      <div class="muted small" style="margin:6px 0 14px">${L('اتنشرت', 'Published')} ${fmtDate(p.published_at)}${manage ? ' · ' + esc(audienceText(p)) : ''}</div><div class="policy-body">${esc(L(p.body_ar, p.body))}</div>
       <div class="row" style="margin-top:16px">${!p.applies ? `<span class="chip">${L('السياسة دي مش ليك، انت شايفها عشان بتديرها', 'This one is not for you; you see it because you manage policies')}</span>` : p.my_ack ? `<span class="chip good">✓ ${L('وافقت', 'You agreed')} ${fmtDT(p.my_ack)}</span>` : `<button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}
       ${manage ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="rep">${L('مين وافق', 'Who agreed')}</button>` : ''}</div></div>`;
     $('#ack') && ($('#ack').onclick = async () => { await api('policyAck', { id: p.id }).catch(fail); toast(L('شكرا، اتسجلت موافقتك', 'Thanks, your agreement is recorded')); App.refreshBadges(); App.go(); });
@@ -430,14 +430,14 @@ App.pages.policies = async (el, arg) => {
   el.innerHTML = `${manage ? `<div class="row sb" style="margin-bottom:14px"><div class="muted">${L('كل واحد بيشوف السياسات اللي تخصه بس. أي تعديل في النص بيعمل نسخة جديدة ويطلب موافقة اللي تخصهم من تاني.', 'Each person only sees the policies that apply to them. Changing a text makes a new version and asks those people to agree again.')}</div><button class="btn pri" id="newPol">${L('سياسة جديدة', 'New policy')}</button></div>` : ''}
     <div class="grid g3">${j.policies.map(p => `<a class="card" href="#/policies/${p.id}"><div class="row sb"><b>${esc(L(p.title_ar, p.title))}</b>${!p.applies ? '' : p.my_ack ? '<span class="chip good">✓</span>' : `<span class="chip yel">${L('محتاج موافقتك', 'Needs you')}</span>`}</div>
       <div class="muted small" style="margin-top:6px">${L('نسخة', 'Version')} ${p.version} · ${fmtDate(p.published_at)}</div>
-      ${manage ? `<div class="small" style="margin-top:6px"><span class="chip ${p.everyone ? '' : 'info'}">${audienceText(p)}</span>${p.applies ? '' : ` <span class="chip">${L('مش ليك', 'Not for you')}</span>`}</div>` : ''}
+      ${manage ? `<div class="small" style="margin-top:6px"><span class="chip ${p.everyone ? '' : 'info'}">${esc(audienceText(p))}</span>${p.applies ? '' : ` <span class="chip">${L('مش ليك', 'Not for you')}</span>`}</div>` : ''}
       ${manage && p.total ? `<div style="margin-top:10px" class="small">${L('وافق', 'Agreed')} <span class="num">${p.acked_count}/${p.total}</span><div class="bar"><i style="width:${Math.round(100 * p.acked_count / p.total)}%"></i></div></div>` : ''}</a>`).join('')}</div>`;
   $('#newPol') && ($('#newPol').onclick = () => policyDialog());
 };
-const AUD_ROLES = ['employee', 'sales', 'sales_manager', 'account_manager', 'hr', 'finance', 'admin', 'ceo'];
+const audRoles = () => roleKeys().filter(r => r !== 'legal'); // who an announcement or article is for: every role but the outside lawyer
 function audienceText(p) {
   const a = p.audience || {}; const parts = [];
-  if ((a.roles || []).length) parts.push(a.roles.map(r => t('role_' + r)).join('، '));
+  if ((a.roles || []).length) parts.push(a.roles.map(r => roleName(r)).join('، '));
   if ((a.schedules || []).length) parts.push(a.schedules.map(k => App.schedules[k] ? L(App.schedules[k].label_ar, App.schedules[k].label) : k).join('، '));
   if ((a.tracks || []).length) parts.push(a.tracks.map(k => { const x = trackOf(k) || {}; return L(x.label_ar || k, x.label || k); }).join('، '));
   if ((a.departments || []).length) parts.push(L(`${a.departments.length} إدارة`, `${a.departments.length} department(s)`));
@@ -449,7 +449,7 @@ async function policyDialog(p = {}) {
   const box = (kind, items) => `<div class="aud-grp" data-aud="${kind}">${items.map(([v, label]) => `<label class="check"><input type="checkbox" value="${esc(String(v))}" ${(a[kind] || []).map(String).includes(String(v)) ? 'checked' : ''}> ${esc(label)}</label>`).join('')}</div>`;
   const audHTML = `<div class="full card" style="background:var(--soft);box-shadow:none"><h3>${L('السياسة دي لمين؟', 'Who is this policy for?')}</h3>
     <p class="muted small" style="margin:0 0 10px">${L('سيب كل حاجة فاضية لو هي لكل الفريق. لو اخترت أكتر من نوع، لازم الشخص يطابقهم كلهم.', 'Leave everything empty for the whole team. If you pick from more than one group, a person must match all of them.')}</p>
-    <div class="grid g2"><div><b class="small">${L('الدور', 'Role')}</b>${box('roles', AUD_ROLES.map(r => [r, t('role_' + r)]))}</div>
+    <div class="grid g2"><div><b class="small">${L('الدور', 'Role')}</b>${box('roles', audRoles().map(r => [r, roleName(r)]))}</div>
     <div><b class="small">${L('نظام العمل', 'Work pattern')}</b>${box('schedules', Object.entries(App.schedules || {}).map(([k, v]) => [k, L(v.label_ar, v.label)]))}
     <b class="small" style="display:block;margin-top:10px">${L('المسار الوظيفي', 'Job track')}</b>${box('tracks', (App.tracks || []).map(x => [x.key, L(x.label_ar, x.label)]))}</div>
     <div class="full"><b class="small">${L('الإدارة', 'Department')}</b>${box('departments', deps.map(d => [d.id, L(d.name_ar || d.name, d.name)]))}</div></div></div>`;

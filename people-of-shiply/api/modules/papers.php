@@ -47,7 +47,7 @@ function a_paperTypes(): array {
   $u = requireUser(); need(canEditPaperTypes($u));
   $used = []; foreach (all('SELECT pkey, COUNT(*) AS n FROM employee_papers GROUP BY pkey') as $r) $used[$r['pkey']] = (int) $r['n'];
   return ['types' => array_map(fn($t) => $t + ['uploads' => $used[$t['key']] ?? 0], paperTypesAll()),
-    'departments' => all('SELECT id, name, name_ar FROM departments ORDER BY name'), 'roles' => array_values(array_diff(ROLES, ['legal'])),
+    'departments' => all('SELECT id, name, name_ar FROM departments ORDER BY name'), 'roles' => array_values(array_diff(allRoles(), ['legal'])),
     'custom' => is_array(setting('papers', null))];
 }
 /** Save the list. Known keys keep their key; a new paper gets a fresh key (p1, p2 and so on) that is never handed out again.
@@ -59,7 +59,7 @@ function a_paperTypesSave(): array {
   $before = paperTypesAll(); $known = array_column($before, null, 'key');
   $used = array_map('strval', array_column(all('SELECT DISTINCT pkey FROM employee_papers'), 'pkey'));
   $depts = array_map('intval', array_column(all('SELECT id FROM departments'), 'id'));
-  $roles = array_values(array_diff(ROLES, ['legal']));
+  $roles = array_values(array_diff(allRoles(), ['legal']));
   $next = max((int) setting('papers_next_key', 1), 1);
   $out = []; $seen = [];
   foreach ($in as $t) {

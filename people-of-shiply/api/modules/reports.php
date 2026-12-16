@@ -10,9 +10,9 @@ const RP_TABS = ['people', 'attendance', 'requests', 'pay', 'sales', 'discipline
 function rp_scope(array $u, string $tab) {
   switch ($tab) {
     case 'people': case 'requests': case 'discipline': return hasRole($u, 'ceo', 'hr') ? 'all' : false;
-    case 'attendance': return hasRole($u, 'ceo', 'hr') ? 'all' : (isManager($u) ? 'team' : false);
+    case 'attendance': return hasRoleOr($u, 'attendance.all', 'ceo', 'hr') ? 'all' : (isManager($u) ? 'team' : false);
     case 'pay': return hasRole($u, 'ceo', 'finance') ? 'all' : false;   // never anyone else, whatever the role settings say
-    case 'sales': return hasRole($u, 'ceo', 'sales_manager') ? 'all' : (hasRole($u, 'sales') ? 'own' : false);
+    case 'sales': return hasRoleOr($u, 'crm.all', 'ceo', 'sales_manager') ? 'all' : (hasRoleOr($u, 'crm.use', 'sales') ? 'own' : false);
     case 'hiring': // a hiring manager sees their own openings only
       if (hasRole($u, 'ceo', 'hr')) return 'all';
       try { return val('SELECT COUNT(*) FROM job_openings WHERE hiring_manager_id = ?', [$u['id']]) ? 'own' : false; } catch (Throwable $e) { return false; }

@@ -111,7 +111,7 @@ function employeeDialog(e, people, deps, sites) {
   const opt = (list, val, lab) => list.map(x => `<option value="${x.id}" ${x.id == val ? 'selected' : ''}>${esc(lab(x))}</option>`).join('');
   const { el, close } = modal({ title: e.id ? L('تعديل بيانات ', 'Edit ') + esc(nm(e)) : L('موظف جديد', 'New employee'), wide: true, body: `<div class="form two">
     <label class="f">${L('كود الموظف', 'Employee code')}<input class="i num" name="code" value="${esc(e.code || '')}" placeholder="S-010"></label>
-    <label class="f">${L('الدور في النظام', 'System role')}<select class="i" name="role">${['employee', 'sales', 'sales_manager', 'account_manager', 'hr', 'finance', 'admin', 'ceo'].map(r => `<option value="${r}" ${e.role === r ? 'selected' : ''}>${t('role_' + r)}</option>`).join('')}</select></label>
+    <label class="f">${L('الدور في النظام', 'System role')}<select class="i" name="role">${roleKeys().filter(r => r !== 'legal' || e.role === 'legal').map(r => `<option value="${esc(r)}" ${e.role === r ? 'selected' : ''}>${esc(roleName(r))}</option>`).join('')}</select></label>
     <label class="f">${L('الاسم بالعربي', 'Name (Arabic)')}<input class="i" name="name_ar" value="${esc(e.name_ar || '')}"></label><label class="f">${L('الاسم بالإنجليزي', 'Name (English)')}<input class="i" name="name" value="${esc(e.name || '')}"></label>
     <label class="f full">${L('الوظيفة في الهيكل (بتملا المسمى والدرجة ونظام العمل والخطة)', 'Job in the structure (fills title, grade, work pattern and plan)')}<select class="i" name="job_key"><option value=""></option>${(App.tracks || []).map(tr => `<optgroup label="${esc(L(tr.label_ar, tr.label))}">${(App.jobs || []).filter(x => x.track === tr.key).map(x => `<option value="${x.key}" ${e.job_key === x.key ? 'selected' : ''}>${esc(L(x.title_ar, x.title))} · ${x.grade}</option>`).join('')}</optgroup>`).join('')}</select></label>
     <label class="f">${L('المسمى الوظيفي', 'Job title')}<input class="i" name="title" value="${esc(e.title || '')}"></label>
@@ -175,7 +175,7 @@ async function employeeView(el, id, self) {
   // discipline is for the person, their managers, HR and the CEO (finance and IT admin open files but not warnings)
   if (self || ['hr', 'ceo'].includes(App.me.role) || +e.manager_id === +App.me.id || !(App.me.perms || []).includes('people.view')) tabs.push(['warnings', L('الإنذارات', 'Warnings')]);
   el.innerHTML = `${!self ? `<a class="btn ghost sm" href="#/people">← ${t('back')}</a>` : ''}
-    <div class="card" style="margin-top:${self ? 0 : 12}px"><div class="row sb"><div class="row"><div class="avatar lg">${esc(initials(e))}</div><div><h2>${esc(nm(e))}</h2><div class="muted">${esc(e.title || '')} · <span class="num">${esc(e.code)}</span> · ${t('role_' + e.role)}</div>
+    <div class="card" style="margin-top:${self ? 0 : 12}px"><div class="row sb"><div class="row"><div class="avatar lg">${esc(initials(e))}</div><div><h2>${esc(nm(e))}</h2><div class="muted">${esc(e.title || '')} · <span class="num">${esc(e.code)}</span> · ${esc(roleName(e.role))}</div>
       <div class="row" style="margin-top:6px">${chip(e.status)}${+e.contract_signed ? `<span class="chip good">${L('العقد متمضي', 'Contract signed')}</span>` : `<span class="chip yel">${L('العقد مستني التوقيع', 'Contract waiting for signature')}</span>`}${e.status === 'probation' && e.probation_end ? `<span class="chip warn">${L('الاختبار لحد', 'Probation until')} ${fmtDate(e.probation_end)}</span>` : ''}${e.left_at ? `<span class="chip bad">${L('آخر يوم', 'Last day')} ${fmtDate(e.left_at)}</span>` : ''}</div></div></div>
       <div class="row" style="flex-wrap:wrap"><a class="btn pri" href="#/mymonth/${todayISO().slice(0, 7)}${self ? '' : '/' + e.id}">★ ${self ? t('m_mymonth') : L('شغله بالتفصيل', 'Their work')}</a>
         ${p.includes('pay.view') && !self ? `<button class="btn ghost" id="plan">${L('خطة المرتب والمكافأة', 'Pay plan')}</button>` : ''}${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button><button class="btn ghost" id="myContact">${L('تعديل بيانات التواصل', 'Update my contact details')}</button>` : ''}${securityButtons(e, self)}
@@ -220,7 +220,7 @@ async function employeeView(el, id, self) {
   bindSecurityButtons(e, () => employeeView(el, id, self));
 }
 
-function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : t('role_' + r); }
+function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : roleName(r); }
 
 /* ---------- issue a document ---------- */
 async function issueDocDialog(emp) {
@@ -380,12 +380,14 @@ App.pages.roles = async (el) => {
     const personRow = (p, r) => `<div class="row sb small rl-person"><a href="#/people/${p.id}"><bdi>${esc(nm(p))}</bdi></a>${j.can_assign && p.id !== App.me.id
       ? `<select class="i sm" data-person="${p.id}" style="width:auto">${j.roles.map(o => `<option value="${o.key}" ${o.key === r.key ? 'selected' : ''}>${esc(L(o.label_ar, o.label))}</option>`).join('')}</select>`
       : `<span class="muted num">${esc(p.code)}</span>`}</div>`;
-    el.innerHTML = `<div style="margin-bottom:12px"><h1 style="margin:0;font-size:24px">${t('m_roles')}</h1><div class="muted">${L('مين يشوف إيه ويعمل إيه', 'Who sees what and who does what')}</div></div>
+    el.innerHTML = `<div class="row sb" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><div><h1 style="margin:0;font-size:24px">${t('m_roles')}</h1><div class="muted">${L('مين يشوف إيه ويعمل إيه', 'Who sees what and who does what')}</div></div>${j.can_edit ? `<button class="btn pri" id="rlAdd">+ ${L('دور جديد', 'Add a role')}</button>` : ''}</div>
       <div class="note" style="margin-bottom:14px">${j.can_edit
         ? L('تقدر تفتح أو تقفل أي صلاحية لأي دور. القفل 🔒 معناه قاعدة ثابتة لحماية الكل. كل تغيير بيتسجل في سجل العمليات.', 'You can switch any power on or off for any role. A lock 🔒 is a fixed safety rule. Every change is written to the audit log.')
         : L('دي صفحة للعرض. المدير التنفيذي بس هو اللي بيغير الصلاحيات.', 'This page is for reading. Only the CEO changes powers.')}</div>
-      <div class="rl-grid">${j.roles.map(r => `<div class="card"><div class="row sb"><b>${esc(L(r.label_ar, r.label))}</b><span class="chip num">${r.people.length}</span></div>
+      <div class="rl-grid">${j.roles.map(r => `<div class="card" data-rcard="${esc(r.key)}"><div class="row sb"><b>${esc(L(r.label_ar, r.label))}</b><span class="chip num">${r.people.length}</span></div>
+        ${r.custom ? `<div class="small"><span class="chip sm info">${L('دور مضاف', 'Added role')}</span></div>` : ''}
         <div class="muted small" style="margin:6px 0 10px">${esc(L(r.about_ar || r.about, r.about))}</div>
+        ${j.can_edit && r.key !== 'legal' ? `<div class="row" style="gap:6px;margin-bottom:8px;flex-wrap:wrap"><button class="btn ghost sm" data-redit="${esc(r.key)}">${L('غير الاسم', 'Rename')}</button>${r.custom ? `<button class="btn ghost sm" data-rdel="${esc(r.key)}">${t('del')}</button>` : ''}</div>` : ''}
         ${r.people.map(p => personRow(p, r)).join('') || `<div class="muted small">${L('محدش لسه', 'Nobody yet')}</div>`}</div>`).join('')}</div>
       <div class="card" style="margin-top:16px"><div class="row sb"><h3>${L('الصلاحيات حسب الدور', 'Powers by role')}</h3>${j.can_edit && j.changed ? `<button class="btn ghost sm" id="reset">${L('رجع الافتراضي', 'Back to the company default')}</button>` : ''}</div>
         <div class="tablewrap"><table class="tbl matrix"><thead><tr><th></th>${j.roles.map(r => `<th style="text-align:center">${esc(L(r.label_ar, r.label))}</th>`).join('')}</tr></thead><tbody>
@@ -400,8 +402,12 @@ App.pages.roles = async (el) => {
       <div class="card" style="margin-top:14px"><h3>${L('قواعد ثابتة لحماية الكل', 'Fixed rules that protect everyone')}</h3>
         ${j.fixed.map(([en, ar]) => `<div class="li"><span class="ic">🔒</span><div class="grow">${esc(L(ar, en))}</div></div>`).join('')}
         <div class="muted small" style="margin-top:8px">${L('وكمان: المدير المباشر بيوافق على طلبات فريقه وبيشوف ملفاتهم من غير أي دور خاص.', 'Also: a line manager approves their team\'s requests and sees their files without any special role.')}</div></div>`;
+    const after = nj => { j = nj; if (nj.labels) setRoles(nj.labels); draw(); };
+    $('#rlAdd') && ($('#rlAdd').onclick = () => roleDialog(j, null, nj => { after(nj); toast(L('الدور اتضاف. علم على صلاحياته في الجدول.', 'Role added. Tick its powers in the table.')); const m = $('.tbl.matrix', el); if (m) m.scrollIntoView({ block: 'center' }); }));
+    $$('[data-redit]', el).forEach(b => b.onclick = () => roleDialog(j, b.dataset.redit, nj => { after(nj); toast(L('اتحفظ', 'Saved')); }));
+    $$('[data-rdel]', el).forEach(b => b.onclick = () => roleDeleteDialog(j, b.dataset.rdel, nj => { after(nj); toast(L('الدور اتمسح', 'Role deleted')); }));
     $$('[data-perm]', el).forEach(c => c.onchange = async () => {
-      try { j = await api('rolesSave', { perm: c.dataset.perm, role: c.dataset.role, on: c.checked ? 1 : 0 }); toast(L('اتحفظ', 'Saved')); draw(); } catch (e) { fail(e); c.checked = !c.checked; }
+      try { after(await api('rolesSave', { perm: c.dataset.perm, role: c.dataset.role, on: c.checked ? 1 : 0 })); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); c.checked = !c.checked; }
     });
     $$('[data-person]', el).forEach(s => s.onchange = async () => {
       if (!await confirmBox(L('دور الشخص ده هيتغير والصفحات اللي بيشوفها هتتغير معاه. هيوصله إشعار.', 'This person\'s role changes, and so do the pages they see. They will get a notification.'))) return draw();
@@ -427,3 +433,55 @@ App.pages.roles = async (el) => {
   };
   draw();
 };
+
+/* ---------- add, rename and delete roles (the CEO): used by the Roles and access page and the Roles card in Settings ---------- */
+function roleDialog(j, key, done) {
+  const r = key ? j.roles.find(x => x.key === key) : null;
+  const like = (j.starts_like || []).map(k => j.roles.find(x => x.key === k)).filter(Boolean);
+  const { el: m, close } = modal({ title: r ? L('تغيير اسم الدور', 'Rename the role') : L('دور جديد', 'Add a role'), body: `<div class="form two">
+      <label class="f">${L('الاسم بالإنجليزي', 'Name in English')}<input class="i" name="label" maxlength="40" value="${esc(r ? r.label : '')}" placeholder="Operations manager"></label>
+      <label class="f">${L('الاسم بالعربي', 'Name in Arabic')}<input class="i" name="label_ar" maxlength="40" dir="rtl" value="${esc(r ? r.label_ar : '')}" placeholder="مدير العمليات"></label>
+      <label class="f full">${L('وصف قصير بالإنجليزي', 'Short description in English')}<input class="i" name="about" maxlength="240" value="${esc(r ? r.about : '')}"></label>
+      <label class="f full">${L('وصف قصير بالعربي', 'Short description in Arabic')}<input class="i" name="about_ar" maxlength="240" dir="rtl" value="${esc(r ? r.about_ar : '')}"></label>
+      ${r ? (r.custom ? '' : `<p class="muted small full" style="margin:0">${L('ده دور أساسي: الاسم اللي الناس بتشوفه بس هو اللي بيتغير.', 'This is a built in role: only the name people see changes.')}</p>`)
+        : `<label class="f full">${L('يبدأ زي', 'Starts like')}<select class="i" name="like">${like.map(x => `<option value="${esc(x.key)}" ${x.key === 'employee' ? 'selected' : ''}>${esc(L(x.label_ar, x.label))}</option>`).join('')}</select></label>
+      <p class="muted small full" style="margin:0">${L('الدور الجديد بياخد صلاحيات الدور ده كبداية، وبعدها تعلم على اللي محتاجه في الجدول. الموافقات النهائية وتغيير الأدوار بيفضلوا مع المدير التنفيذي.', 'The new role starts with the powers of this role; then tick what it needs in the table. Final approvals and changing roles stay with the CEO.')}</p>`}</div>`,
+    foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  $('[data-go]', m).onclick = async () => {
+    const d = formData(m);
+    try { const nj = r ? await api('roleEdit', { key: r.key, ...d }) : await api('roleAdd', d); close(); done(nj); } catch (e) { fail(e); }
+  };
+}
+function roleDeleteDialog(j, key, done) {
+  const r = j.roles.find(x => x.key === key); if (!r) return;
+  const to = j.roles.filter(x => x.key !== key && !['ceo', 'legal'].includes(x.key));
+  const { el: m, close } = modal({ title: L('مسح الدور', 'Delete the role'), body: r.people.length
+      ? `<p>${L(`فيه ${r.people.length} شخص ليهم الدور ده. اختار الدور اللي هيتنقلوا له الأول، وكل واحد هيوصله إشعار.`, `${r.people.length} people hold this role. Choose the role they move to first; each of them is told.`)}</p>
+        <label class="f">${L('ينتقلوا لـ', 'Move them to')}<select class="i" name="move_to">${to.map(x => `<option value="${esc(x.key)}" ${x.key === 'employee' ? 'selected' : ''}>${esc(L(x.label_ar, x.label))}</option>`).join('')}</select></label>`
+      : `<p>${L('الدور هيتمسح وصلاحياته معاه. المفتاح بتاعه مش هيتدي لدور تاني.', 'The role and its powers are deleted. Its key is never given to another role.')}</p>`,
+    foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn bad" data-go>${r.people.length ? L('انقلهم وامسح', 'Move them and delete') : t('del')}</button>` });
+  $('[data-go]', m).onclick = async () => {
+    try { const nj = await api('roleDelete', { key, move_to: r.people.length ? $('[name=move_to]', m).value : '' }); close(); done(nj); } catch (e) { fail(e); }
+  };
+}
+/* Settings: a Roles card (the CEO) that opens the same editor; the powers are ticked on the Roles and access page. */
+{
+  const settingsBase = App.pages.settings;
+  App.pages.settings = async (el, arg) => {
+    await settingsBase(el, arg);
+    if (!App.me || App.me.role !== 'ceo') return;
+    let j; try { j = await get('roles'); } catch { return; }
+    const card = document.createElement('div'); card.className = 'card'; card.id = 'rolesCard'; card.style.marginTop = '16px';
+    const draw = () => {
+      card.innerHTML = `<div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('الأدوار', 'Roles')}</h3><div class="row" style="gap:6px"><button class="btn pri sm" id="rcAdd">+ ${L('دور جديد', 'Add a role')}</button><a class="btn ghost sm" href="#/roles">${L('الصلاحيات', 'Powers')}</a></div></div>
+        <p class="muted small">${L('ضيف أدوار زي مدير العمليات أو مشرف الهب أو المندوب، وغير أسماء الأدوار. الصلاحيات بتتعلم في صفحة الأدوار والصلاحيات.', 'Add roles such as Operations manager, Hub supervisor or Courier, and rename roles. Powers are ticked on the Roles and access page.')}</p>
+        ${j.roles.filter(r => r.key !== 'legal').map(r => `<div class="li"><div class="grow"><b>${esc(L(r.label_ar, r.label))}</b>${r.custom ? ` <span class="chip sm info">${L('مضاف', 'Added')}</span>` : ''} <span class="muted small num">${r.people.length}</span></div><button class="btn ghost sm" data-rcedit="${esc(r.key)}">${L('غير الاسم', 'Rename')}</button>${r.custom ? `<button class="btn ghost sm" data-rcdel="${esc(r.key)}">${t('del')}</button>` : ''}</div>`).join('')}`;
+      const after = nj => { j = nj; if (nj.labels) setRoles(nj.labels); draw(); };
+      $('#rcAdd', card).onclick = () => roleDialog(j, null, nj => { after(nj); toast(L('الدور اتضاف. علم على صلاحياته.', 'Role added. Now tick its powers.')); location.hash = '#/roles'; });
+      $$('[data-rcedit]', card).forEach(b => b.onclick = () => roleDialog(j, b.dataset.rcedit, nj => { after(nj); toast(L('اتحفظ', 'Saved')); }));
+      $$('[data-rcdel]', card).forEach(b => b.onclick = () => roleDeleteDialog(j, b.dataset.rcdel, nj => { after(nj); toast(L('الدور اتمسح', 'Role deleted')); }));
+    };
+    draw();
+    el.appendChild(card);
+  };
+}

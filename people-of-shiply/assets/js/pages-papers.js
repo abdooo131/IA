@@ -169,7 +169,7 @@ async function paperTypesPage(el) {
   const j = await get('paperTypes');
   let types = j.types.map(t => ({ ...t })), dirty = false;
   const deptName = id => { const d = j.departments.find(x => +x.id === +id); return d ? L(d.name_ar || d.name, d.name) : '#' + id; };
-  const whoTxt = p => [L(...PAPER_WHO[p.who] || PAPER_WHO.everyone), p.depts.length ? L('أقسام: ', 'Departments: ') + p.depts.map(deptName).join(', ') : '', p.roles.length ? L('أدوار: ', 'Roles: ') + p.roles.map(r => t('role_' + r)).join(', ') : ''].filter(Boolean).join(' · ');
+  const whoTxt = p => [L(...PAPER_WHO[p.who] || PAPER_WHO.everyone), p.depts.length ? L('أقسام: ', 'Departments: ') + p.depts.map(deptName).join(', ') : '', p.roles.length ? L('أدوار: ', 'Roles: ') + p.roles.map(r => roleName(r)).join(', ') : ''].filter(Boolean).join(' · ');
   const draw = () => {
     el.innerHTML = `<div class="card"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3 style="margin:0">${L('الورق المطلوب من كل موظف', 'Papers required from each employee')}</h3>
         <div class="row" style="gap:8px"><a class="btn ghost" href="#/papers/all">← ${L('ورق الموظفين', "Everyone's papers")}</a><button class="btn ghost" id="ptAdd">+ ${L('ورقة جديدة', 'Add a paper')}</button><button class="btn pri" id="ptSave" ${dirty ? '' : 'disabled'}>${t('save')}</button></div></div>
@@ -207,7 +207,7 @@ function paperTypeDialog(j, p, done) {
       <div class="f full">${L('البيانات اللي الموظف يكتبها', 'Details the person types')}<div class="pt-picks">${Object.keys(PAPER_FIELD).map(k => `<label class="check"><input type="checkbox" data-fld="${k}" ${x.fields.includes(k) ? 'checked' : ''}> ${esc(L(...PAPER_FIELD[k]))}</label>`).join('')}</div></div>
       <label class="f full">${L('مطلوبة من مين', 'Required from')}<select class="i" name="who">${Object.entries(PAPER_WHO).map(([k, v]) => `<option value="${k}" ${x.who === k ? 'selected' : ''}>${esc(L(...v))}</option>`).join('')}</select></label>
       <div class="f full">${L('أقسام معينة بس (سيبها فاضية لكل الأقسام)', 'Only these departments (leave empty for all)')}<div class="pt-picks">${j.departments.map(d => `<label class="check"><input type="checkbox" data-dept="${d.id}" ${x.depts.includes(+d.id) ? 'checked' : ''}> ${esc(L(d.name_ar || d.name, d.name))}</label>`).join('') || `<span class="muted small">${L('مفيش أقسام', 'No departments')}</span>`}</div></div>
-      <div class="f full">${L('أدوار معينة بس (سيبها فاضية لكل الأدوار)', 'Only these roles (leave empty for all)')}<div class="pt-picks">${j.roles.map(r => `<label class="check"><input type="checkbox" data-role="${r}" ${x.roles.includes(r) ? 'checked' : ''}> ${esc(t('role_' + r))}</label>`).join('')}</div></div>
+      <div class="f full">${L('أدوار معينة بس (سيبها فاضية لكل الأدوار)', 'Only these roles (leave empty for all)')}<div class="pt-picks">${j.roles.map(r => `<label class="check"><input type="checkbox" data-role="${esc(r)}" ${x.roles.includes(r) ? 'checked' : ''}> ${esc(roleName(r))}</label>`).join('')}</div></div>
       <label class="check full"><input type="checkbox" name="active" ${x.active ? 'checked' : ''}> ${L('مطلوبة دلوقتي', 'Required now')}</label>
       <p class="muted small full" style="margin:0">${L('كل اختيار بيضيق القايمة: لو اخترت قسم ودور، الورقة مطلوبة من اللي في القسم ده وليه الدور ده بس. التغيير بيتطبق بعد ما تدوس حفظ.', 'Each choice narrows the list: with a department and a role picked, the paper is required only from people in that department who have that role. Changes apply once you press Save.')}</p>
     </div>`,
