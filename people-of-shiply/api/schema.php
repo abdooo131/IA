@@ -64,6 +64,8 @@ function migrate(): void {
       response $txt, responded_at VARCHAR(20), response_due VARCHAR(10), decision VARCHAR(30), decision_note $txt, decided_by INT, decided_at VARCHAR(20), warning_id INT,
       appeal $txt, appealed_at VARCHAR(20), appeal_due VARCHAR(10), appeal_decision VARCHAR(20), appeal_note $txt, appeal_by INT, appeal_role VARCHAR(10), appeal_decided_at VARCHAR(20),
       opened_by INT, created_at VARCHAR(20), updated_at VARCHAR(20))",
+    // dated work pattern history: the schedule that applies from from_day on (until the next row)
+    "employee_schedules (id $pk, employee_id INT NOT NULL, schedule VARCHAR(20), from_day VARCHAR(10) NOT NULL, set_by INT, set_at VARCHAR(20))",
   ];
   foreach ($tables as $t) db()->exec("CREATE TABLE IF NOT EXISTS $t$engine");
   // columns added after the first release
@@ -82,6 +84,9 @@ function migrate(): void {
   addColumn('employees', 'pay_plan', 'TEXT');         // own commission, KPI weights and bonus share (JSON)
   addColumn('payroll_lines', 'bank_account', 'VARCHAR(80)');
   addColumn('leads', 'revenue_per_shipment', 'DECIMAL(12,2)'); // what Shiply earns on each shipment (EGP), for expected revenue // frozen when the run is sent for approval
+  // every person starts with one schedule row from their hire date (people added before the history existed)
+  foreach (all('SELECT * FROM employees WHERE id NOT IN (SELECT employee_id FROM employee_schedules)') as $e)
+    insert('employee_schedules', ['employee_id' => $e['id'], 'schedule' => scheduleOf($e)['key'], 'from_day' => $e['hire_date'] ?: '2000-01-01', 'set_at' => now()]);
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
@@ -99,7 +104,7 @@ function defaultSettings(): array {
     'company' => ['name' => 'Shiply', 'name_ar' => 'شيبلي', 'legal_name' => 'Shiply for Logistics Services S.A.E.', 'legal_name_ar' => 'شيبلي للخدمات اللوجستية ش.م.م', 'city' => 'Cairo', 'city_ar' => 'القاهرة', 'address_ar' => '', 'commercial_register' => ''],
     // Work rules. Every value here shows up in the live "Work rules" policy that everyone reads (settings > rules).
     'attendance' => ['grace_minutes' => 15, 'late_allowed_per_month' => 0, 'remind_before_min' => 10, 'remind_after_min' => 15, 'final_remind_min' => 60, 'checkout_remind_min' => 15,
-      'selfie_required' => true, 'weekend' => [5, 6], 'ramadan' => ['from' => '', 'to' => '', 'start' => '10:00', 'end' => '15:00']],
+      'selfie_required' => true, 'weekend' => [5, 6], 'go_live' => null, 'ramadan' => ['from' => '', 'to' => '', 'start' => '10:00', 'end' => '15:00']],
     // Work patterns. weekend: 0 Sunday .. 5 Friday, 6 Saturday. flex = no fixed start time, a weekly number of hours instead.
     'schedules' => [
       'ground' => ['label' => 'Operations on the ground', 'label_ar' => 'العمليات الميدانية', 'weekend' => [5], 'flex' => false, 'weekly_hours' => 48],
@@ -110,7 +115,7 @@ function defaultSettings(): array {
     // annual_days after probation; the legal minimums (10 years or age 50, disability) stay as a floor for the lawyer to confirm
     'leave' => ['annual_days' => 21, 'after_probation' => true, 'notice_days' => 5, 'senior_days' => 30, 'senior_years' => 10, 'senior_age' => 50, 'disability_days' => 45,
       'casual_days' => 7, 'casual_max_at_once' => 2, 'sick_certificate' => true, 'sick_days' => null, 'sick_pay' => '', 'unpaid_max_days' => null, 'emergency_max_days' => null,
-      'ceo_final' => true],
+      'ceo_final' => true, 'carry_max' => 7, 'carry_expiry_months' => 3],
     'probation' => ['months' => 3, 'alert_days_before' => 30],
     'documents' => ['remind_owner_days' => 3, 'remind_manager_days' => 7],
     'crm' => ['auto_assign' => true, 'public_form' => true, 'stale_days' => 7],
@@ -211,7 +216,7 @@ function defaultSettings(): array {
     // Payroll rates: finance confirms each value (tax brackets: Law 7 of 2024 as commonly published)
     // late_penalty_day: share of a day's pay deducted for each late arrival after the grace minutes (2% by company rule)
     // flex_short_hour_rate: for flexible hours, share of an hour's pay deducted per missing hour (0 = off)
-    'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.02, 'deduct_absence' => true, 'flex_short_hour_rate' => 0,
+    'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.02, 'deduct_absence' => true, 'flex_short_hour_rate' => 0, 'holiday_work_rate' => 1.0,
       'ins_employee_rate' => 0.11, 'ins_employer_rate' => 0.1875, 'ins_max_wage' => 14500, 'tax_exemption' => 20000, 'tax_insurance_after_probation' => true,
       'tax_brackets' => [[40000, 0], [55000, 0.10], [70000, 0.15], [200000, 0.20], [400000, 0.225], [1200000, 0.25], [null, 0.275]]],
     // Every leave: line manager then HR. The CEO and managing director can approve any request alone (leave.ceo_final).
@@ -249,6 +254,40 @@ function upgradeTo7(): void {
 function upgradeTo6(): void {
   $d = defaultSettings();
   $dis = setting('discipline', []); $dis['issued_by'] = ['manager', 'hr', 'ceo']; setSetting('discipline', array_replace($d['discipline'], $dis));
+}
+
+/** Egypt's official public holidays. Islamic dates follow the moon and are estimates until announced: HR confirms them. */
+function egyptHolidays(): array {
+  $x = [' (expected date)', ' (تاريخ متوقع)'];
+  $h = [];
+  foreach ([2026 => ['fitr' => '03-20', 'arafat' => '05-26', 'adha' => '05-27', 'hijri' => '06-16', 'mawlid' => '08-25', 'sham' => '04-13'],
+            2027 => ['fitr' => '03-09', 'arafat' => '05-15', 'adha' => '05-16', 'hijri' => '06-06', 'mawlid' => '08-14', 'sham' => '05-03']] as $y => $v) {
+    $h[] = ["$y-01-07", 'Coptic Christmas', 'عيد الميلاد المجيد'];
+    $h[] = ["$y-01-25", 'Revolution Day and Police Day', 'عيد ثورة 25 يناير وعيد الشرطة'];
+    for ($i = 0; $i < 3; $i++) $h[] = [date('Y-m-d', strtotime("$y-{$v['fitr']} +$i day")), 'Eid al Fitr day ' . ($i + 1) . $x[0], 'عيد الفطر اليوم ' . ($i + 1) . $x[1]];
+    $h[] = ["$y-{$v['sham']}", 'Sham El Nessim', 'شم النسيم'];
+    $h[] = ["$y-04-25", 'Sinai Liberation Day', 'عيد تحرير سيناء'];
+    $h[] = ["$y-05-01", 'Labour Day', 'عيد العمال'];
+    $h[] = ["$y-{$v['arafat']}", 'Arafat Day' . $x[0], 'وقفة عرفات' . $x[1]];
+    for ($i = 0; $i < 3; $i++) $h[] = [date('Y-m-d', strtotime("$y-{$v['adha']} +$i day")), 'Eid al Adha day ' . ($i + 1) . $x[0], 'عيد الأضحى اليوم ' . ($i + 1) . $x[1]];
+    $h[] = ["$y-{$v['hijri']}", 'Islamic New Year' . $x[0], 'رأس السنة الهجرية' . $x[1]];
+    $h[] = ["$y-06-30", 'June 30 Revolution', 'عيد ثورة 30 يونيو'];
+    $h[] = ["$y-07-23", 'July 23 Revolution', 'عيد ثورة 23 يوليو'];
+    $h[] = ["$y-{$v['mawlid']}", "Prophet's Birthday" . $x[0], 'المولد النبوي الشريف' . $x[1]];
+    $h[] = ["$y-10-06", 'Armed Forces Day', 'عيد القوات المسلحة'];
+  }
+  return $h;
+}
+/** Add the official holidays of a year once; a day HR already has is left alone, and a deleted one does not come back. */
+function ensureHolidays(): void {
+  $done = setting('holidays_seeded', []) ?: [];
+  $add = [];
+  foreach (egyptHolidays() as [$day, $n, $a]) {
+    $y = (int) substr($day, 0, 4); if (in_array($y, $done, true)) continue;
+    if (!val('SELECT COUNT(*) FROM holidays WHERE day = ?', [$day])) insert('holidays', ['day' => $day, 'name' => $n, 'name_ar' => $a]);
+    $add[$y] = true;
+  }
+  if ($add) setSetting('holidays_seeded', array_values(array_unique(array_merge($done, array_keys($add)))));
 }
 
 function ensureSettings(): void {

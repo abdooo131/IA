@@ -53,14 +53,22 @@ function issueDocument(string $tkey, int $empId, array $extra = [], ?int $reques
   $t = one('SELECT * FROM doc_templates WHERE tkey = ? AND active = 1', [$tkey]); if (!$t) fail('template_not_found', 404);
   $e = employeeRow($empId);
   $number = $reuseNumber ?: nextDocNumber($t['prefix'] ?: 'DOC');
+  // a final settlement states what is still owed on advances: it is deducted in full from the last pay
+  if ($tkey === 'final_settlement' && function_exists('advanceRemaining')) $extra['advance_remaining'] = (string) advanceRemaining($empId);
   $vars = docVars($e, $extra + ['number' => $number . ($revision > 1 ? ' / R' . $revision : '')]);
   $needsSign = trim((string) $t['signers']) !== '';
   $id = insert('documents', ['number' => $number, 'revision' => $revision, 'tkey' => $tkey, 'title' => $t['title_ar'] ?: $t['title'], 'employee_id' => $empId,
-    'request_id' => $requestId, 'body' => renderTemplate((string) $t['body'], $vars), 'status' => $needsSign ? 'waiting' : 'verified', 'issued_by' => $issuer ?? ($_SESSION['uid'] ?? null),
+    'request_id' => $requestId, 'body' => advanceNote($tkey, renderTemplate((string) $t['body'], $vars), $extra), 'status' => $needsSign ? 'waiting' : 'verified', 'issued_by' => $issuer ?? ($_SESSION['uid'] ?? null),
     'issued_at' => now(), 'meta' => json_encode($extra, JSON_UNESCAPED_UNICODE)] + ($needsSign ? [] : ['verified_at' => now()]));
   audit('document_issued', $number, ['employee' => $e['code'], 'template' => $tkey]);
   notify($empId, ($needsSign ? 'مستند في انتظار توقيعك: ' : 'مستند جديد: ') . ($t['title_ar'] ?: $t['title']), $number, '#/documents/' . $id);
   return $id;
+}
+
+function advanceNote(string $tkey, string $body, array $extra): string {
+  if ($tkey !== 'final_settlement' || (float) ($extra['advance_remaining'] ?? 0) <= 0) return $body;
+  $p = '<p>وأقر بأن باقي السلفة المستحق على وقدره ' . number_format((float) $extra['advance_remaining'], 2) . ' جنيه قد تم خصمه بالكامل من آخر مرتب ومن هذه المخالصة.</p>';
+  return str_contains($body, '<div class="sigs">') ? preg_replace('/<div class="sigs">/', $p . '<div class="sigs">', $body, 1) : $body . $p;
 }
 
 function a_docIssue(): array {
@@ -163,8 +171,11 @@ function applyDocumentEffects(array $d): void {
       q("UPDATE checklists SET done_at = ?, done_by = ? WHERE employee_id = ? AND kind = 'onboarding' AND item LIKE 'Generate the employment contract%' AND done_at IS NULL", [now(), $_SESSION['uid'] ?? null, $empId]);
       break;
     case 'probation_confirmation':
-      update('employees', $empId, ['status' => 'active']);
-      audit('probation_confirmed', (string) val('SELECT code FROM employees WHERE id = ?', [$empId]));
+      // the approval chain already confirmed the person; the signed letter is paperwork and never brings a leaver back
+      if (val('SELECT status FROM employees WHERE id = ?', [$empId]) === 'probation') {
+        update('employees', $empId, ['status' => 'active']);
+        audit('probation_confirmed', (string) val('SELECT code FROM employees WHERE id = ?', [$empId]));
+      }
       break;
     case 'contract_change':
       $ch = array_intersect_key($meta, array_flip(['new_title', 'new_basic', 'new_allowances']));

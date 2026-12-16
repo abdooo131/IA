@@ -90,9 +90,9 @@ App.pages.attendance = async (el) => {
   let pos = null, stream = null, selfie = null;
   const near = (p) => { let best = null; for (const s of td.sites) { const d = dist(p.latitude, p.longitude, s.lat, s.lng); if (!best || d < best.d) best = { s, d }; } return best; };
   const setGeo = (p) => {
-    pos = p; const n = near(p.coords); const ok = td.field_work || (n && n.d <= n.s.radius);
+    pos = p; const n = near(p.coords); const inside = n && n.d <= n.s.radius; const ok = td.field_work || inside || isIn; // check out is allowed anywhere
     $('#ring').className = 'ring ' + (ok ? 'ok' : 'no');
-    $('#geoTxt').innerHTML = n ? (ok && n.d <= n.s.radius ? L(`انت في ${esc(n.s.name)} (${Math.round(n.d)} م)`, `You are at ${esc(n.s.name)} (${Math.round(n.d)} m)`) : td.field_work ? L('عمل ميداني: الحضور مسموح من أي مكان', 'Field work: check in allowed anywhere') : L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. لازم تبقى في حدود ${n.s.radius} متر.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You must be within ${n.s.radius} m.`)) : L('مفيش مواقع متسجلة', 'No sites set up');
+    $('#geoTxt').innerHTML = n ? (ok && n.d <= n.s.radius ? L(`انت في ${esc(n.s.name)} (${Math.round(n.d)} م)`, `You are at ${esc(n.s.name)} (${Math.round(n.d)} m)`) : td.field_work ? L('عمل ميداني: الحضور مسموح من أي مكان', 'Field work: check in allowed anywhere') : isIn ? L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. تقدر تسجل انصراف، وده هيتعلم للموارد البشرية.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You can check out; HR will see it was away from the site.`) : L(`انت بعيد عن ${esc(n.s.name)} بـ ${Math.round(n.d)} متر. لازم تبقى في حدود ${n.s.radius} متر.`, `You are ${Math.round(n.d)} m from ${esc(n.s.name)}. You must be within ${n.s.radius} m.`)) : L('مفيش مواقع متسجلة', 'No sites set up');
     $('#punchBtn').disabled = !ok;
   };
   if (!navigator.geolocation) { $('#geoTxt').textContent = L('الجهاز ده مش بيدعم تحديد الموقع', 'This device has no location'); }
@@ -103,7 +103,7 @@ App.pages.attendance = async (el) => {
     const b = $('#punchBtn'); busy(b, true);
     try {
       const r = await api('punch', { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: Math.round(pos.coords.accuracy || 0), selfie: img || '' });
-      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة`, `Checked in, ${r.late_minutes} min late`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) : L('اتسجل انصرافك', 'Checked out'));
+      toast(r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة`, `Checked in, ${r.late_minutes} min late`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك', 'Checked out')));
       stop(); App.go(); App.refreshBadges();
     } catch (e) { fail(e); busy(b, false); }
   };
@@ -167,7 +167,7 @@ function reqCard(r, mine) {
   const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || '')}: ${esc(a.note)}</div>`).join('');
   return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div>
     <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}
-    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > new Date().toISOString().slice(0, 10))) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
+    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > todayISO())) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
 }
 
 /* ---------- my file ---------- */

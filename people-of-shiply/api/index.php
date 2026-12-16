@@ -54,14 +54,15 @@ $ROUTES = [
   'cases' => ['a_cases', true, false], 'case' => ['a_case', true, false], 'caseOpen' => ['a_caseOpen', true, true], 'caseRespond' => ['a_caseRespond', true, true],
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
   'shortageUpload' => ['a_shortageUpload', true, true], 'disciplineCheck' => ['a_disciplineCheck', true, true],
+  'advances' => ['a_advances', true, false], 'payrollEarly' => ['a_payrollEarly', true, true],
   'cron' => ['a_cron', false, false],
 ];
 
 try {
-  $schemaV = 11;
+  $schemaV = 12;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
-    migrate(); ensureSettings(); ensureTemplates();
+    migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
     if ($have !== null && (int) $have < 5) upgradeTo5();
     if ($have !== null && (int) $have < 6) upgradeTo6();
     if ($have !== null && (int) $have < 7) upgradeTo7();

@@ -7,8 +7,65 @@ function shiftFor(array $e, string $day): array {
   if (!empty($r['from']) && !empty($r['to']) && $day >= $r['from'] && $day <= $r['to']) return [$r['start'], $r['end']];
   return [$e['shift_start'] ?: '09:00', $e['shift_end'] ?: '17:00'];
 }
+/** The day the company starts counting attendance (Settings, set by the CEO). Null: nothing counts yet. */
+function goLive(): ?string {
+  $g = setting('attendance')['go_live'] ?? null;
+  return is_string($g) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $g) ? $g : null;
+}
+function attCounts(string $day): bool { $g = goLive(); return $g !== null && $day >= $g; }
+
+/** Dated schedule history (employee_schedules). Past days use the pattern that applied then; today and later use the current one. */
+function scheduleHistory(int $empId, bool $forget = false): array {
+  static $c = [];
+  if ($forget) { unset($c[$empId]); return []; }
+  return $c[$empId] ??= all('SELECT schedule, from_day FROM employee_schedules WHERE employee_id = ? ORDER BY from_day, id', [$empId]);
+}
+function scheduleAt(array $e, string $day): array {
+  if ($day >= today() || empty($e['id'])) return scheduleOf($e);
+  $rows = scheduleHistory((int) $e['id']); if (!$rows) return scheduleOf($e);
+  $k = $rows[0]['schedule'];
+  foreach ($rows as $r) { if ($r['from_day'] > $day) break; $k = $r['schedule']; }
+  $all = setting('schedules') ?? [];
+  return isset($all[$k]) ? $all[$k] + ['key' => $k] : scheduleOf($e);
+}
+/** Called when a person is saved: a new work pattern applies from today, earlier days keep the old one. */
+function recordScheduleChange(?array $old, array $new, ?int $by): void {
+  $kn = scheduleOf($new)['key'];
+  $rows = scheduleHistory((int) $new['id']);
+  if (!$old || !$rows) {
+    if (!$rows) insert('employee_schedules', ['employee_id' => $new['id'], 'schedule' => $old ? scheduleOf($old)['key'] : $kn, 'from_day' => ($old ?: $new)['hire_date'] ?: today(), 'set_by' => $by, 'set_at' => now()]);
+    scheduleHistory((int) $new['id'], true);
+    if (!$old) return;
+  }
+  $ko = scheduleOf($old)['key'];
+  if ($ko === $kn) return;
+  $same = one('SELECT id FROM employee_schedules WHERE employee_id = ? AND from_day = ?', [$new['id'], today()]);
+  if ($same) update('employee_schedules', (int) $same['id'], ['schedule' => $kn, 'set_by' => $by, 'set_at' => now()]);
+  else insert('employee_schedules', ['employee_id' => $new['id'], 'schedule' => $kn, 'from_day' => today(), 'set_by' => $by, 'set_at' => now()]);
+  scheduleHistory((int) $new['id'], true);
+  audit('schedule_changed', (string) $new['code'], ['from' => $ko, 'to' => $kn, 'from_day' => today()]);
+}
+
+/** Start and end of the shift that starts on $day, as timestamps. A shift that ends earlier than it starts ends the next day (night shift). */
+function shiftWindow(array $e, string $day): array {
+  [$s, $en] = shiftFor($e, $day);
+  $a = strtotime("$day $s:00"); $b = strtotime("$day $en:00");
+  if ($b <= $a) $b = strtotime(date('Y-m-d', strtotime("$day +1 day")) . " $en:00");
+  return [$a, $b];
+}
+/** Which day a punch at $ts belongs to: a check out after midnight, or a late check in for last night's shift, belongs to yesterday. */
+function shiftDayFor(array $e, ?int $ts = null): string {
+  $ts ??= time(); $today = date('Y-m-d', $ts); $y = date('Y-m-d', strtotime("$today -1 day"));
+  [, $end] = shiftWindow($e, $y);
+  if ($end <= strtotime("$today 00:00:00")) return $today; // yesterday's shift ended yesterday
+  $r = one('SELECT check_in, check_out FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $y]);
+  if ($r && $r['check_in'] && !$r['check_out'] && $ts <= $end + 6 * 3600) return $y;
+  if ((!$r || !$r['check_in']) && $ts < $end && isWorkDay($y, $e) && !onLeave((int) $e['id'], $y)) return $y;
+  return $today;
+}
+
 function lateMinutes(array $e, string $day, string $checkIn): int {
-  if (!empty(scheduleOf($e)['flex'])) return 0; // flexible hours: no start time, a weekly number of hours instead
+  if (!empty(scheduleAt($e, $day)['flex'])) return 0; // flexible hours: no start time, a weekly number of hours instead
   [$start] = shiftFor($e, $day);
   $diff = (int) floor((strtotime($checkIn) - strtotime("$day $start:00")) / 60);
   $grace = (int) (setting('attendance')['grace_minutes'] ?? 15);
@@ -22,10 +79,11 @@ function onLeave(int $empId, string $day): ?string {
   return null;
 }
 function todayAttendance(array $u): array {
-  $rec = one('SELECT id, day, check_in, check_out, in_distance, late_minutes, flags, source, in_site_id FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], today()]);
+  $day = shiftDayFor($u); // after midnight a night shift still shows last night's record
+  $rec = one('SELECT id, day, check_in, check_out, in_distance, late_minutes, flags, source, in_site_id FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], $day]);
   if ($rec && $rec['in_site_id']) $rec['site'] = val('SELECT name FROM sites WHERE id = ?', [$rec['in_site_id']]);
-  [$s, $e] = shiftFor($u, today());
-  return ['record' => $rec, 'shift' => [$s, $e], 'workday' => isWorkDay(today(), $u), 'schedule' => scheduleOf($u), 'leave' => onLeave((int) $u['id'], today()),
+  [$s, $e] = shiftFor($u, $day);
+  return ['day' => $day, 'record' => $rec, 'shift' => [$s, $e], 'workday' => isWorkDay($day, $u), 'schedule' => scheduleOf($u), 'leave' => onLeave((int) $u['id'], $day), 'go_live' => goLive(),
     'field_work' => (bool) $u['field_work'], 'selfie_required' => (bool) (setting('attendance')['selfie_required'] ?? true),
     'sites' => all('SELECT id, name, lat, lng, radius FROM sites WHERE active = 1')];
 }
@@ -51,28 +109,31 @@ function a_punch(): array {
   foreach (all('SELECT * FROM sites WHERE active = 1') as $s) { $d = haversine($lat, $lng, (float) $s['lat'], (float) $s['lng']); if ($d < $bestD) { $bestD = $d; $best = $s; } }
   $flags = [];
   $inside = $best && $bestD <= (int) $best['radius'];
+  $day = shiftDayFor($u);
+  $rec = one('SELECT * FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], $day]);
+  $checkingOut = $rec && $rec['check_in'];
   if (!$inside) {
-    if (!$u['field_work']) fail('outside_site:' . ($best ? round($bestD) . ':' . $best['name'] : '0:'), 422);
-    $flags[] = 'field';
+    // check in needs the site (field staff excepted); check out is allowed anywhere and flagged for HR
+    if (!$u['field_work'] && !$checkingOut) fail('outside_site:' . ($best ? round($bestD) . ':' . $best['name'] : '0:'), 422);
+    $flags[] = $u['field_work'] ? 'field' : 'out_away';
   }
   if ($acc > 150) $flags[] = 'low_accuracy';
-  $rec = one('SELECT * FROM attendance WHERE employee_id = ? AND day = ?', [$u['id'], today()]);
   $now = now();
-  if (!$rec || !$rec['check_in']) {
+  if (!$checkingOut) {
     $selfie = null;
     if (setting('attendance')['selfie_required'] ?? true) { $selfie = saveSelfie((string) arg('selfie', ''), $u['code']); if (!$selfie) fail('selfie_required'); }
-    $late = lateMinutes($u, today(), $now);
+    $late = lateMinutes($u, $day, $now);
     $row = ['check_in' => $now, 'in_lat' => $lat, 'in_lng' => $lng, 'in_site_id' => $inside ? $best['id'] : null, 'in_distance' => (int) round($bestD), 'in_accuracy' => $acc,
       'selfie' => $selfie, 'late_minutes' => $late, 'flags' => implode(',', $flags), 'source' => 'app'];
-    if ($rec) update('attendance', (int) $rec['id'], $row); else insert('attendance', $row + ['employee_id' => $u['id'], 'day' => today()]);
+    if ($rec) update('attendance', (int) $rec['id'], $row); else insert('attendance', $row + ['employee_id' => $u['id'], 'day' => $day]);
     audit('check_in', $u['code'], ['site' => $inside ? $best['name'] : 'outside', 'distance' => (int) round($bestD), 'late' => $late]);
     return ['action' => 'in', 'at' => $now, 'late_minutes' => $late, 'site' => $inside ? $best['name'] : null, 'distance' => (int) round($bestD)];
   }
   if ($rec['check_out']) fail('already_checked_out', 409);
   update('attendance', (int) $rec['id'], ['check_out' => $now, 'out_lat' => $lat, 'out_lng' => $lng, 'out_distance' => (int) round($bestD),
     'flags' => trim($rec['flags'] . ($flags ? ',' . implode(',', $flags) : ''), ',')]);
-  audit('check_out', $u['code']);
-  return ['action' => 'out', 'at' => $now];
+  audit('check_out', $u['code'], ['day' => $day] + (in_array('out_away', $flags, true) ? ['away' => (int) round($bestD)] : []));
+  return ['action' => 'out', 'at' => $now, 'day' => $day, 'away' => in_array('out_away', $flags, true)];
 }
 
 function attSummary(int $empId, string $month): array {
@@ -82,11 +143,14 @@ function attSummary(int $empId, string $month): array {
   $days = []; $sum = ['present' => 0, 'late' => 0, 'late_minutes' => 0, 'absent' => 0, 'leave' => 0, 'missing_out' => 0, 'workdays' => 0, 'hours' => 0.0, 'due_days' => 0];
   $last = min(date('Y-m-t', strtotime("$month-01")), today());
   // days before the company started checking in with the system are not counted (no absence, no lateness)
-  static $goLiveCache = null; $goLive = $goLiveCache ??= (string) (val('SELECT MIN(day) FROM attendance') ?? '9999-12-31');
+  // the go live date is a setting the CEO fixes; before it (or while it is not set) nothing counts
+  $goLive = goLive() ?? '9999-12-31';
+  $sum['off_worked'] = 0;
   for ($d = "$month-01"; $d <= $last; $d = date('Y-m-d', strtotime("$d +1 day"))) {
     if ($e['hire_date'] && $d < $e['hire_date']) continue;
+    if (!empty($e['left_at']) && $d > $e['left_at']) break; // after the last day the person is not employed: no absence, no case
     if ($d < $goLive) { $days[] = ['day' => $d, 'state' => 'not_yet', 'leave_type' => null, 'check_in' => null, 'check_out' => null, 'late_minutes' => 0, 'flags' => '', 'distance' => null, 'id' => null, 'has_selfie' => false, 'source' => null]; continue; }
-    $wd = isWorkDay($d, $e); $lv = onLeave($empId, $d); $r = $recs[$d] ?? null;
+    $wd = isWorkDay($d, $e); $lv = $wd ? onLeave($empId, $d) : null; $r = $recs[$d] ?? null; // leave only takes working days
     if ($r && $r['check_in'] && $r['check_out']) $sum['hours'] += max(0, (strtotime($r['check_out']) - strtotime($r['check_in'])) / 3600);
     if ($wd && !$lv && $d <= today()) $sum['due_days']++;
     $state = !$wd ? 'off' : ($lv ? 'leave' : ($r && ($r['check_in'] || $r['source'] === 'wfh') ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($d === today() ? 'pending' : 'absent')));
@@ -96,10 +160,12 @@ function attSummary(int $empId, string $month): array {
     if ($state === 'present' || $state === 'late') $sum['present']++;
     if ($state === 'late') { $sum['late']++; $sum['late_minutes'] += (int) $r['late_minutes']; }
     if ($state === 'absent') $sum['absent']++;
+    $worked = (bool) ($r && $r['check_in']);
+    if ($state === 'off' && $worked) $sum['off_worked']++;
     if ($state === 'leave') $sum['leave']++;
     if ($r && $r['check_in'] && !$r['check_out'] && $d < today()) $sum['missing_out']++;
     $days[] = ['day' => $d, 'state' => $state, 'leave_type' => $lv, 'check_in' => $r['check_in'] ?? null, 'check_out' => $r['check_out'] ?? null,
-      'late_minutes' => (int) ($r['late_minutes'] ?? 0), 'flags' => $r['flags'] ?? '', 'distance' => $r['in_distance'] ?? null, 'id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie']), 'source' => $r['source'] ?? null];
+      'late_minutes' => (int) ($r['late_minutes'] ?? 0), 'flags' => $r['flags'] ?? '', 'distance' => $r['in_distance'] ?? null, 'id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie']), 'source' => $r['source'] ?? null, 'worked' => $worked, 'holiday' => !$wd && isHoliday($d)];
   }
   $sum['late_allowed'] = (int) (setting('attendance')['late_allowed_per_month'] ?? 3);
   $sum['rate'] = $sum['workdays'] ? round(100 * ($sum['present'] + $sum['leave']) / $sum['workdays']) : 100;
@@ -122,9 +188,12 @@ function a_attDay(): array {
   need($people || can($u, 'attendance.all'));
   $out = [];
   foreach ($people as $e) {
+    if (!empty($e['left_at']) && $e['left_at'] < $day) continue; // already gone that day
+    if ($e['hire_date'] && $e['hire_date'] > $day) continue;
     $r = one('SELECT a.*, s.name AS site FROM attendance a LEFT JOIN sites s ON s.id = a.in_site_id WHERE a.employee_id = ? AND a.day = ?', [$e['id'], $day]);
     $lv = onLeave((int) $e['id'], $day);
-    $state = !isWorkDay($day, $e) ? 'off' : ($lv ? 'leave' : ($r && $r['check_in'] ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($r && $r['source'] === 'wfh' ? 'present' : ($day === today() ? 'not_yet' : 'absent'))));
+    $state = !isWorkDay($day, $e) ? 'off' : ($lv ? 'leave' : ($r && $r['check_in'] ? ($r['late_minutes'] > 0 ? 'late' : 'present') : ($r && $r['source'] === 'wfh' ? 'present' : ($day === today() || !attCounts($day) ? 'not_yet' : 'absent'))));
+    if ($state === 'absent' && isset($e['track_attendance']) && !(int) $e['track_attendance']) $state = 'untracked';
     $out[] = ['id' => $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'state' => $state, 'leave_type' => $lv, 'check_in' => $r['check_in'] ?? null,
       'check_out' => $r['check_out'] ?? null, 'late_minutes' => (int) ($r['late_minutes'] ?? 0), 'site' => $r['site'] ?? null, 'distance' => $r['in_distance'] ?? null,
       'lat' => $r['in_lat'] ?? null, 'lng' => $r['in_lng'] ?? null, 'flags' => $r['flags'] ?? '', 'att_id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie'])];
@@ -147,20 +216,23 @@ function attendanceReminders(): void {
   $cfg = setting('attendance'); $logKey = 'remind_' . $day; $log = setting($logKey, []);
   $nowTs = time(); $changed = false;
   $mark = function (int $id, string $k) use (&$log, &$changed): bool { if (in_array($k, $log[$id] ?? [], true)) return false; $log[$id][] = $k; $changed = true; return true; };
-  foreach (all("SELECT * FROM employees WHERE status != 'left'") as $e) {
-    if (!isWorkDay($day, $e) || onLeave((int) $e['id'], $day) || !empty(scheduleOf($e)['flex'])) continue; // flexible hours get no start time reminders
-    [$s, $en] = shiftFor($e, $day);
-    $start = strtotime("$day $s:00"); $end = strtotime("$day $en:00");
-    $r = one('SELECT check_in, check_out, source FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $day]);
+  if (!attCounts($day)) return; // nobody is chased before go live
+  // leavers past their last day and people who do not check in (track_attendance = 0, the CEO by default) get no reminders
+  foreach (all("SELECT * FROM employees WHERE status != 'left' AND (left_at IS NULL OR left_at = '' OR left_at >= ?) AND COALESCE(track_attendance, 1) = 1", [$day]) as $e) {
+    $sd = shiftDayFor($e, $nowTs); $sfx = $sd === $day ? '' : ':' . $sd; // a night shift that started yesterday
+    if (!isWorkDay($sd, $e) || onLeave((int) $e['id'], $sd) || !empty(scheduleOf($e)['flex'])) continue; // flexible hours get no start time reminders
+    [$s] = shiftFor($e, $sd);
+    [$start, $end] = shiftWindow($e, $sd);
+    $r = one('SELECT check_in, check_out, source FROM attendance WHERE employee_id = ? AND day = ?', [$e['id'], $sd]);
     $in = $r && ($r['check_in'] || $r['source'] === 'wfh');
     if (!$in) {
-      if ($nowTs >= $start - 60 * $cfg['remind_before_min'] && $nowTs < $start && $mark((int) $e['id'], 'before')) notify((int) $e['id'], 'صباح الخير، متنساش تسجل حضورك', 'الشيفت بيبدأ ' . $s, '#/attendance');
-      if ($nowTs >= $start + 60 * $cfg['remind_after_min'] && $nowTs < $end && $mark((int) $e['id'], 'late')) notify((int) $e['id'], 'لسه مسجلتش حضورك', 'هتتسجل متأخر', '#/attendance');
-      if ($nowTs >= $start + 60 * $cfg['final_remind_min'] && $nowTs < $end && $mark((int) $e['id'], 'final')) {
+      if ($nowTs >= $start - 60 * $cfg['remind_before_min'] && $nowTs < $start && $mark((int) $e['id'], 'before' . $sfx)) notify((int) $e['id'], 'صباح الخير، متنساش تسجل حضورك', 'الشيفت بيبدأ ' . $s, '#/attendance');
+      if ($nowTs >= $start + 60 * $cfg['remind_after_min'] && $nowTs < $end && $mark((int) $e['id'], 'late' . $sfx)) notify((int) $e['id'], 'لسه مسجلتش حضورك', 'هتتسجل متأخر', '#/attendance');
+      if ($nowTs >= $start + 60 * $cfg['final_remind_min'] && $nowTs < $end && $mark((int) $e['id'], 'final' . $sfx)) {
         notify((int) $e['id'], 'تذكير أخير: سجل حضورك', '', '#/attendance');
         if ($e['manager_id']) notify((int) $e['manager_id'], 'لسه مسجلش حضور: ' . ($e['name_ar'] ?: $e['name']), '', '#/team');
       }
-    } elseif ($r['check_in'] && !$r['check_out'] && $nowTs >= $end + 60 * $cfg['checkout_remind_min'] && $mark((int) $e['id'], 'out')) {
+    } elseif ($r['check_in'] && !$r['check_out'] && $nowTs >= $end + 60 * $cfg['checkout_remind_min'] && $mark((int) $e['id'], 'out' . $sfx)) {
       notify((int) $e['id'], 'متنساش تسجل انصرافك', '', '#/attendance');
     }
   }
