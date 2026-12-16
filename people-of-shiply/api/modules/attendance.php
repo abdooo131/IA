@@ -113,6 +113,10 @@ function a_punch(): array { return punchAt(requireUser(), time(), false); }
  * and the same phone used by two people the same day are flagged for HR and the manager. A genuine person is never blocked by a flag.
  */
 function punchAt(array $u, int $ts, bool $offline): array {
+  // one punch at a time per person: two phones or tabs pressing at the same moment must not make two rows for one day
+  return withLock('punch_' . (int) $u['id'], fn() => punchAtLocked($u, $ts, $offline));
+}
+function punchAtLocked(array $u, int $ts, bool $offline): array {
   $lat = arg('lat'); $lng = arg('lng'); $acc = (int) round((float) arg('accuracy', 0));
   $testMode = (bool) cfg('location_test_mode', false); // laptop testing only: the location is not checked
   if ($testMode && (!is_numeric($lat) || !is_numeric($lng)) && ($s0 = one('SELECT lat, lng FROM sites WHERE active = 1 ORDER BY id LIMIT 1'))) { $lat = $s0['lat']; $lng = $s0['lng']; $acc = 5; }

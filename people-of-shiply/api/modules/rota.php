@@ -13,7 +13,7 @@ function rotaMigrate(): void {
   // mode: pattern (the work pattern's weekend), fixed (days), rota (weeks, counted from start)
   db()->exec("CREATE TABLE IF NOT EXISTS rest_days (id $pk, employee_id INT NOT NULL, from_day VARCHAR(10) NOT NULL, mode VARCHAR(10) NOT NULL,
     days TEXT, weeks TEXT, start VARCHAR(10), note VARCHAR(300), set_by INT, set_at VARCHAR(20))$engine");
-  if (!isMysql()) db()->exec('CREATE INDEX IF NOT EXISTS ix_rest ON rest_days(employee_id, from_day)');
+  addIndex('ix_rest', 'rest_days', 'employee_id, from_day');
 }
 
 function restRows(int $empId, bool $forget = false): array {

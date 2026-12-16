@@ -124,7 +124,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 24;
+  $schemaV = 25; // 25: MySQL indexes and MEDIUMTEXT (also for databases already at 24)
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
