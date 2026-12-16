@@ -1,14 +1,16 @@
 # Shiply's own email server (about 50 mailboxes)
 
-This guide sets up company mailboxes such as name@shiply-eg.com on your own AWS server, using mailcow (free, open source, runs in Docker). People open their mail in Outlook, on their phone, or in a web page. People of Shiply then sends its notices (offers, interview invitations, reminders) through the same server.
+This guide sets up company mailboxes such as name@shiply-eg.com on your own AWS server, using mailcow (free, open source, runs in Docker). People open their mail in Outlook, on their phone, or in a web page.
+
+The server receives and keeps all mail. Every mail that leaves Shiply (from people's mailboxes and from People of Shiply's notices) is sent through Amazon SES, AWS's own mail sending service. That way you never need to open a support case to unblock port 25, and SES's good reputation helps your mail reach the inbox from day one.
 
 Replace shiply-eg.com everywhere with your real domain.
 
 ## Before you start: three things to know
 
 1. Use a separate server for mail, not the People of Shiply server. Mail uses the same web ports (80 and 443) and needs its own memory. Keeping them apart also means a problem in one never takes down the other.
-2. AWS blocks outgoing mail on port 25 for every new account. You must ask AWS to lift it (step 4). They usually answer within 48 hours, but they can say no. If they refuse, the fallback is in step 4 too.
-3. A brand new mail server has no reputation yet. For the first two or three weeks, Gmail and Outlook may put some of your mail in spam. Following every DNS step below and sending normal amounts of mail fixes this over time.
+2. AWS blocks outgoing mail on port 25 from EC2. We do not fight that: outgoing mail goes to Amazon SES on port 587, which is open. Incoming mail on port 25 is not blocked.
+3. One small form is still needed, but it is not a support case: a new SES account starts in a test mode ("sandbox") where it can only send to addresses you verified, up to 200 a day. In the SES console you press "Request production access" and describe your use (step 4). AWS often answers within a day. Until then you can still set everything up and test with your own addresses.
 
 ## Step 1: the server
 
@@ -18,7 +20,7 @@ Replace shiply-eg.com everywhere with your real domain.
    * Disk: 100 GB gp3 to start (about 2 GB per person). You can grow it later without losing mail.
 2. Allocate an Elastic IP and attach it to the instance. Mail servers must keep the same address forever.
 3. Security group, allow inbound:
-   * 25 (mail from other servers), 465 and 587 (sending from Outlook and phones), 993 (reading mail, IMAP), 143 (IMAP with STARTTLS), 4190 (mail filters), 80 and 443 (web mail and certificates).
+   * 25 (mail arriving from other servers), 465 and 587 (sending from Outlook and phones), 993 (reading mail, IMAP), 143 (IMAP with STARTTLS), 4190 (mail filters), 80 and 443 (web mail and certificates).
    * 22 (SSH) only from your own office IP.
 
 ## Step 2: DNS records (at whoever hosts your domain)
@@ -27,13 +29,13 @@ Add these. "Elastic IP" means the address from step 1.
 
 1. A record: mail.shiply-eg.com pointing to the Elastic IP.
 2. MX record: shiply-eg.com, priority 10, pointing to mail.shiply-eg.com.
-3. SPF (TXT record on shiply-eg.com): `v=spf1 mx -all`
+3. SPF (TXT record on shiply-eg.com): `v=spf1 include:amazonses.com -all`
    If another service also sends mail as @shiply-eg.com (for example a newsletter tool), its include goes before -all.
 4. DMARC (TXT record on _dmarc.shiply-eg.com): `v=DMARC1; p=quarantine; rua=mailto:postmaster@shiply-eg.com`
 5. Autodiscover, so Outlook and phones set themselves up:
    * CNAME autodiscover.shiply-eg.com to mail.shiply-eg.com
    * CNAME autoconfig.shiply-eg.com to mail.shiply-eg.com
-6. DKIM comes in step 6, after mailcow is installed.
+6. Amazon SES adds three more records (DKIM) and two for the bounce address in step 4.
 
 ## Step 3: install mailcow
 
@@ -73,14 +75,25 @@ After a few minutes open https://mail.shiply-eg.com/admin. The first sign in use
 
 mailcow gets its own free HTTPS certificate (Let's Encrypt) as soon as the DNS records from step 2 point at the server.
 
-## Step 4: ask AWS to allow sending mail
+## Step 4: Amazon SES for sending
 
-1. In the AWS console, search for "Request to remove email sending limitations" (it is in the Support area) and fill it in for the region your mail server is in.
-2. In the same form ask for reverse DNS: Elastic IP to mail.shiply-eg.com. Gmail and Outlook check this.
-3. Use case to write: "Company mail server for about 50 staff mailboxes of shiply-eg.com, normal business mail only, no bulk or marketing mail. SPF, DKIM and DMARC are set up, outgoing mail needs authentication, and the server limits sending per mailbox."
-4. Wait for the answer (up to 48 hours).
+Use the same AWS region for everything (for example eu-central-1, Frankfurt, which is close to Egypt).
 
-If AWS says no: keep the same mailcow server for receiving and reading mail, and send outgoing mail through Amazon SES (AWS's own mail sending service). In mailcow this is called a relay host: Configuration, Routing, add the SES SMTP address with the SES SMTP user, then select it for the domain. Mail still comes from @shiply-eg.com and people notice no difference.
+1. Open Amazon SES in the AWS console. Identities, Create identity, choose Domain, type shiply-eg.com.
+   * Keep "Easy DKIM" on (RSA 2048).
+   * Turn on "Use a custom MAIL FROM domain" and type bounce.shiply-eg.com.
+2. SES shows you the DNS records to add at your domain host: three CNAME records for DKIM, and for bounce.shiply-eg.com one MX record and one TXT record. Add them exactly as shown. After a few minutes the identity says Verified.
+3. Account dashboard, Request production access:
+   * Mail type: Transactional.
+   * Website: your company site.
+   * Use case to write: "Company mail for about 50 staff mailboxes at shiply-eg.com, sent through our own mail server, plus HR system notices (job offers, interview invitations, reminders). Normal business mail only, no marketing or bulk mail. Bounces and complaints are handled; every sender signs in with a password."
+   * Until it is approved you can test by verifying your own address under Identities.
+4. SMTP settings, Create SMTP credentials. AWS shows an SMTP user name and password once: save them in your password manager. They go only into mailcow and into config.php on the People of Shiply server, never into email or chat.
+5. Note the SMTP endpoint shown on the same page, for example email-smtp.eu-central-1.amazonaws.com, port 587.
+6. Point mailcow at SES:
+   * mailcow admin: Email, Configuration, Routing. Under "Sender dependent transports" add: host `[email-smtp.eu-central-1.amazonaws.com]:587`, with the SES SMTP user name and password.
+   * Email, Configuration, Domains, edit shiply-eg.com, and under Relayhost choose the SES transport you just added. Save.
+   * From now on all outgoing mail from Shiply mailboxes leaves through SES.
 
 ## Step 5: add the domain and mailboxes
 
@@ -88,11 +101,10 @@ If AWS says no: keep the same mailcow server for receiving and reading mail, and
 2. Mailboxes, Add mailbox: one per person (name@shiply-eg.com), with a quota of about 2 GB each. Give each person a temporary password and ask them to change it on first sign in.
 3. Useful shared addresses: hr@, careers@ (for job applications), people@ (the address People of Shiply sends from), postmaster@ (required by the mail rules), info@. Add these as mailboxes or as aliases pointing to the right person.
 
-## Step 6: DKIM (signs your mail so it is trusted)
+## Step 6: check the records
 
-1. In mailcow: Configuration, ARC/DKIM keys. Select shiply-eg.com, key length 2048, and press Add.
-2. It shows a TXT record. Add it in DNS as dkim._domainkey.shiply-eg.com with exactly that value.
-3. In mailcow, Domains, press the DNS button next to shiply-eg.com. Every line should be green. Fix any red line before going on.
+1. In mailcow, Domains, press the DNS button next to shiply-eg.com. MX, A and autodiscover lines should be green. (mailcow's own DKIM and SPF lines may show red: that is expected here, because SES signs and sends your mail. Do not add mailcow's SPF over the one from step 2.)
+2. In SES, Identities, shiply-eg.com should show DKIM: Successful and MAIL FROM: Successful.
 
 ## Step 7: test
 
@@ -110,12 +122,14 @@ If AWS says no: keep the same mailcow server for receiving and reading mail, and
 
 ## Step 9: connect People of Shiply
 
-1. Make sure the mailbox people@shiply-eg.com exists (step 5).
+People of Shiply sends its notices straight to SES with the same SMTP user from step 4 (the domain is already verified there).
+
+1. Make sure the mailbox people@shiply-eg.com exists (step 5), so replies to notices land somewhere.
 2. On the People of Shiply server, in config.php only (never in the database, the screen or git):
 
 ```php
 'mail_from' => 'people@shiply-eg.com',
-'smtp' => ['host' => 'mail.shiply-eg.com', 'port' => 587, 'secure' => 'tls', 'user' => 'people@shiply-eg.com', 'pass' => 'THE MAILBOX PASSWORD'],
+'smtp' => ['host' => 'email-smtp.eu-central-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'THE SES SMTP USER', 'pass' => 'THE SES SMTP PASSWORD'],
 'mail_log' => false,
 ```
 
@@ -159,7 +173,7 @@ Running your own mail means someone checks once a week that:
 * the last backup is in S3,
 * no mailbox is sending strange amounts of mail (a stolen password).
 
-That person can be your system admin. If mail ever breaks badly, step 4's Amazon SES fallback and the nightly backup are your safety net.
+That person can be your system admin. Also look at the SES dashboard once a week: the bounce and complaint rates should stay low (SES warns at 5% bounces and 0.1% complaints). The nightly backup is your safety net.
 
 ## Later (optional)
 
