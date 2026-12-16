@@ -128,6 +128,8 @@ function errMsg(code) {
   return L('حصلت مشكلة صغيرة. جرب تاني بعد شوية', 'Something went wrong on our side. Please try again in a moment');
 }
 function bi(s) { if (!s) return ''; const p = String(s).split('||'); return p.length > 1 ? (App.lang === 'en' ? p[0] : p[1]) : s; }
+/** An announcement's title and text in the reader's language (the other language when only one was written). */
+const annT = a => L(a.title_ar || a.title, a.title || a.title_ar), annB = a => L(a.body_ar || a.body, a.body || a.body_ar);
 function nm(o) { return o ? (App.lang === 'en' ? (o.name || o.name_ar) : (o.name_ar || o.name)) : ''; }
 
 /* ---------- helpers ---------- */
@@ -137,6 +139,8 @@ function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 function fmtDate(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); if (isNaN(x)) return esc(d); return x.toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { day: 'numeric', month: 'short', year: 'numeric' }); }
 function fmtTime(d) { if (!d) return ''; const x = new Date(String(d).replace(' ', 'T')); return isNaN(x) ? '' : x.toLocaleTimeString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); }
 function fmtDT(d) { return d ? fmtDate(d) + ' · ' + fmtTime(d) : ''; }
+/** "2026-11" as "November 2026" in the reader's language. */
+function fmtMonth(m) { const [y, mo] = String(m || '').split('-').map(Number); if (!y || !mo) return esc(m || ''); return new Date(y, mo - 1, 1).toLocaleDateString(App.lang === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn', { month: 'long', year: 'numeric' }); }
 function money(n) { return Number(n || 0).toLocaleString(App.lang === 'en' ? 'en-US' : 'ar-EG-u-nu-latn', { maximumFractionDigits: 0 }); }
 function initials(o) { const n = nm(o) || '?'; return n.trim().split(/\s+/).slice(0, 2).map(w => w[0]).join(''); }
 function todayISO() { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); }
@@ -159,7 +163,7 @@ function reqSummary(r) {
     case 'expense': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${esc(d.category)} · ${fmtDate(d.day)}`;
     case 'wfh': return fmtDate(d.day);
     case 'early_leave': return `${fmtDate(d.day)} · ${esc(d.time)}`;
-    case 'payroll': return `<a href="#/payroll/${d.run_id}"><b>${L('مرتبات', 'Payroll')} <span class="num">${esc(d.month)}</span></b></a> · <span class="num">${d.people}</span> ${L('موظف', 'people')} · ${L('الصافي', 'net')} <span class="num">${money(d.net)}</span> ${t('egp')}`;
+    case 'payroll': return `<a href="#/payroll/${d.run_id}"><b>${L('مرتبات', 'Payroll')} ${fmtMonth(d.month)}</b></a> · <span class="num">${d.people}</span> ${L('موظف', 'people')} · ${L('الصافي', 'net')} <span class="num">${money(d.net)}</span> ${t('egp')}<div style="margin-top:8px"><a class="btn pri sm" href="#/payroll/${d.run_id}">${L('راجع إيه اللي اتغير قبل ما توافق', 'Check what changed before you approve')} ${App.lang === 'en' ? '→' : '←'}</a></div>`;
     case 'deal': return `<a href="#/deals/${d.deal_id}"><b><bdi>${esc(d.client)}</bdi></b></a> <span class="num">${esc(d.number)}</span> · ${L('اتغير عن المعيار', 'Changed from standard')}: ${(d.changes || []).map(c => t('ch_' + c)).join('، ')}${d.change_list && d.change_list.length ? `<details class="small muted" style="margin-top:4px"><summary>${L('كل اللي اتغير', 'Everything that changed')} (<span class="num">${d.change_list.length}</span>)</summary><div dir="ltr" style="text-align:start">${d.change_list.map(x => esc(x)).join('<br>')}</div></details>` : ''}`;
     case 'probation': return `${L('فترة الاختبار بتخلص', 'Probation ends')} ${fmtDate(d.end)}${d.decision ? ' · ' + (d.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')) : ''}`;
   }
@@ -171,7 +175,7 @@ async function api(action, body, opts = {}) {
   const isForm = body instanceof FormData;
   const res = await fetch('api/?a=' + action, {
     method: opts.get ? 'GET' : 'POST', credentials: 'same-origin',
-    headers: opts.get ? {} : (isForm ? { 'X-CSRF': App.csrf } : { 'Content-Type': 'application/json', 'X-CSRF': App.csrf }),
+    headers: opts.get ? { 'X-Lang': App.lang } : (isForm ? { 'X-CSRF': App.csrf, 'X-Lang': App.lang } : { 'Content-Type': 'application/json', 'X-CSRF': App.csrf, 'X-Lang': App.lang }),
     body: opts.get ? undefined : (isForm ? body : JSON.stringify(body || {})),
   });
   let j; try { j = await res.json(); } catch { j = { ok: false, error: 'server_error' }; }
@@ -181,7 +185,7 @@ async function api(action, body, opts = {}) {
 }
 async function get(action, params = {}) {
   const qs = Object.entries(params).map(([k, v]) => '&' + k + '=' + encodeURIComponent(v)).join('');
-  const res = await fetch('api/?a=' + action + qs, { credentials: 'same-origin' });
+  const res = await fetch('api/?a=' + action + qs, { credentials: 'same-origin', headers: { 'X-Lang': App.lang } }); // names and titles come back in the reader's language
   const j = await res.json().catch(() => ({ ok: false, error: 'server_error' }));
   if (!j.ok) { if (j.error === 'login_required') { App.me = null; App.render(); } const e = new Error(j.error); e.code = j.error; throw e; }
   return j;

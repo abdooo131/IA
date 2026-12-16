@@ -75,11 +75,11 @@ function hubStarterArticles(): array {
       'summary' => 'For ground teams: tips so check in works the first time.', 'summary_ar' => 'لفرق الشغل الميداني: نصايح علشان الحضور يتسجل من أول مرة.',
       'body' => '<ul><li>Turn on precise location on your phone before you arrive. Indoors the GPS can take a few seconds: wait for it, then press Check in.</li>
 <li>If the app says you are outside the site, step towards the hub entrance or outside for a moment and try again.</li>
-<li>Your work days and day off follow the ground team pattern shown in <a href="#/mymonth">My month</a>.</li>
+<li>Your work days and day off follow the ground team pattern shown in <a href="#/mymonth">My work</a>.</li>
 <li>Anything that went wrong with check in: tell your hub manager and ask for an attendance correction the same day.</li></ul>',
       'body_ar' => '<ul><li>شغل الموقع الدقيق على موبايلك قبل ما توصل. جوه المبنى الـ GPS ممكن ياخد كام ثانية: استنى، وبعدين دوس سجل حضور.</li>
 <li>لو التطبيق قال إنك برا الموقع، قرب من باب الهاب أو اطلع برا لحظة وجرب تاني.</li>
-<li>أيام شغلك وإجازتك ماشية على نظام الفريق الميداني اللي ظاهر في <a href="#/mymonth">شهري</a>.</li>
+<li>أيام شغلك وإجازتك ماشية على نظام الفريق الميداني اللي ظاهر في <a href="#/mymonth">شغلي</a>.</li>
 <li>أي مشكلة في الحضور: قول لمدير الهاب واطلب تصحيح حضور في نفس اليوم.</li></ul>'],
     ['akey' => 'howto-papers', 'section' => 'guide', 'cat' => 'joining', 'status' => 'published', 'sort' => 30,
       'title' => 'How to upload your papers', 'title_ar' => 'إزاي ترفع ورقك',
@@ -101,14 +101,14 @@ function hubStarterArticles(): array {
 <li>دوس <b>ارفع النسخة الموقعة</b> وضيف PDF أو صورة واضحة (لحد 10 ميجا).</li><li>الموارد البشرية بتقارنها بالمستند اللي اتطلع. لو مطابقة بتبقى سارية، ولو لأ السبب بيتكتب وبتطلع نسخة جديدة.</li></ol>'],
     ['akey' => 'howto-payslip', 'section' => 'guide', 'cat' => 'time_pay', 'status' => 'published', 'sort' => 40, 'policies' => ['S07'],
       'title' => 'How to read your payslip', 'title_ar' => 'إزاي تقرا قسيمة مرتبك',
-      'summary' => 'Payslips shows paid months; My month shows this month as it builds up.', 'summary_ar' => 'قسائم المرتب فيها الشهور اللي اتصرفت، وشهري بيوريك الشهر ده وهو بيتبني.',
+      'summary' => 'Payslips shows paid months; My work shows this month as it builds up.', 'summary_ar' => 'قسائم المرتب فيها الشهور اللي اتصرفت، وشغلي بيوريك الشهر ده وهو بيتبني.',
       'body' => '<ul><li><a href="#/payslips">Payslips</a> shows a payslip for each month once it is paid. You can print it.</li>
 <li>A payslip lists what you earn (basic salary, allowances, overtime, commission or bonus where you have them) and what is taken off (for example lateness, unpaid days, an advance instalment, insurance and tax), then the net amount paid to your bank.</li>
-<li><a href="#/mymonth">My month</a> shows the current month while it builds up: your attendance, late days, KPIs and an estimate of your pay. The final number is the payslip.</li>
+<li><a href="#/mymonth">My work</a> shows the current month while it builds up: your attendance, late days, KPIs and an estimate of your pay. The final number is the payslip.</li>
 <li>Something looks wrong? Ask HR or finance (see "Who to ask"). Nobody else can see your pay except HR, finance and the CEO.</li></ul>',
       'body_ar' => '<ul><li><a href="#/payslips">قسائم المرتب</a> فيها قسيمة لكل شهر بعد ما يتصرف، وتقدر تطبعها.</li>
 <li>القسيمة فيها اللي ليك (المرتب الأساسي، البدلات، الوقت الإضافي، العمولة أو المكافأة لو ليك) واللي بيتخصم (زي التأخير، أيام من غير أجر، قسط سلفة، التأمينات والضرايب)، وبعدين الصافي اللي بيتحول على البنك.</li>
-<li><a href="#/mymonth">شهري</a> بيوريك الشهر الحالي وهو بيتبني: حضورك، أيام التأخير، المؤشرات وتقدير لمرتبك. الرقم النهائي هو اللي في القسيمة.</li>
+<li><a href="#/mymonth">شغلي</a> بيوريك الشهر الحالي وهو بيتبني: حضورك، أيام التأخير، المؤشرات وتقدير لمرتبك. الرقم النهائي هو اللي في القسيمة.</li>
 <li>حاجة شكلها غلط؟ اسأل الموارد البشرية أو المالية (شوف "تسأل مين"). محدش بيشوف مرتبك غير الموارد البشرية والمالية والمدير التنفيذي.</li></ul>'],
     ['akey' => 'howto-alerts', 'section' => 'guide', 'cat' => 'data', 'status' => 'published', 'sort' => 50,
       'title' => 'How to turn on phone alerts', 'title_ar' => 'إزاي تشغل التنبيهات على تليفونك',
@@ -169,13 +169,13 @@ function hubStarterArticles(): array {
 <li>محدش بيوافق على طلبه هو. ده بيحميك انت كمان.</li></ul>'],
     ['akey' => 'howto-commission', 'section' => 'guide', 'cat' => 'growth', 'status' => 'published', 'sort' => 95, 'audience' => ['roles' => ['sales', 'sales_manager', 'account_manager']],
       'title' => 'For sales: where your commission shows', 'title_ar' => 'للمبيعات: عمولتك بتظهر فين',
-      'summary' => 'Commission and My month show it as the merchant numbers come in.', 'summary_ar' => 'صفحة العمولة وشهري بيورّوها أول ما أرقام التجار تنزل.',
+      'summary' => 'Commission and My work show it as the merchant numbers come in.', 'summary_ar' => 'صفحة العمولة وشغلي بيورّوها أول ما أرقام التجار تنزل.',
       'body' => '<ul><li><a href="#/commission">Commission</a> shows each merchant you signed or look after and what it earns you this month.</li>
 <li>Numbers come from the monthly merchant upload, so they appear once the month\'s numbers are in.</li>
-<li><a href="#/mymonth">My month</a> puts it together with your KPIs and your estimated pay.</li></ul>',
+<li><a href="#/mymonth">My work</a> puts it together with your KPIs and your estimated pay.</li></ul>',
       'body_ar' => '<ul><li><a href="#/commission">العمولة</a> بتوريك كل تاجر مضيته أو بتتابعه وجايبلك كام الشهر ده.</li>
 <li>الأرقام جاية من رفع أرقام التجار الشهري، فبتظهر بعد ما أرقام الشهر تنزل.</li>
-<li><a href="#/mymonth">شهري</a> بيجمعها مع مؤشراتك وتقدير مرتبك.</li></ul>'],
+<li><a href="#/mymonth">شغلي</a> بيجمعها مع مؤشراتك وتقدير مرتبك.</li></ul>'],
 
     /* ---------- questions about using the system ---------- */
     ['akey' => 'faq-password', 'section' => 'faq', 'status' => 'published', 'sort' => 10,

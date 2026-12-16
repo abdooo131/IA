@@ -103,7 +103,7 @@ function accountManagers(): array {
 /* ================= discipline register ================= */
 const WARNING_STEPS = ['verbal', 'written_1', 'written_2', 'final', 'termination'];
 function activeWarnings(int $empId): array {
-  return all("SELECT w.*, COALESCE(e.name_ar, e.name) AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' AND (w.expires_on IS NULL OR w.expires_on = '' OR w.expires_on >= ?) ORDER BY w.id", [$empId, today()]);
+  return all("SELECT w.*, " . nmSql('e') . " AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' AND (w.expires_on IS NULL OR w.expires_on = '' OR w.expires_on >= ?) ORDER BY w.id", [$empId, today()]);
 }
 /** The next step on the ladder: verbal, written, written, final, termination. */
 function nextWarningStep(int $empId): string {
@@ -113,8 +113,8 @@ function nextWarningStep(int $empId): string {
 }
 function a_warnings(): array {
   $u = requireUser();
-  $e = arg('employee_id') ? employeeRow((int) arg('employee_id')) : $u; need(canSeeEmployee($u, $e));
-  $rows = all("SELECT w.*, COALESCE(e.name_ar, e.name) AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? ORDER BY w.id DESC", [$e['id']]);
+  $e = arg('employee_id') ? employeeRow((int) arg('employee_id')) : $u; need(canSeeDiscipline($u, $e));
+  $rows = all("SELECT w.*, " . nmSql('e') . " AS issuer FROM warnings w LEFT JOIN employees e ON e.id = w.issued_by WHERE w.employee_id = ? ORDER BY w.id DESC", [$e['id']]);
   return ['warnings' => $rows, 'next' => nextWarningStep((int) $e['id']), 'steps' => setting('discipline')['steps'] ?? WARNING_STEPS, 'can_issue' => canWarn($u, $e)];
 }
 function canWarn(array $u, array $e): bool {
@@ -263,12 +263,14 @@ function a_myMonth(): array {
     'schedule' => scheduleOf($e), 'on_call' => (bool) ($e['on_call'] ?? 0) ? setting('on_call') : null, 'shift' => [$e['shift_start'], $e['shift_end']],
     'rules' => ['grace' => (int) setting('attendance')['grace_minutes'], 'late_tiers' => penalties()['late_tiers'], 'no_show_days' => penalties()['no_show_days'], 'late_penalty' => (float) setting('payroll')['late_penalty_day'], 'late_allowed' => (int) setting('attendance')['late_allowed_per_month'], 'bonus' => setting('bonus')],
     'attendance' => $att['summary'], 'days' => $att['days'],
-    'kpis' => $kr, 'leave' => leaveBalance($e), 'warnings' => all("SELECT w.*, COALESCE(x.name_ar, x.name) AS issuer FROM warnings w LEFT JOIN employees x ON x.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' ORDER BY w.id DESC", [$e['id']]),
+    'kpis' => $kr, 'leave' => leaveBalance($e), 'warnings' => all("SELECT w.*, " . nmSql('x') . " AS issuer FROM warnings w LEFT JOIN employees x ON x.id = w.issued_by WHERE w.employee_id = ? AND w.status = 'active' ORDER BY w.id DESC", [$e['id']]),
     'requests' => all("SELECT id, type, status, data, created_at FROM requests WHERE employee_id = ? AND status = 'pending' ORDER BY id DESC", [$e['id']]),
     'pending_policies' => $self ? pendingPolicies($u) : [],
     'cases' => all("SELECT id, number, kind, title, status, decision, appeal_decision, response, response_due, appeal_due, created_at FROM cases WHERE employee_id = ? ORDER BY id DESC LIMIT 20", [$e['id']]),
   ];
-  foreach ($out['requests'] as &$r) $r['data'] = json_decode((string) $r['data'], true);
+  if (!canSeeDiscipline($u, $e)) { $out['warnings'] = []; $out['cases'] = []; } // finance and IT admin see the pay or the file, not the discipline
+  foreach ($out['requests'] as &$r) { $r['data'] = json_decode((string) $r['data'], true); if (!$seePay && is_array($r['data'])) unset($r['data']['amount'], $r['data']['months'], $r['data']['monthly']); } // an advance amount is pay
+  unset($r);
   if ($seePay) {
     $plan = employeePlan($e);
     $paid = one("SELECT l.data, r.status, r.paid_at FROM payroll_lines l JOIN payroll_runs r ON r.id = l.run_id WHERE l.employee_id = ? AND r.month = ? AND r.status IN ('approved','paid')", [$e['id'], $month]);

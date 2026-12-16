@@ -503,7 +503,7 @@ function payrollDecided(array $req, string $status): void {
   if ($status === 'approved') {
     update('payroll_runs', (int) $r['id'], ['status' => 'approved', 'approved_at' => now(), 'approved_by' => me()['id'] ?? null, 'updated_at' => now()]);
     audit('payroll_approved', $r['month']);
-    notifyRole('finance', tx('Payroll ' . $r['month'] . ' is approved', 'مرتبات ' . $r['month'] . ' اتعتمدت'), tx('Transfer the salaries, then mark it paid so everyone gets their payslip.', 'حول المرتبات وبعدين علم عليها اتدفعت علشان القسائم توصل للموظفين'), '#/payroll/' . $r['id']);
+    notifyRole('finance', tx('Payroll for ' . monthEn($r['month']) . ' is approved', 'مرتبات ' . monthAr($r['month']) . ' اتعتمدت'), tx('Transfer the salaries, then mark it paid so everyone gets their payslip.', 'حول المرتبات وبعدين علم عليها اتدفعت علشان القسائم توصل للموظفين'), '#/payroll/' . $r['id']);
   } else {
     update('payroll_runs', (int) $r['id'], ['status' => 'draft', 'request_id' => null, 'updated_at' => now()]);
     audit('payroll_' . $status, $r['month']);
@@ -516,7 +516,7 @@ function a_payrollPaid(): array {
   $r = runRow((int) arg('id')); need($r['status'] === 'approved', 'wrong_status', 409);
   update('payroll_runs', (int) $r['id'], ['status' => 'paid', 'paid_at' => now(), 'updated_at' => now()]);
   audit('payroll_paid', $r['month']);
-  foreach (all('SELECT employee_id FROM payroll_lines WHERE run_id = ?', [$r['id']]) as $l) notify((int) $l['employee_id'], tx('Your payslip for ' . $r['month'] . ' is ready', 'قسيمة مرتب ' . $r['month'] . ' جاهزة'), tx('Thank you for your work this month.', 'شكرا على مجهودك الشهر ده'), '#/payslips', 'payslip');
+  foreach (all('SELECT employee_id FROM payroll_lines WHERE run_id = ?', [$r['id']]) as $l) notify((int) $l['employee_id'], tx('Your payslip for ' . monthEn($r['month']) . ' is ready', 'قسيمة مرتب ' . monthAr($r['month']) . ' جاهزة'), tx('Thank you for your work this month.', 'شكرا على مجهودك الشهر ده'), '#/payslips', 'payslip');
   return [];
 }
 /** Bank transfer sheet: code, name, account, net. */

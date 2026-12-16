@@ -72,14 +72,16 @@ function a_holidaySave(): array {
 }
 function a_holidayDelete(): array { $u = requireUser(); need(can($u, 'settings.manage')); q('DELETE FROM holidays WHERE id = ?', [(int) arg('id')]); audit('holiday_deleted', (string) arg('id')); return []; }
 
-function a_announcements(): array { requireUser(); return ['announcements' => all('SELECT a.*, COALESCE(e.name_ar, e.name) AS author FROM announcements a LEFT JOIN employees e ON e.id = a.created_by ORDER BY pinned DESC, a.id DESC LIMIT 50')]; }
+function a_announcements(): array { requireUser(); return ['announcements' => all('SELECT a.*, ' . nmSql('e') . ' AS author FROM announcements a LEFT JOIN employees e ON e.id = a.created_by ORDER BY pinned DESC, a.id DESC LIMIT 50')]; }
 function a_announce(): array {
   $u = requireUser(); need(can($u, 'announce'));
   if (arg('delete')) { q('DELETE FROM announcements WHERE id = ?', [(int) arg('delete')]); audit('announcement_deleted', (string) arg('delete')); return []; }
-  $t = str('title', 300); if (!$t) fail('missing_title');
-  $id = insert('announcements', ['title' => $t, 'body' => str('body', 5000), 'pinned' => arg('pinned') ? 1 : 0, 'created_by' => $u['id'], 'created_at' => now()]);
-  foreach (all("SELECT id FROM employees WHERE status != 'left' AND id != ?", [$u['id']]) as $e) notify((int) $e['id'], tx('Announcement: ' . $t, 'إعلان: ' . $t), '', '#/home');
-  audit('announcement', $t);
+  // written in English, Arabic or both; a reader whose language is missing sees the other one
+  $t = str('title', 300); $ta = str('title_ar', 300); if (!$t && !$ta) fail('missing_title');
+  $b = str('body', 5000); $ba = str('body_ar', 5000);
+  $id = insert('announcements', ['title' => $t ?: $ta, 'body' => $b ?: $ba, 'title_ar' => $ta ?: null, 'body_ar' => $ba ?: null, 'pinned' => arg('pinned') ? 1 : 0, 'created_by' => $u['id'], 'created_at' => now()]);
+  foreach (all("SELECT id FROM employees WHERE status != 'left' AND id != ?", [$u['id']]) as $e) notify((int) $e['id'], tx('Announcement: ' . ($t ?: $ta), 'إعلان: ' . ($ta ?: $t)), tx(mb_substr($b ?: $ba, 0, 160), mb_substr($ba ?: $b, 0, 160)), '#/home');
+  audit('announcement', $t ?: $ta);
   return ['id' => $id];
 }
 
@@ -103,6 +105,6 @@ function a_audit(): array {
   $where = $w ? ' WHERE ' . implode(' AND ', $w) : '';
   $actions = array_column(all('SELECT DISTINCT action FROM audit' . ($u['role'] !== 'ceo' ? " WHERE action != 'salary_viewed'" : '') . ' ORDER BY action'), 'action');
   $people = all('SELECT DISTINCT e.id, e.code, e.name, e.name_ar FROM audit a JOIN employees e ON e.id = a.actor_id ORDER BY e.code');
-  return ['rows' => all("SELECT a.*, e.code AS actor_code, COALESCE(e.name_ar, e.name) AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id$where ORDER BY a.id DESC LIMIT 500", $p),
+  return ['rows' => all("SELECT a.*, e.code AS actor_code, " . nmSql('e') . " AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id$where ORDER BY a.id DESC LIMIT 500", $p),
     'actions' => $actions, 'people' => $people, 'is_ceo' => $u['role'] === 'ceo'];
 }

@@ -46,7 +46,7 @@ App.pages.home = async (el) => {
       <a class="card stat" href="#/team"><span class="l">${L('حاضر النهارده', 'Present today')}</span><span class="v num">${j.team.present}</span></a>
       <a class="card stat" href="#/team"><span class="l">${L('متأخر', 'Late')}</span><span class="v num">${j.team.late}</span></a></div>` : ''}
     <div class="grid g2" style="margin-top:16px">
-      <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(a.title)}</div><div class="s">${esc(a.body)}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
+      <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(annT(a))}</div><div class="s">${esc(annB(a))}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
       <div class="card"><h3>${L('طلبات سريعة', 'Quick requests')}</h3>${reqTiles(tracks ? ['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'] : ['leave', 'advance', 'letter', 'expense'])}</div>
     </div>`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
@@ -58,14 +58,16 @@ function todoList(items) {
   if (!items.length) return `<div class="muted">${L('كله تمام، مفيش حاجة مستنياك. يومك حلو 🌿', 'All clear, nothing is waiting for you. Have a lovely day 🌿')}</div>`;
   const due = i => !i.due ? '' : i.overdue ? `<span class="chip bad">${L('متأخر من', 'overdue since')} ${fmtDate(i.due)}</span>` : i.today ? `<span class="chip warn">${L('النهارده', 'today')}</span>` : `<span class="chip">${L('لحد', 'by')} ${fmtDate(i.due)}</span>`;
   const show = items.slice(0, 12);
-  return show.map(i => `<a class="li" href="${esc(i.link)}"><span class="si" style="width:30px;height:30px;flex:none">${icon(TODO_IC[i.kind] || 'list')}</span><div class="grow"><div class="t">${esc(bi(i.title))}</div>${i.note ? `<div class="s">${esc(bi(i.note))}</div>` : ''}</div>${due(i)}</a>`).join('')
+  return show.map(i => `<a class="li td" href="${esc(i.link)}"><span class="si" style="width:30px;height:30px;flex:none">${icon(TODO_IC[i.kind] || 'list')}</span><div class="grow"><div class="t">${esc(bi(i.title))}</div>${i.note ? `<div class="s">${esc(bi(i.note))}</div>` : ''}</div>${due(i)}</a>`).join('')
     + (items.length > show.length ? `<div class="muted small" style="margin-top:6px">${L(`وكمان ${items.length - show.length} حاجة تانية`, `and ${items.length - show.length} more`)}</div>` : '');
 }
 /** The CEO's company pulse: each tile opens the page behind it. */
 function pulseTiles(j) {
   const p = j.pulse;
   const tile = (href, ic, v, l, sub, cls = '') => `<a class="card stat" href="${href}"><span class="si ${cls}">${icon(ic)}</span><span class="v num">${v}</span><span class="l">${l}</span>${sub ? `<span class="l">${sub}</span>` : ''}</a>`;
-  const payTxt = p.payroll ? `${esc(p.payroll.month)} · ${t('pr_' + p.payroll.status)}` : L('لسه مفيش', 'none yet');
+  // the payroll tile names the month and where it stands, never a bare "none yet"
+  const payTxt = p.payroll ? t('pr_' + p.payroll.status) : fmtMonth(p.payroll_due);
+  const paySub = p.payroll ? `${fmtMonth(p.payroll.month)}${p.payroll_due_ready || p.payroll.month === p.payroll_due ? '' : ' · ' + L(`مرتبات ${fmtMonth(p.payroll_due)} لسه متجهزتش`, `${fmtMonth(p.payroll_due)} not prepared yet`)}` : L('لسه متجهزتش', 'not prepared yet');
   return `<div class="sec" style="margin-top:0"><h2>${L('نبض الشركة', 'Company pulse')}</h2></div><div class="grid g4" style="margin-bottom:16px">
     ${tile('#/people', 'users', p.headcount, L('زميل في الشركة', 'People in the company'), L(`${p.probation} في فترة الاختبار · ${p.joiners_month} انضموا الشهر ده`, `${p.probation} on probation · ${p.joiners_month} joined this month`))}
     ${tile('#/company-attendance', 'clock', `${p.present_today}/${p.expected_today}`, L('حاضرين النهارده', 'Present today'), L(`${p.late_today} متأخر · ${p.on_leave_today} في إجازة`, `${p.late_today} late · ${p.on_leave_today} on leave`), 'g')}
@@ -73,7 +75,7 @@ function pulseTiles(j) {
     ${tile('#/cases', 'shield', p.open_cases, L('قضايا مفتوحة', 'Open cases'), '')}
     ${tile('#/papers', 'folder', p.papers_missing_people, L('زملاء ناقصهم ورق', 'People with papers missing'), '')}
     ${tile('#/contracts', 'file', p.contracts_expiring, L('عقود بتخلص خلال 60 يوم', 'Contracts ending in 60 days'), '')}
-    ${j.can_pay ? tile('#/payroll', 'money', payTxt, L('المرتبات', 'Payroll'), p.payroll_due_ready ? '' : L(`مرتبات ${p.payroll_due} لسه متجهزتش`, `${p.payroll_due} payroll not prepared yet`), p.payroll_due_ready ? '' : 'w') : ''}
+    ${j.can_pay ? tile('#/payroll', 'money', payTxt, L('المرتبات', 'Payroll'), paySub, p.payroll_due_ready ? '' : 'w') : ''}
     ${j.can_sales ? tile('#/crm', 'target', p.pipeline_leads, L('عملاء محتملين مفتوحين', 'Open leads'), L(`إيراد متوقع ${money(p.pipeline_revenue)} جنيه في الشهر`, `expected ${money(p.pipeline_revenue)} EGP a month`), 'p') : ''}
     ${tile('#/settings', 'bell', `${p.alerts_on}/${p.headcount}`, L('مشغلين تنبيهات التليفون', 'Phone alerts on'), '')}
     ${p.flags_week ? tile('#/company-attendance/flags', 'pin', p.flags_week, L('تسجيلات حضور محتاجة نظرة', 'Check ins to look at'), L('آخر 7 أيام', 'last 7 days'), 'w') : ''}

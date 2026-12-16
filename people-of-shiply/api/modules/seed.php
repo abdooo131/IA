@@ -48,7 +48,7 @@ function seedDemo(): void {
     'audience' => json_encode(['schedules' => ['ground']]),
     'body_ar' => "1. الحذاء والسترة العاكسة إلزاميين في الهاب.\n2. مفيش رفع أحمال تقيلة لوحدك.\n3. أي حادثة تتبلغ لمدير الهاب في نفس اليوم.",
     'body' => "1. Safety shoes and a high visibility vest are a must in the hub.\n2. No lifting heavy loads alone.\n3. Report any accident to the hub manager the same day."]);
-  insert('announcements', ['title' => 'أهلا بيكم في People of Shiply', 'body' => 'النظام الجديد لكل شغل الموظفين: الحضور، الإجازات، الطلبات، المستندات والسياسات. اقرأ السياسات ووافق عليها من صفحة السياسات.', 'pinned' => 1, 'created_by' => $hr, 'created_at' => now()]);
+  insert('announcements', ['title' => 'Welcome to People of Shiply', 'body' => 'Our new home for everything about your work: attendance, leave, requests, documents and policies. Please read the policies and agree to them from the Policies page.', 'title_ar' => 'أهلا بيكم في People of Shiply', 'body_ar' => 'النظام الجديد لكل شغل الموظفين: الحضور، الإجازات، الطلبات، المستندات والسياسات. اقرأ السياسات ووافق عليها من صفحة السياسات.', 'pinned' => 1, 'created_by' => $hr, 'created_at' => now()]);
   // public holidays come from ensureHolidays(); the demo starts counting attendance on the day it was set up
   $att = setting('attendance'); $att['go_live'] = today(); setSetting('attendance', $att);
   // demo deals (invented clients): one exactly on the standard, one with a discount waiting to be issued

@@ -67,7 +67,7 @@ async function ratesDialog() {
 
 async function payrollRun(el, id) {
   const j = await get('payrollRun', { id }); const r = j.run, T = r.totals || {};
-  setTitle(t('m_payroll') + ' ' + r.month);
+  setTitle(t('m_payroll') + ' ' + fmtMonth(r.month));
   const draft = r.status === 'draft' && j.can_run;
   el.innerHTML = `<div class="row" style="margin-bottom:12px"><a class="btn ghost sm" href="#/payroll">← ${t('back')}</a><div style="flex:1"></div>${runChip(r.status)}</div>
     <div class="stats" style="margin-bottom:14px"><div class="stat"><div class="v num">${T.people || 0}</div><div class="l">${L('موظف', 'People')}</div></div>
@@ -75,7 +75,7 @@ async function payrollRun(el, id) {
       <div class="stat"><div class="v num">${money(T.net)}</div><div class="l">${L('الصافي للتحويل', 'Net to pay')}</div></div></div>
     <div class="row" style="gap:8px;margin-bottom:12px;flex-wrap:wrap">
       ${draft ? `<button class="btn ghost" id="recalc">↻ ${L('احسب تاني', 'Recalculate')}</button><button class="btn pri" id="submit">${L('ابعت للرئيس التنفيذي للاعتماد', 'Send to the CEO for approval')}</button>` : ''}
-      ${r.status === 'submitted' ? `<span class="muted">${L('مستنية الاعتماد في صفحة الموافقات.', 'Waiting for approval in Approvals.')}</span>` : ''}
+      ${r.status === 'submitted' ? `<span class="muted">${App.me.role === 'ceo' ? L('وافق عليها من فوق، أو رجعها للمالية بملاحظة.', 'Approve it above, or send it back to finance with a note.') : L('مستنية موافقة المدير التنفيذي.', 'Waiting for the CEO to approve.')}</span>` : ''}
       ${r.status === 'approved' && j.can_run ? `<button class="btn good" id="paid">${L('اتحولت، ابعت القسائم', 'Paid: send payslips')}</button>` : ''}
       ${['approved', 'paid'].includes(r.status) ? `<button class="btn ghost" id="bankFile" data-id="${r.id}">⬇ ${L('ملف التحويل للبنك', 'Bank transfer file')}</button>` : ''}
       <span class="muted small">${L('اضغط على أي موظف لتفاصيل المرتب', 'Click anyone for the breakdown')}</span></div>

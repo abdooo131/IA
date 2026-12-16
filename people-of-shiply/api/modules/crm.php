@@ -165,8 +165,8 @@ function a_client(): array {
   $d = dealRow((int) arg('id')); need(canSeeClient($u, $d));
   $data = json_decode((string) $d['data'], true) ?: [];
   $l = $d['lead_id'] ? one('SELECT * FROM leads WHERE id = ?', [$d['lead_id']]) : null;
-  $acts = all("SELECT a.id, a.kind, a.body, a.at, COALESCE(e.name_ar, e.name) AS actor, 'client' AS src FROM client_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.deal_id = ?", [$d['id']]);
-  if ($l) $acts = array_merge($acts, all("SELECT a.id, a.kind, a.body, a.at, COALESCE(e.name_ar, e.name) AS actor, 'lead' AS src FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ?", [$l['id']]));
+  $acts = all("SELECT a.id, a.kind, a.body, a.at, " . nmSql('e') . " AS actor, 'client' AS src FROM client_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.deal_id = ?", [$d['id']]);
+  if ($l) $acts = array_merge($acts, all("SELECT a.id, a.kind, a.body, a.at, " . nmSql('e') . " AS actor, 'lead' AS src FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ?", [$l['id']]));
   usort($acts, fn($a, $b) => strcmp((string) $b['at'], (string) $a['at']));
   $person = fn($id) => $id ? one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$id]) : null;
   return ['client' => ['id' => (int) $d['id'], 'number' => $d['number'], 'name' => $d['client'], 'status' => $d['status'], 'contract_no' => $d['contract_no'], 'revision' => (int) $d['revision'],
@@ -210,7 +210,7 @@ function a_leads(): array {
 function a_lead(): array {
   $u = requireUser();
   $l = leadRow((int) arg('id')); need(canSeeLead($u, $l));
-  $acts = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ? ORDER BY a.id DESC', [$l['id']]);
+  $acts = all('SELECT a.*, ' . nmSql('e') . ' AS actor FROM lead_activities a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.lead_id = ? ORDER BY a.id DESC', [$l['id']]);
   $deal = $l['deal_id'] ? one('SELECT id, number, status, contract_no, revision FROM deals WHERE id = ?', [$l['deal_id']]) : null;
   return ['lead' => leadOut($l), 'activities' => $acts, 'deal' => $deal, 'all' => can($u, 'crm.all'), 'people' => can($u, 'crm.all') ? salesPeople() : [],
     'can_deal' => can($u, 'deals.use')];

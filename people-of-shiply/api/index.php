@@ -94,7 +94,7 @@ $ROUTES = [
 ];
 
 try {
-  $schemaV = 18;
+  $schemaV = 19;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
@@ -123,6 +123,7 @@ try {
   if ($auth) requireUser();
   if (me()) tick();
   $out = $fn();
+  if (is_array($out) && $a !== 'templates') $out = docTitlesInLang($out); // a document's name in the reader's language
   if ($out !== null) echo json_encode(['ok' => true] + $out, JSON_UNESCAPED_UNICODE);
 } catch (ApiError $e) {
   http_response_code($e->status);

@@ -37,6 +37,17 @@ function issueWarning(array $e, string $step, string $reason, ?int $by): int {
   return $id;
 }
 
+/** Case titles are kept as "Arabic / English"; notices give each reader their own half. */
+function caseTitleTx(string $t): string {
+  $i = mb_strpos($t, ' / '); if ($i === false) return $t;
+  $ar = mb_substr($t, 0, $i); $en = mb_substr($t, $i + 3);
+  // "مخالفة / Conduct: report text" keeps the typed report after the English label for both readers
+  $j = mb_strpos($en, ': ');
+  if ($j !== false && preg_match('/^[A-Za-z ]+$/', mb_substr($en, 0, $j))) { $rest = mb_substr($en, $j); return tx($en, $ar . $rest); }
+  return tx($en, $ar);
+}
+function caseTitleEn(string $t): string { return inLang(caseTitleTx($t), 'en'); }
+function caseTitleAr(string $t): string { return inLang(caseTitleTx($t), 'ar'); }
 /** Open a case. A repeat of the same kind within 12 months is escalated to HR. */
 function openCase(array $e, string $kind, array $f, ?int $by, bool $auto = false): array {
   $pen = penalties();
@@ -48,10 +59,10 @@ function openCase(array $e, string $kind, array $f, ?int $by, bool $auto = false
     'opened_by' => $by, 'created_at' => now(), 'updated_at' => now()];
   $id = insert('cases', $row); $c = one('SELECT * FROM cases WHERE id = ?', [$id]);
   audit('case_opened', $row['number'], ['employee' => $e['code'], 'kind' => $kind, 'auto' => $auto, 'repeat' => $prior]);
-  notify((int) $e['id'], tx('Case ' . $row['number'] . ': ' . $row['title'], 'قضية ' . $row['number'] . ': ' . $row['title']), tx('Please read the report and write your side within ' . $pen['response_days'] . ' working days (by ' . $row['response_due'] . '). Your reply is heard before any decision.', 'اقرأ التقرير واكتب ردك خلال ' . $pen['response_days'] . ' أيام عمل (لحد ' . $row['response_due'] . '). ردك بيتسمع قبل أي قرار'), '#/cases/' . $id, 'case');
-  if ($e['manager_id'] && (int) $e['manager_id'] !== (int) $by) notify((int) $e['manager_id'], tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), $row['title'], '#/cases/' . $id);
-  if ($row['escalated']) notifyRole('hr', tx('Escalated ' . $row['number'] . ': ' . nameEn($e), 'تصعيد ' . $row['number'] . ': ' . nameAr($e)), $prior ? tx('Repeat: time number ' . ($prior + 1) . ' in 12 months', 'تكرار: دي المرة رقم ' . ($prior + 1) . ' في 12 شهر') : $row['title'], '#/cases/' . $id);
-  if (in_array($kind, ['gross', 'abandonment'], true)) notifyRole('ceo', tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), $row['title'], '#/cases/' . $id);
+  notify((int) $e['id'], tx('Case ' . $row['number'] . ': ' . caseTitleEn($row['title']), 'قضية ' . $row['number'] . ': ' . caseTitleAr($row['title'])), tx('Please read the report and write your side within ' . $pen['response_days'] . ' working days (by ' . $row['response_due'] . '). Your reply is heard before any decision.', 'اقرأ التقرير واكتب ردك خلال ' . $pen['response_days'] . ' أيام عمل (لحد ' . $row['response_due'] . '). ردك بيتسمع قبل أي قرار'), '#/cases/' . $id, 'case');
+  if ($e['manager_id'] && (int) $e['manager_id'] !== (int) $by) notify((int) $e['manager_id'], tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), caseTitleTx($row['title']), '#/cases/' . $id);
+  if ($row['escalated']) notifyRole('hr', tx('Escalated ' . $row['number'] . ': ' . nameEn($e), 'تصعيد ' . $row['number'] . ': ' . nameAr($e)), $prior ? tx('Repeat: time number ' . ($prior + 1) . ' in 12 months', 'تكرار: دي المرة رقم ' . ($prior + 1) . ' في 12 شهر') : caseTitleTx($row['title']), '#/cases/' . $id);
+  if (in_array($kind, ['gross', 'abandonment'], true)) notifyRole('ceo', tx('Case ' . $row['number'] . ': ' . nameEn($e), 'قضية ' . $row['number'] . ': ' . nameAr($e)), caseTitleTx($row['title']), '#/cases/' . $id);
   return $c + ['repeat' => $prior];
 }
 
@@ -63,7 +74,7 @@ function canDecideCase(array $u, array $e, ?array $c = null): bool {
 }
 function caseOut(array $c, array $u): array {
   $e = employeeRow((int) $c['employee_id']);
-  $names = fn($id) => $id ? val('SELECT COALESCE(name_ar, name) FROM employees WHERE id = ?', [$id]) : null;
+  $names = fn($id) => $id ? val('SELECT ' . nmSql('') . ' FROM employees WHERE id = ?', [$id]) : null;
   $self = (int) $u['id'] === (int) $e['id'];
   return $c + ['employee' => ['id' => (int) $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar']],
     'opened_by_name' => $names($c['opened_by']), 'decided_by_name' => $names($c['decided_by']), 'appeal_by_name' => $names($c['appeal_by']),
@@ -79,7 +90,7 @@ function caseOut(array $c, array $u): array {
 function a_cases(): array {
   $u = requireUser();
   $rows = all("SELECT c.*, e.code, e.name, e.name_ar, e.manager_id FROM cases c JOIN employees e ON e.id = c.employee_id ORDER BY c.id DESC LIMIT 500");
-  $rows = array_values(array_filter($rows, fn($c) => (int) $c['employee_id'] === (int) $u['id'] || canSeeEmployee($u, ['id' => $c['employee_id'], 'manager_id' => $c['manager_id']])));
+  $rows = array_values(array_filter($rows, fn($c) => canSeeDiscipline($u, ['id' => $c['employee_id'], 'manager_id' => $c['manager_id']], $c)));
   if (arg('employee_id')) $rows = array_values(array_filter($rows, fn($c) => (int) $c['employee_id'] === (int) arg('employee_id')));
   $pen = penalties();
   return ['cases' => $rows, 'gross' => $pen['gross'], 'kinds' => CASE_KINDS, 'can_open' => hasRole($u, 'hr', 'ceo', 'admin') || (bool) val('SELECT COUNT(*) FROM employees WHERE manager_id = ?', [$u['id']]),
@@ -87,8 +98,8 @@ function a_cases(): array {
 }
 function a_case(): array {
   $u = requireUser(); $c = caseRow((int) arg('id')); $e = employeeRow((int) $c['employee_id']);
-  need((int) $u['id'] === (int) $e['id'] || canSeeEmployee($u, $e));
-  $hist = all("SELECT id, number, kind, title, status, decision, created_at FROM cases WHERE employee_id = ? AND id != ? ORDER BY id DESC", [$e['id'], $c['id']]);
+  need(canSeeDiscipline($u, $e, $c));
+  $hist = !canSeeDiscipline($u, $e) ? [] : all("SELECT id, number, kind, title, status, decision, created_at FROM cases WHERE employee_id = ? AND id != ? ORDER BY id DESC", [$e['id'], $c['id']]);
   return ['case' => caseOut($c, $u), 'history' => $hist, 'gross' => penalties()['gross'], 'next_step' => nextWarningStep((int) $e['id'])];
 }
 

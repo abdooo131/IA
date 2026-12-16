@@ -105,7 +105,7 @@ function a_deal(): array {
   $u = requireUser();
   $d = dealRow((int) arg('id')); need(canSeeDeal($u, $d));
   $out = dealOut($d, $u, true);
-  $out['history'] = all("SELECT a.at, a.action, a.detail, COALESCE(e.name_ar, e.name) AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id
+  $out['history'] = all("SELECT a.at, a.action, a.detail, " . nmSql('e') . " AS actor FROM audit a LEFT JOIN employees e ON e.id = a.actor_id
     WHERE a.target = ? ORDER BY a.id DESC LIMIT 40", [$d['number']]);
   $out['request'] = $d['approval_request'] ? one('SELECT id, status, chain, step FROM requests WHERE id = ?', [$d['approval_request']]) : null;
   return ['deal' => $out, 'standard' => salesStandard()];

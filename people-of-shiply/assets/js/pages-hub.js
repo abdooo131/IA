@@ -76,11 +76,12 @@ function faqList(list) {
 function whoToAsk(j) {
   const w = j.who || {}; const cards = [];
   const card = (p, role, about) => p && p.id !== App.me.id ? `<div class="hb-person"><div class="avatar">${esc(initials(p))}</div><div style="min-width:0"><b>${esc(nm(p))}</b><div class="s">${esc(role)}${p.title ? ' · ' + esc(p.title) : ''}</div><div class="s">${esc(about)}</div></div></div>` : '';
-  cards.push(card(w.manager, L('مديرك المباشر', 'Your line manager'), L('شغلك اليومي، الإجازات، الوقت الإضافي، أي حاجة محيراك في الشغل', 'Your day to day work, leave, overtime, anything unclear at work')));
+  const mgrIsCeo = w.manager && (w.ceo || []).some(p => p.id === w.manager.id); // one card when the CEO is also the line manager
+  cards.push(card(w.manager, mgrIsCeo ? L('مديرك المباشر والمدير التنفيذي', 'Your line manager and CEO') : L('مديرك المباشر', 'Your line manager'), L('شغلك اليومي، الإجازات، الوقت الإضافي، أي حاجة محيراك في الشغل', 'Your day to day work, leave, overtime, anything unclear at work')));
   (w.hr || []).slice(0, 2).forEach(p => cards.push(card(p, L('الموارد البشرية', 'HR'), L('العقود، الورق، الخطابات، السياسات، ملفك', 'Contracts, papers, letters, policies, your file'))));
   (w.finance || []).slice(0, 1).forEach(p => cards.push(card(p, L('المالية', 'Finance'), L('المرتب، القسائم، السلف، المصروفات', 'Pay, payslips, advances, expenses'))));
   (w.admin || []).slice(0, 1).forEach(p => cards.push(card(p, L('مسؤول النظام', 'System admin'), L('مشاكل الدخول والتطبيق نفسه', 'Sign in problems and the app itself'))));
-  (w.ceo || []).slice(0, 1).forEach(p => cards.push(card(p, L('المدير التنفيذي', 'CEO'), L('أي حاجة متحلتش، أو موضوع عن الموارد البشرية نفسها', 'Anything not solved, or a concern about HR itself'))));
+  (w.ceo || []).slice(0, 1).filter(p => !w.manager || p.id !== w.manager.id).forEach(p => cards.push(card(p, L('المدير التنفيذي', 'CEO'), L('أي حاجة متحلتش، أو موضوع عن الموارد البشرية نفسها', 'Anything not solved, or a concern about HR itself'))));
   return `<div class="hb-who">${cards.join('')}</div>
     <div class="hb-ask" style="margin-top:12px">
       <a class="li" href="#/requests"><span class="ic">${icon('edit')}</span><div class="grow"><div class="t">${L('عايز تطلب حاجة؟', 'Need to ask for something?')}</div><div class="s">${L('إجازة، وقت إضافي، سلفة، خطاب، مصروفات: من طلباتي، والطلب بيوصل للشخص الصح لوحده', 'Leave, overtime, an advance, a letter, expenses: from My requests, and it reaches the right person by itself')}</div></div></a>
@@ -178,6 +179,10 @@ function hubPolicy(el, j, id) {
   const cat = j.categories.find(c => c.ckey === p.cat_key);
   const faqs = j.articles.filter(a => (a.policy_ids || []).includes(p.id));
   const b = bothLangs(p, 'body'); const summary = tx(p, 'summary');
+  // read them one after another: the next policy still waiting for this person's agreement
+  const next = j.policies.find(x => x.id !== p.id && !x.my_ack);
+  const nextBtn = next ? `<a class="btn ${p.my_ack ? 'pri' : 'ghost'}" id="polNext" href="#/hub/policy/${next.id}">${L('السياسة اللي بعدها', 'Next policy to read')} ${App.lang === 'en' ? '→' : '←'}</a>`
+    : p.my_ack ? `<a class="btn ghost" id="polNext" href="#/home">${L('خلصت كله، رجوع للرئيسية', 'All read. Back home')}</a>` : '';
   el.innerHTML = `<div class="hb">${backLink('#/hub/policies', L('السياسات اللي تخصك', 'Policies for you'))}
     <article class="hb-article"><div class="hb-meta" style="margin-bottom:8px">${cat ? `<a class="chip info" href="#/hub/cat/${esc(cat.ckey)}">${esc(catName(cat))}</a>` : ''}<span class="chip">${L('نسخة', 'Version')} <span class="num">${p.version}</span></span>${p.everyone ? `<span class="chip">${L('لكل الفريق', 'For everyone')}</span>` : `<span class="chip info">${L('لفريقك أو دورك', 'For your team or role')}</span>`}</div>
       <h1>${esc(tx(p, 'title'))}</h1>
@@ -188,7 +193,7 @@ function hubPolicy(el, j, id) {
       <div id="polText">${richHTML(b.first)}</div>
       ${b.second ? `<button class="btn ghost sm" id="otherLang" style="margin-top:6px">${App.lang === 'en' ? 'اقرا بالعربي' : 'Read in English'}</button><div id="polOther" class="hidden" dir="${b.dir2}" style="margin-top:10px">${richHTML(b.second)}</div>` : ''}
       <div class="hb-ack">${p.my_ack ? `<span class="chip good" style="font-size:14px;padding:6px 12px">✓ ${L('وافقت عليها', 'You agreed')} ${fmtDT(p.my_ack)}</span><div class="grow muted small">${L('لو السياسة اتغيرت هنطلب منك تقرا النسخة الجديدة.', 'If the policy changes we will ask you to read the new version.')}</div>`
-        : `<div class="grow"><b>${L('خلصت قراية؟', 'Finished reading?')}</b><div class="muted small">${L('موافقتك بتتسجل على النسخة دي بالظبط.', 'Your agreement is recorded against this exact version.')}</div></div><button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}</div>
+        : `<div class="grow"><b>${L('خلصت قراية؟', 'Finished reading?')}</b><div class="muted small">${L('موافقتك بتتسجل على النسخة دي بالظبط.', 'Your agreement is recorded against this exact version.')}</div></div><button class="btn pri lg" id="ack">${L('قرأت السياسة وأوافق عليها', 'I have read and agree')}</button>`}${nextBtn}</div>
     </article></div>`;
   $('#otherLang') && $('#otherLang').addEventListener('click', () => $('#polOther').classList.toggle('hidden'));
   $('#ack') && $('#ack').addEventListener('click', async e => { busy(e.target, true); try { await api('policyAck', { id: p.id }); toast(L('شكرا، اتسجلت موافقتك', 'Thanks, your agreement is recorded')); App.refreshBadges(); App.go(); } catch (er) { fail(er); busy(e.target, false); } });

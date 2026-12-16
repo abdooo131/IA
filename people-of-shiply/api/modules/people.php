@@ -25,6 +25,9 @@ function a_employee(): array {
   $out['reports'] = all("SELECT id, code, name, name_ar, title FROM employees WHERE manager_id = ? AND status != 'left'", [$e['id']]);
   $out['documents'] = all('SELECT id, number, revision, title, tkey, status, issued_at, uploaded_at, verified_at FROM documents WHERE employee_id = ? ORDER BY id DESC', [$e['id']]);
   $out['requests'] = all('SELECT id, type, status, created_at, data FROM requests WHERE employee_id = ? ORDER BY id DESC LIMIT 20', [$e['id']]);
+  if ((int) $e['id'] !== (int) $u['id'] && !can($u, 'pay.view')) foreach ($out['requests'] as &$rq) { // advance and expense amounts are pay: not for a manager or IT admin reading the file
+    $d = json_decode((string) $rq['data'], true); if (is_array($d)) { unset($d['amount'], $d['months'], $d['monthly']); $rq['data'] = json_encode($d, JSON_UNESCAPED_UNICODE); } }
+  unset($rq);
   $out['leave'] = leaveBalance($e);
   $out['checklists'] = all('SELECT * FROM checklists WHERE employee_id = ? ORDER BY kind, id', [$e['id']]);
   $out['policies'] = array_map(fn($p) => ['id' => $p['id'], 'title' => $p['title'], 'title_ar' => $p['title_ar'], 'version' => $p['version'],

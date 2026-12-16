@@ -246,6 +246,19 @@ function canSeeEmployee(array $u, array $e): bool {
   return false;
 }
 
+/** Discipline (cases and warnings) is private: the person, their line managers up the chain, HR and the CEO.
+    Seeing a person's file (finance, IT admin) is not enough. Finance also sees the cash shortage cases it records. */
+function isAbove(array $u, array $e): bool {
+  $m = $e['manager_id'] ?? null; $guard = 0;
+  while ($m && $guard++ < 20) { if ($m == $u['id']) return true; $m = val('SELECT manager_id FROM employees WHERE id = ?', [$m]); }
+  return false;
+}
+function canSeeDiscipline(array $u, array $e, ?array $case = null): bool {
+  if ((int) $u['id'] === (int) $e['id'] || hasRole($u, 'hr', 'ceo') || isAbove($u, $e)) return true;
+  if ($case && ((int) ($case['opened_by'] ?? 0) === (int) $u['id'] || (($case['kind'] ?? '') === 'shortage' && hasRole($u, 'finance')))) return true;
+  return false;
+}
+
 /* ---------- audit and notifications ---------- */
 function audit(string $action, string $target = '', $detail = null): void {
   $u = $_SESSION['uid'] ?? null;
@@ -261,6 +274,22 @@ function inLang(string $s, string $lang): string {
   if (!str_contains($s, '||')) return $s;
   $p = explode('||', $s);
   return $lang === 'ar' ? (string) ($p[1] ?? $p[0]) : (string) $p[0];
+}
+/** The language of the person reading this answer: the app sends it with every call (X-Lang), else their saved choice. */
+function readerLang(): string {
+  $h = strtolower((string) ($_SERVER['HTTP_X_LANG'] ?? ''));
+  if ($h === 'ar' || $h === 'en') return $h;
+  $u = function_exists('me') ? me() : null;
+  return ($u['lang'] ?? 'en') === 'ar' ? 'ar' : 'en';
+}
+/** SQL for a person's name in the reader's language, e.g. nmSql('e') gives COALESCE(e.name, e.name_ar) for an English reader. */
+function nmSql(string $alias = ''): string { $a = $alias === '' ? '' : $alias . '.'; return readerLang() === 'ar' ? "COALESCE({$a}name_ar, {$a}name)" : "COALESCE(NULLIF({$a}name, ''), {$a}name_ar)"; }
+/** "2026-11" as "November 2026" or "نوفمبر 2026" for notices, emails and Slack. */
+function monthEn(string $ym): string { $t = strtotime($ym . '-01'); return $t ? date('F Y', $t) : $ym; }
+function monthAr(string $ym): string {
+  $t = strtotime($ym . '-01'); if (!$t) return $ym;
+  $n = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  return $n[(int) date('n', $t) - 1] . ' ' . date('Y', $t);
 }
 function langOf(int $empId): string { return (string) val('SELECT lang FROM employees WHERE id = ?', [$empId]) === 'ar' ? 'ar' : 'en'; }
 /** A person's name for an English reader and for an Arabic reader. */
