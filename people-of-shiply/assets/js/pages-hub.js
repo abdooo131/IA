@@ -85,7 +85,7 @@ function whoToAsk(j) {
   (w.ceo || []).slice(0, 1).filter(p => !w.manager || p.id !== w.manager.id).forEach(p => cards.push(card(p, L('المدير التنفيذي', 'CEO'), L('أي حاجة متحلتش، أو موضوع عن الموارد البشرية نفسها', 'Anything not solved, or a concern about HR itself'))));
   return `<div class="hb-who">${cards.join('')}</div>
     <div class="hb-ask" style="margin-top:12px">
-      <a class="li" href="#/requests"><span class="ic">${icon('edit')}</span><div class="grow"><div class="t">${L('عايز تطلب حاجة؟', 'Need to ask for something?')}</div><div class="s">${L('إجازة، وقت إضافي، سلفة، خطاب، مصروفات: من طلباتي، والطلب بيوصل للشخص الصح لوحده', 'Leave, overtime, an advance, a letter, expenses: from My requests, and it reaches the right person by itself')}</div></div></a>
+      <a class="li" href="#/requests"><span class="ic">${icon('edit')}</span><div class="grow"><div class="t">${L('عايز تطلب حاجة؟', 'Need to ask for something?')}</div><div class="s">${L('إجازة، سلفة، خطاب، مصروفات: من طلباتي، والطلب بيوصل للشخص الصح لوحده. الوقت الإضافي مش بيتطلب، بيتسجل لوحده لو عقدك فيه', 'Leave, an advance, a letter, expenses: from My requests, and it reaches the right person by itself. Overtime is never asked for: it is recorded by itself if your contract includes it')}</div></div></a>
       <a class="li" href="#/speakup"><span class="ic">${icon('shield')}</span><div class="grow"><div class="t">${L('في حاجة غلط؟', 'Something is wrong?')}</div><div class="s">${L('قولها من صفحة اتكلم بأمان، باسمك أو من غير اسمك', 'Say it on the Speak up page, with or without your name')}</div></div></a>
     </div>`;
 }

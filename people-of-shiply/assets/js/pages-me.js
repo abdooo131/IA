@@ -1,7 +1,9 @@
 /* People of Shiply · self service pages */
 'use strict';
 
-const REQ_META = { leave: ['calendar', 'إجازة سنوية أو مرضي أو غيرها', 'Annual, sick or other leave'], overtime: ['clock', 'ساعات زيادة بعد الشيفت', 'Extra hours after your shift'], advance: ['wallet', 'سلفة بتتخصم على أقساط', 'Paid back in instalments'], letter: ['file', 'شهادة مرتب أو خبرة أو غيرها', 'Salary, experience and more'], correction: ['edit', 'نسيت تسجل حضور أو انصراف', 'Forgot to check in or out'], wfh: ['home', 'يوم شغل من البيت', 'A day working from home'], early_leave: ['logout', 'محتاج تمشي بدري', 'Need to leave early'], expense: ['money', 'مصاريف دفعتها للشغل', 'Money you spent for work'] };
+const REQ_META = { leave: ['calendar', 'إجازة سنوية أو مرضي أو غيرها', 'Annual, sick or other leave'], advance: ['wallet', 'سلفة بتتخصم على أقساط', 'Paid back in instalments'], letter: ['file', 'شهادة مرتب أو خبرة أو غيرها', 'Salary, experience and more'], correction: ['edit', 'نسيت تسجل حضور أو انصراف', 'Forgot to check in or out'], wfh: ['home', 'يوم شغل من البيت', 'A day working from home'], early_leave: ['logout', 'محتاج تمشي بدري', 'Need to leave early'], expense: ['money', 'مصاريف دفعتها للشغل', 'Money you spent for work'] };
+/** Overtime is never asked for: a line that says how it works for this person (their contract decides). */
+const otNote = () => +(App.me || {}).overtime_eligible ? `<div class="note" style="margin-top:12px">${icon('clock')} ${L('الوقت الإضافي جزء من عقدك: لما تسجل انصراف بعد آخر الشيفت بيتسجل لوحده ومديرك بيأكده. مش محتاج تطلبه.', 'Overtime is part of your contract: when you check out after your shift it is recorded by itself and your manager confirms it. No need to ask for it.')}</div>` : '';
 const reqTiles = keys => `<div class="rtiles">${keys.map(k => { const m = REQ_META[k] || ['edit', '', '']; return `<button class="rtile" data-new="${k}"><span class="si">${icon(m[0])}</span><b>${t('rt_' + k)}</b><span>${L(m[1], m[2])}</span></button>`; }).join('')}</div>`;
 /* ---------- home ---------- */
 App.pages.home = async (el) => {
@@ -47,7 +49,7 @@ App.pages.home = async (el) => {
       <a class="card stat" href="#/team"><span class="l">${L('متأخر', 'Late')}</span><span class="v num">${j.team.late}</span></a></div>` : ''}
     <div class="grid g2" style="margin-top:16px">
       <div class="card"><h3>${L('الإعلانات', 'Announcements')}</h3>${j.announcements.length ? j.announcements.map(a => `<div class="li"><div class="grow"><div class="t">${a.pinned ? '📌 ' : ''}${esc(annT(a))}</div><div class="s">${esc(annB(a))}</div><div class="s">${fmtDate(a.created_at)}</div></div></div>`).join('') : `<div class="muted">${L('مفيش إعلانات', 'No announcements')}</div>`}</div>
-      <div class="card"><h3>${L('طلبات سريعة', 'Quick requests')}</h3>${reqTiles(tracks ? ['leave', 'overtime', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'] : ['leave', 'advance', 'letter', 'expense'])}</div>
+      <div class="card"><h3>${L('طلبات سريعة', 'Quick requests')}</h3>${reqTiles(tracks ? ['leave', 'advance', 'letter', 'correction', 'wfh', 'early_leave', 'expense'] : ['leave', 'advance', 'letter', 'expense'])}</div>
     </div>`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
   const tl = $('a.today[href="#todo"]', el); if (tl) tl.onclick = e => { e.preventDefault(); $('#todo', el).scrollIntoView({ behavior: 'smooth' }); };
@@ -130,7 +132,7 @@ App.pages.attendance = async (el) => {
         <div class="stat"><span class="v num">${m.summary.late_minutes}</span><span class="l">${L('دقايق تأخير', 'late minutes')}</span></div>
         <div class="stat"><span class="v num">${m.summary.rate}%</span><span class="l">${L('نسبة الالتزام', 'attendance rate')}</span></div>
       </div>
-      <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ghost sm" data-new="correction">${t('rt_correction')}</button><button class="btn ghost sm" data-new="wfh">${t('rt_wfh')}</button><button class="btn ghost sm" data-new="early_leave">${t('rt_early_leave')}</button><button class="btn ghost sm" data-new="overtime">${t('rt_overtime')}</button></div>
+      <div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn ghost sm" data-new="correction">${t('rt_correction')}</button><button class="btn ghost sm" data-new="wfh">${t('rt_wfh')}</button><button class="btn ghost sm" data-new="early_leave">${t('rt_early_leave')}</button></div>${otNote()}
     </div>` : ''}</div>
     ${m ? `<div class="sec"><h2>${L('أيام الشهر', 'Days')}</h2></div><div class="card">${calendar(m.days)}</div>` : ''}`;
   $$('[data-new]', el).forEach(b => b.onclick = () => newRequest(b.dataset.new, () => App.go()));
@@ -171,6 +173,7 @@ App.pages.attendance = async (el) => {
       const r = await api('punch', body);
       const rough = (r.flags || []).some(f => ['low_accuracy', 'uncertain_location', 'no_photo'].includes(f));
       toast(r.action === 'in' && r.practice ? L('اتسجل حضورك. ده يوم تجربة ومش بيتحسب، فبراحتك', 'Checked in. This is a practice day and does not count, so no pressure') : r.action === 'in' ? (r.late_minutes ? L(`اتسجل حضورك، متأخر ${r.late_minutes} دقيقة. يومك سعيد`, `Checked in, ${r.late_minutes} min late. Have a good day`) : L('اتسجل حضورك، يوم سعيد', 'Checked in. Have a good day')) + (rough ? L('. اتعلم للموارد البشرية علشان يتأكدوا', '. Marked for HR to double check') : '') : (r.away ? L('اتسجل انصرافك من برا الموقع، والموارد البشرية هتشوف ده', 'Checked out away from the site; HR can see this') : L('اتسجل انصرافك. شكرا على مجهودك', 'Checked out. Thank you for today')));
+      if (r.overtime && r.overtime.hours) setTimeout(() => toast(r.overtime.status === 'approved' ? L(`اتسجلك ${r.overtime.hours} ساعة وقت إضافي واتوافق عليها. شكرا على مجهودك`, `${r.overtime.hours} h of overtime recorded and approved. Thank you for the extra effort`) : L(`اتسجلك ${r.overtime.hours} ساعة وقت إضافي أوتوماتيك، ومديرك هيأكدها`, `${r.overtime.hours} h of overtime recorded automatically; your manager will confirm it`)), 2500);
       stop(); App.go(); App.refreshBadges();
     } catch (e) {
       if (e instanceof TypeError || !navigator.onLine) { OffQ.add({ kind, ...body }); stop(); toast(L('النت فصل. اتحفظ وهيتبعت أول ما يرجع', 'The connection dropped. It is saved and will be sent when you are back online')); return App.go(); }
@@ -232,7 +235,6 @@ const REQ_FORMS = {
     <div class="form two"><label class="f">${L('من', 'From')}<input class="i" type="date" name="from" value="${todayISO()}"></label><label class="f">${L('إلى', 'To')}<input class="i" type="date" name="to" value="${todayISO()}"></label></div>
     <div class="muted small" data-lvrule></div><div class="note" data-lvcount></div>
     ${b ? `<div class="muted small">${L('رصيدك', 'Your balance')}: <b class="num">${b.remaining}</b> ${t('days')} · ${L('عارضة متاحة', 'casual available')} <b class="num">${casualLeft(b)}</b></div>` : ''}`,
-  overtime: () => `<div class="form two"><label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}"></label><label class="f">${L('عدد الساعات', 'Hours')}<input class="i" type="number" step="0.5" min="0.5" max="4" name="hours" value="1"></label></div><label class="check"><input type="checkbox" name="night"> ${L('ساعات ليلية', 'Night hours')}</label>`,
   advance: () => `<div class="form two"><label class="f">${L('المبلغ', 'Amount')} (${t('egp')})<input class="i" type="number" min="1" name="amount"${advCap() ? ` max="${advCap()}"` : ''}></label><label class="f">${L('عدد الأقساط', 'Instalments')}<select class="i" name="instalments">${[1, 2, 3, 4, 5, 6].map(n => `<option>${n}</option>`).join('')}</select></label></div><div class="note" data-advinfo></div>`,
   letter: () => `<label class="f">${L('نوع الخطاب', 'Letter type')}<select class="i" name="letter_type">${['salary_certificate', 'experience', 'to_whom', 'embassy', 'insurance_statement'].map(k => `<option value="${k}">${t('lr_' + k)}</option>`).join('')}</select></label><label class="f">${L('موجه إلى', 'Addressed to')}<input class="i" name="addressed_to" placeholder="${L('مثلا: البنك الأهلي المصري', 'e.g. National Bank of Egypt')}"></label>`,
   correction: () => `<label class="f">${L('اليوم', 'Day')}<input class="i" type="date" name="day" value="${todayISO()}" max="${todayISO()}"></label><div class="form two"><label class="f">${L('وقت الحضور', 'Check in time')}<input class="i" type="time" name="check_in"></label><label class="f">${L('وقت الانصراف', 'Check out time')}<input class="i" type="time" name="check_out"></label></div>`,
@@ -242,7 +244,7 @@ const REQ_FORMS = {
 };
 function fitPage(wrap) { const pg = wrap && $('.page', wrap); if (!pg) return; const f = () => { if (!pg.isConnected) return removeEventListener('resize', f); pg.style.zoom = Math.min(1, (wrap.clientWidth - 40) / 794); }; f(); addEventListener('resize', f); }
 /* Leave and request form helpers (the server checks every rule again) */
-const REASON_REQUIRED = ['overtime', 'advance', 'correction', 'expense', 'early_leave'];
+const REASON_REQUIRED = ['advance', 'correction', 'expense', 'early_leave'];
 const reasonRequired = (type, lt) => REASON_REQUIRED.includes(type) || (type === 'leave' && lt !== 'annual');
 const isoAdd = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const myWeekend = () => ((App.schedules || {})[App.me.schedule] || {}).weekend || [5, 6];
@@ -323,7 +325,7 @@ App.pages.requests = async (el) => {
   const j = await get('requests'); const b = j.balance;
   el.innerHTML = `<div class="grid g4"><div class="card stat"><span class="l">${L('رصيد الإجازات', 'Leave balance')}</span><span class="v num">${b.remaining}</span></div><div class="card stat"><span class="l">${L('المستخدم', 'Used')}</span><span class="v num">${b.used}</span></div><div class="card stat"><span class="l">${L('قيد الموافقة', 'Pending')}</span><span class="v num">${b.pending}</span></div><div class="card stat" data-casual><span class="l">${L('عارضة متاحة', 'Casual available')}</span><span class="v num">${casualLeft(b)}</span><span class="muted small">${b.in_probation ? L('بعد فترة الاختبار', 'after probation') : L(`استخدمت ${b.casual_used} من ${b.casual_limit}`, `used ${b.casual_used} of ${b.casual_limit}`)}</span></div></div>
     ${b.in_probation ? `<div style="margin-top:14px">${probationNote(b)}</div>` : ''}
-    <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div>${reqTiles(Object.keys(REQ_FORMS))}
+    <div class="sec"><h2>${L('طلب جديد', 'New request')}</h2></div>${reqTiles(Object.keys(REQ_FORMS))}${otNote()}
     <div class="sec"><h2>${L('طلباتي', 'My requests')}</h2></div>
     <div class="stack">${j.requests.length ? j.requests.map(r => reqCard(r, true)).join('') : `<div class="card empty">${L('مفيش طلبات لسه', 'No requests yet')}</div>`}</div>`;
   $$('[data-new]', el).forEach(x => x.onclick = () => newRequest(x.dataset.new, () => App.go()));
@@ -333,10 +335,10 @@ App.pages.requests = async (el) => {
 };
 function reqCard(r, mine) {
   const steps = (r.chain || []).map((s, i) => { const cls = r.status === 'rejected' && i === r.step ? 'bad' : (i < r.step || r.status === 'approved') ? 'done' : (i === r.step && r.status === 'pending' ? 'now' : ''); return `<div class="st ${cls}">${stepLabel(s)}</div>`; }).join('');
-  const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || '')}: ${esc(a.note)}</div>`).join('');
+  const notes = (r.actions || []).filter(a => a.note && a.action !== 'created').map(a => `<div class="s">${esc(a.actor || L('النظام', 'System'))}: ${esc(bi(a.note))}</div>`).join('');
   return `<div class="card"><div class="row sb"><div class="row"><span class="chip navy">${t('rt_' + r.type)}</span>${chip(r.status)}</div><span class="muted small">${fmtDT(r.created_at)}</span></div>
     <div style="margin:10px 0">${reqSummary(r)}</div>${r.data && r.data.reason ? `<div class="muted small">${esc(r.data.reason)}</div>` : ''}${notes}${reqFiles(r)}${mine ? waitingTxt(r) : ''}
-    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && r.status === 'pending' && (r.files || []).length < 3 ? `<button class="btn ghost sm" data-attach="${r.id}">📎 ${L('ارفع ملف', 'Attach a file')}</button>` : ''}${mine && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > todayISO())) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
+    <div class="row sb" style="margin-top:8px"><div class="tl" style="flex:1">${steps}</div>${mine && r.status === 'pending' && (r.files || []).length < 3 ? `<button class="btn ghost sm" data-attach="${r.id}">📎 ${L('ارفع ملف', 'Attach a file')}</button>` : ''}${mine && !(r.type === 'overtime' && (r.data || {}).auto) && (r.status === 'pending' || (r.status === 'approved' && r.type === 'leave' && (r.data || {}).from > todayISO())) ? `<button class="btn bad sm" data-cancel="${r.id}">${r.status === 'approved' ? L('مش هاخد الإجازة دي', 'I no longer need this leave') : L('إلغاء الطلب', 'Cancel')}</button>` : ''}</div></div>`;
 }
 
 /* ---------- my file ---------- */

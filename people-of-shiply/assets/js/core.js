@@ -70,12 +70,16 @@ const ERR = {
   already_received: ['الأصل ده اتسلم قبل كده', 'That hard copy was already received'], no_file: ['اختار الملف الأول', 'Please choose the file first'],
   month_not_ended: ['الشهر لسه مخلصش. المرتبات بتتعمل بعد آخر يوم في الشهر، أو الرئيس التنفيذي يسمح بتشغيلها بدري مع السبب', 'This month has not ended yet. Payroll runs after its last day, or the CEO allows an early run with a reason'],
   month_ended: ['الشهر ده خلص خلاص، مش محتاج إذن', 'That month has already ended, no permission is needed'],
-  on_leave_day: ['اليوم ده انت في إجازة، مينفعش وقت إضافي فيه', 'You are on leave that day, so overtime cannot be asked for it'],
-  no_attendance: ['مفيش تسجيل حضور في اليوم ده، فمينفعش وقت إضافي عليه', 'There is no check in on that day, so overtime cannot be asked for it'],
+  on_leave_day: ['اليوم ده انت في إجازة، فمفيش وقت إضافي بيتسجل فيه', 'You are on leave that day, so no overtime is recorded for it'],
+  no_attendance: ['مفيش تسجيل حضور في اليوم ده، فمفيش وقت إضافي بيتسجل عليه', 'There is no check in on that day, so no overtime is recorded for it'],
+  overtime_automatic: ['الوقت الإضافي مش بيتطلب. لو عقدك فيه وقت إضافي بيتسجل أوتوماتيك لما تسجل انصراف بعد الشيفت، ولو الوقت غلط اطلب تصحيح حضور', 'Overtime is not asked for. If your contract includes overtime, it is recorded automatically when you check out after your shift; if the time is wrong, ask for an attendance correction'],
+  overtime_reduce_zero: ['لو مفيش وقت إضافي خالص، ارفض الطلب واكتب السبب', 'If there was no overtime at all, reject it and write the reason'],
+  overtime_not_more: ['تقدر تقلل الساعات بس، مش تزودها عن اللي اتسجل', 'You can lower the hours, not raise them above what was recorded'],
+  bad_rate: ['النسبة لازم تبقى من 1 لـ 5 (مثلا 1.35)، أو سيبها فاضية لنسبة الشركة', 'The rate must be between 1 and 5 (for example 1.35), or leave it empty for the company rate'],
   opener_cannot_decide: ['اللي فتح القضية مينفعش ياخد القرار فيها. حد تاني لازم يقرر', 'Whoever opened a case cannot decide it. Someone else must decide'],
   not_work_day: ['اليوم ده مش يوم شغل في جدولك', 'That day is not a working day on your schedule'],
   duplicate_request: ['انت طلبت ده قبل كده لنفس اليوم', 'You already asked for this on the same day'],
-  bad_hours: ['الساعات الإضافية من نص ساعة لـ 4 ساعات', 'Overtime is between half an hour and 4 hours'],
+  bad_hours: ['عدد الساعات مش مظبوط', 'Please check the number of hours'],
   bad_instalments: ['الأقساط من 1 لـ 6', 'Instalments are between 1 and 6'],
   bad_date: ['التاريخ مش مظبوط', 'Please check the date'], bad_time: ['الوقت مش مظبوط', 'Please check the time'],
   bad_email: ['الإيميل مش مظبوط', 'Please check the email'], bad_phone: ['رقم الموبايل مش مظبوط', 'Please check the mobile number'],
@@ -157,7 +161,7 @@ function reqSummary(r) {
   const d = r.data || {};
   switch (r.type) {
     case 'leave': return `${t('lt_' + d.leave_type)} · ${fmtDate(d.from)} → ${fmtDate(d.to)} · <span class="num">${d.days}</span> ${t('days')}`;
-    case 'overtime': return `${fmtDate(d.day)} · <span class="num">${d.hours}</span> ${L('ساعة', 'h')}${d.night ? ' · ' + L('ليلي', 'night') : ''}`;
+    case 'overtime': return `${d.auto ? `<span class="chip info">${L('اتسجل أوتوماتيك', 'Recorded automatically')}</span> ` : ''}${fmtDate(d.day)}${d.start ? ` · <span class="num">${esc(d.start)}–${esc(d.end)}</span>` : ''} · <span class="num">${d.hours}</span> ${L('ساعة', 'h')}${d.reduced_from ? ` <span class="muted small">(${L('اتسجل', 'recorded')} <span class="num">${d.reduced_from}</span>)</span>` : ''}${d.night ? ' · ' + L('ليلي', 'night') : ''}${d.off_day ? ' · ' + L('يوم راحة أو إجازة رسمية', 'rest day or holiday') : ''}`;
     case 'advance': return `<span class="num">${money(d.amount)}</span> ${t('egp')} · ${d.instalments} ${L('قسط', 'instalments')}`;
     case 'letter': return `${t('lr_' + d.letter_type)}${d.addressed_to ? ' · ' + esc(d.addressed_to) : ''}`;
     case 'correction': return `${fmtDate(d.day)} · ${esc(d.check_in || '')} ${d.check_out ? '→ ' + esc(d.check_out) : ''}`;

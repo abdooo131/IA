@@ -144,14 +144,14 @@ function hubStarterArticles(): array {
 <li>لما سياسة تتغير بتتنشر نسخة جديدة وبنطلب منك تقرا وتوافق تاني. موافقتك دايما مربوطة بالنص اللي قريته بالظبط.</li>
 <li>في سياسات لكل الفريق، وسياسات لفريق أو دور أو نظام شغل معين. لو زميلك شايف سياسة انت مش شايفها، يبقى هي ببساطة مش لشغلك.</li></ul>'],
     ['akey' => 'howto-requests', 'section' => 'guide', 'cat' => 'time_pay', 'status' => 'published', 'sort' => 80,
-      'title' => 'Other requests: overtime, advance, letter, expenses', 'title_ar' => 'طلبات تانية: وقت إضافي، سلفة، خطاب، مصروفات',
+      'title' => 'Other requests: advance, letter, expenses, and how overtime works', 'title_ar' => 'طلبات تانية: سلفة، خطاب، مصروفات، والوقت الإضافي بيتحسب إزاي',
       'summary' => 'All from My requests, New request. Each one shows who approves it.', 'summary_ar' => 'كلهم من طلباتي، طلب جديد. وكل طلب بيوريك مين بيوافق عليه.',
-      'body' => '<ul><li><b>Overtime:</b> choose the day and hours. It needs your manager\'s approval and a check in on that day.</li>
+      'body' => '<ul><li><b>Overtime:</b> you never ask for it. If your contract includes overtime, the time you work after your shift is recorded automatically when you check out, and your manager confirms it. You see it in My requests as "Recorded automatically". If your check out time was wrong, ask for an attendance correction and the overtime follows it.</li>
 <li><b>Salary advance:</b> choose the amount and the number of instalments. You see your advances under Payslips.</li>
 <li><b>Letter:</b> a salary certificate, an experience certificate, a letter to an embassy and more. HR issues it and you get a notification.</li>
 <li><b>Expense claim:</b> attach the receipt or invoice, otherwise the request cannot be sent.</li>
 <li><b>Work from home</b> and <b>early leave</b> for one day, and an <b>attendance correction</b> if you forgot to check in or out.</li></ul>',
-      'body_ar' => '<ul><li><b>وقت إضافي:</b> اختار اليوم والساعات. محتاج موافقة مديرك وتسجيل حضور في اليوم ده.</li>
+      'body_ar' => '<ul><li><b>وقت إضافي:</b> مش بتطلبه خالص. لو عقدك فيه وقت إضافي، الوقت اللي بتشتغله بعد الشيفت بيتسجل أوتوماتيك لما تسجل انصراف، ومديرك بيأكده. هتلاقيه في طلباتي مكتوب عليه "اتسجل أوتوماتيك". لو وقت انصرافك غلط اطلب تصحيح حضور والوقت الإضافي بيتظبط عليه.</li>
 <li><b>سلفة:</b> اختار المبلغ وعدد الأقساط. سلفك بتظهر في قسائم المرتب.</li>
 <li><b>خطاب:</b> شهادة مفردات مرتب، شهادة خبرة، خطاب سفارة وغيرهم. الموارد البشرية بتطلعه وبيوصلك إشعار.</li>
 <li><b>مصروفات:</b> لازم ترفق الإيصال أو الفاتورة، وإلا الطلب مش هيتبعت.</li>
@@ -161,10 +161,12 @@ function hubStarterArticles(): array {
       'summary' => 'Approvals lists what waits for you. Going away? Hand your approvals to someone.', 'summary_ar' => 'الموافقات فيها اللي مستنيك. مسافر؟ فوض موافقاتك لحد.',
       'body' => '<ul><li><a href="#/approvals">Approvals</a> lists every request waiting for you, oldest first, with the attachments.</li>
 <li>Approve, or reject with a reason the person will read. Requests left waiting get a reminder and are then escalated.</li>
+<li>Overtime of your team is recorded automatically from their check out. Check the hours: you can lower them before you approve, or reject with a reason.</li>
 <li>Going on leave? Hand your approvals to a colleague for those days from the Approvals page.</li>
 <li>Nobody approves their own request. That protects you too.</li></ul>',
       'body_ar' => '<ul><li><a href="#/approvals">الموافقات</a> فيها كل طلب مستنيك، الأقدم الأول، ومعاه المرفقات.</li>
 <li>وافق، أو ارفض بسبب صاحب الطلب هيقراه. الطلب اللي يفضل مستني بيوصله تذكير وبعدين بيتصعد.</li>
+<li>الوقت الإضافي لفريقك بيتسجل أوتوماتيك من انصرافهم. راجع الساعات: تقدر تقللها قبل ما توافق، أو ترفض بسبب.</li>
 <li>هتاخد إجازة؟ فوض موافقاتك لزميل في الأيام دي من صفحة الموافقات.</li>
 <li>محدش بيوافق على طلبه هو. ده بيحميك انت كمان.</li></ul>'],
     ['akey' => 'howto-commission', 'section' => 'guide', 'cat' => 'growth', 'status' => 'published', 'sort' => 95, 'audience' => ['roles' => ['sales', 'sales_manager', 'account_manager']],

@@ -377,7 +377,7 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   $out['two_step'] = !empty($e['totp_on']); unset($out['totp_on']);
   if ($viewer && can($viewer, 'people.edit')) $out['signed_in'] = !empty($e['pin_hash']); // HR sees who still needs their welcome codes
   $own = $viewer && (int) $viewer['id'] === (int) $e['id']; // people always see their own pay and plan
-  if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan']);
+  if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan'], $out['overtime_rate_day'], $out['overtime_rate_night']);
   if (isset($out['pay_plan']) || array_key_exists('pay_plan', $out)) $out['plan'] = employeePlan($e);
   unset($out['pay_plan']); $out['custom_plan'] = !empty($e['pay_plan']);
   if (isset($out['plan']) && !$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['plan']);

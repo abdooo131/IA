@@ -105,7 +105,8 @@ function migrate(): void {
   if (function_exists('hrplusMigrate')) hrplusMigrate(); // contracts, custody, reviews, training, hiring, templates, client contacts (modules/hrplus.php)
   if (function_exists('pushMigrate')) pushMigrate(); // phone alerts (modules/push.php)
   if (function_exists('hubMigrate')) hubMigrate(); // policy lifecycle, categories and the knowledge hub (modules/hub.php)
-  foreach (['rotaMigrate', 'dailyMigrate'] as $fn) if (function_exists($fn)) $fn(); // rest days and rotas (rota.php); import, field trust, email rules, offline check ins (daily.php)
+  foreach (['rotaMigrate', 'dailyMigrate'] as $fn) if (function_exists($fn)) $fn();
+  if (function_exists('overtimeMigrate')) overtimeMigrate(); // overtime in the contract, recorded automatically from attendance (modules/overtime.php) // rest days and rotas (rota.php); import, field trust, email rules, offline check ins (daily.php)
   if (!isMysql()) {
     foreach (['CREATE INDEX IF NOT EXISTS ix_att ON attendance(employee_id, day)', 'CREATE INDEX IF NOT EXISTS ix_req ON requests(employee_id, status)',
       'CREATE INDEX IF NOT EXISTS ix_notif ON notifications(employee_id, read_at)', 'CREATE INDEX IF NOT EXISTS ix_doc ON documents(employee_id, status)'] as $ix) db()->exec($ix);
@@ -241,6 +242,11 @@ function defaultSettings(): array {
     'payroll' => ['daily_divisor' => 30, 'hours_per_day' => 8, 'ot_day' => 1.35, 'ot_night' => 1.7, 'late_penalty_day' => 0.02, 'deduct_absence' => true, 'flex_short_hour_rate' => 0, 'holiday_work_rate' => 1.0,
       'ins_employee_rate' => 0.11, 'ins_employer_rate' => 0.1875, 'ins_max_wage' => 14500, 'tax_exemption' => 20000, 'tax_insurance_after_probation' => true,
       'tax_brackets' => [[40000, 0], [55000, 0.10], [70000, 0.15], [200000, 0.20], [400000, 0.225], [1200000, 0.25], [null, 0.275]]],
+    // Overtime is never asked for: it is recorded from attendance for people whose contract includes it (modules/overtime.php).
+    // approval: 'manager' (the approval chain confirms or reduces it) or 'auto' (approved at once). Hours are rounded down to
+    // step_minutes; less than min_minutes is not recorded; max_hours caps one day; off_days: rest day and holiday work also
+    // counts as overtime (otherwise it is paid as holiday work only); catchup_days: how far back the nightly catch up looks.
+    'overtime' => ['approval' => 'manager', 'step_minutes' => 30, 'min_minutes' => 30, 'max_hours' => 4, 'off_days' => false, 'night_from' => '22:00', 'night_to' => '06:00', 'catchup_days' => 7],
     // Every leave: line manager then HR. The CEO and managing director can approve any request alone (leave.ceo_final).
     'chains' => [
       'leave' => ['manager', 'hr'], 'leave_unpaid' => ['manager', 'hr'], 'overtime' => ['manager'], 'advance' => ['hr', 'ceo'],

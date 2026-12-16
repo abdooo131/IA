@@ -46,7 +46,7 @@ function a_employeeSave(): array {
   $f = (array) arg('employee', []);
   $allowed = ['code', 'name', 'name_ar', 'title', 'department_id', 'manager_id', 'role', 'email', 'mobile', 'national_id', 'birth_date', 'address',
     'emergency_contact', 'gender', 'hire_date', 'contract_type', 'probation_months', 'site_id', 'field_work', 'shift_start', 'shift_end', 'basic', 'allowances',
-    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level', 'job_key', 'schedule', 'on_call', 'track_attendance'];
+    'insured_wage', 'bank_account', 'disability', 'carried_leave', 'level', 'job_key', 'schedule', 'on_call', 'track_attendance', 'overtime_eligible', 'overtime_rate_day', 'overtime_rate_night'];
   $row = [];
   foreach ($allowed as $k) if (array_key_exists($k, $f)) $row[$k] = is_string($f[$k]) ? trim(mb_substr($f[$k], 0, 300)) : $f[$k];
   // a job title from the company ladder fills the title, the grade and the work pattern unless they were set by hand
@@ -67,6 +67,14 @@ function a_employeeSave(): array {
   foreach (['department_id', 'manager_id', 'site_id'] as $k) if (isset($row[$k]) && !$row[$k]) $row[$k] = null;
   foreach (['basic', 'allowances', 'insured_wage', 'carried_leave'] as $k) if (array_key_exists($k, $row)) $row[$k] = (float) $row[$k];
   foreach (['probation_months', 'field_work', 'disability', 'track_attendance'] as $k) if (array_key_exists($k, $row)) $row[$k] = (int) $row[$k];
+  // overtime in the contract and the person's own overtime rates: HR and the CEO only (empty rate = company default)
+  if (!hasRole($u, 'hr', 'ceo')) unset($row['overtime_eligible'], $row['overtime_rate_day'], $row['overtime_rate_night']);
+  if (array_key_exists('overtime_eligible', $row)) $row['overtime_eligible'] = (int) (bool) $row['overtime_eligible'];
+  foreach (['overtime_rate_day', 'overtime_rate_night'] as $k) if (array_key_exists($k, $row)) {
+    if ($row[$k] === '' || $row[$k] === null) { $row[$k] = null; continue; }
+    if (!is_numeric($row[$k]) || (float) $row[$k] < 1 || (float) $row[$k] > 5) fail('bad_rate');
+    $row[$k] = round((float) $row[$k], 3);
+  }
   if (!can($u, 'pay.view')) unset($row['basic'], $row['allowances'], $row['insured_wage'], $row['bank_account']);
   if (isset($row['bank_account']) && str_starts_with((string) $row['bank_account'], '•')) unset($row['bank_account']); // a masked value sent back is not a change
   // after hiring, salary and pay plan changes are a CEO decision (a raise goes through the CEO, never quietly)
@@ -110,7 +118,15 @@ function a_employeeSave(): array {
       notifyRole('ceo', tx('Bank account changed: ' . nameEn($old), 'تغيير حساب بنك: ' . nameAr($old)), tx('Changed by ' . nameEn($u), 'غيّره ' . $who), '#/people/' . $id);
     }
     // pay, approvals and attendance rules changed by someone other than the CEO: the CEO always hears about it
-    $watch = array_values(array_intersect($changed, ['pay_plan', 'manager_id', 'schedule', 'track_attendance', 'carried_leave', 'shift_start', 'shift_end', 'job_key', 'level']));
+    $watch = array_values(array_intersect($changed, ['pay_plan', 'manager_id', 'schedule', 'track_attendance', 'carried_leave', 'shift_start', 'shift_end', 'job_key', 'level', 'overtime_eligible', 'overtime_rate_day', 'overtime_rate_night']));
+    // overtime in the contract switched on or off: the recent days follow at once (a waiting record is cancelled when it goes off)
+    if (in_array('overtime_eligible', $changed, true)) {
+      try { overtimeCatchUp($id); } catch (Throwable $ex) { error_log('[pos overtime] ' . $ex->getMessage()); }
+      $on = (bool) $row['overtime_eligible'];
+      notify($id, tx($on ? 'Overtime is now part of your contract' : 'Overtime is no longer part of your contract', $on ? 'الوقت الإضافي بقى جزء من عقدك' : 'الوقت الإضافي مبقاش جزء من عقدك'),
+        tx($on ? 'From now on, time you work after your shift is recorded automatically when you check out, and your manager confirms it.' : 'Time after your shift is no longer recorded as overtime. Ask HR if you have a question.',
+          $on ? 'من دلوقتي الوقت اللي بتشتغله بعد الشيفت بيتسجل أوتوماتيك لما تسجل انصراف، ومديرك بيأكده.' : 'الوقت بعد الشيفت مبقاش بيتسجل وقت إضافي. لو عندك سؤال كلم الموارد البشرية.'), '#/me');
+    }
     if ($watch && $u['role'] !== 'ceo') notifyRole('ceo', tx('Profile change: ' . nameEn($old), 'تعديل في ملف: ' . nameAr($old)), tx('Changed by ' . nameEn($u) . ': ' . implode(', ', $watch), 'عدله ' . $who . ': ' . implode('، ', $watch)), '#/people/' . $id);
     foreach (['role' => ['your role in the system', 'دورك في النظام'], 'basic' => ['your basic pay', 'مرتبك الأساسي'], 'carried_leave' => ['your leave balance', 'رصيد إجازاتك'], 'level' => ['your grade', 'درجتك'], 'job_key' => ['your job', 'وظيفتك'], 'manager_id' => ['your line manager', 'مديرك المباشر']] as $k => $label)
       if (in_array($k, $changed, true)) notify($id, tx('An update on your file: ' . $label[0], 'تحديث في ملفك: ' . $label[1]), tx('Updated by ' . nameEn($u), 'اتعدل بواسطة ' . $who), '#/me');
