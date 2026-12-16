@@ -5,12 +5,14 @@
 App.pages.approvals = async (el) => {
   setTitle(t('m_appr'));
   const j = await get('inbox');
-  el.innerHTML = `<div class="stack">${j.inbox.length ? j.inbox.map(r => `<div class="card" data-id="${r.id}">
+  el.innerHTML = `<div id="delegBox" style="margin-bottom:14px"></div><div class="stack">${j.inbox.length ? j.inbox.map(r => `<div class="card" data-id="${r.id}">
       <div class="row sb"><div class="row"><div class="avatar">${esc(initials(r))}</div><div><b>${esc(nm(r))}</b><div class="muted small">${esc(r.title || '')} · <span class="num">${esc(r.code)}</span></div></div></div>
         <div class="row"><span class="chip navy">${t('rt_' + r.type)}</span><span class="muted small">${fmtDT(r.created_at)}</span></div></div>
+      ${approvalFlags(r)}
       <div style="margin:12px 0">${reqSummary(r)}</div>
       ${r.data.reason && r.type !== 'probation' ? `<div class="muted">${esc(r.data.reason)}</div>` : ''}
       ${r.balance ? `<div class="small muted" style="margin-top:6px">${L('رصيده', 'Balance')}: <b class="num">${r.balance.remaining}</b> ${t('days')} · ${L('عارضة', 'casual')} ${r.balance.casual_used}/${r.balance.casual_limit}</div>` : ''}
+      ${reqFiles(r)}
       ${r.type === 'probation' ? probationBox(r) : ''}
       <div class="tl" style="margin:10px 0">${r.chain.map((s, i) => `<div class="st ${i < r.step ? 'done' : i === r.step ? 'now' : ''}">${stepLabel(s)}${(r.actions.find((a, k) => a.action === 'approved' && k === i + 1) || {}).actor ? '' : ''}</div>`).join('')}</div>
       ${r.actions.filter(a => a.note && a.action === 'approved').map(a => `<div class="small">✓ ${esc(a.actor)}: ${esc(a.note)}</div>`).join('')}
@@ -24,6 +26,7 @@ App.pages.approvals = async (el) => {
     busy(b, true);
     try { await api('requestAct', { id: card.dataset.id, action: b.dataset.act, note, decision }); toast(b.dataset.act === 'approve' ? L('اتوافق', 'Approved') : L('اترفض', 'Rejected')); App.refreshBadges(); App.go(); } catch (e) { fail(e); busy(b, false); }
   });
+  delegationBlock($('#delegBox', el)).catch(fail);
 };
 function probationBox(r) {
   const e = r.employee || {};
@@ -154,7 +157,7 @@ async function employeeView(el, id, self) {
     <div class="card" style="margin-top:${self ? 0 : 12}px"><div class="row sb"><div class="row"><div class="avatar lg">${esc(initials(e))}</div><div><h2>${esc(nm(e))}</h2><div class="muted">${esc(e.title || '')} · <span class="num">${esc(e.code)}</span> · ${t('role_' + e.role)}</div>
       <div class="row" style="margin-top:6px">${chip(e.status)}${+e.contract_signed ? `<span class="chip good">${L('العقد متمضي', 'Contract signed')}</span>` : `<span class="chip yel">${L('العقد مستني التوقيع', 'Contract waiting for signature')}</span>`}${e.status === 'probation' && e.probation_end ? `<span class="chip warn">${L('الاختبار لحد', 'Probation until')} ${fmtDate(e.probation_end)}</span>` : ''}${e.left_at ? `<span class="chip bad">${L('آخر يوم', 'Last day')} ${fmtDate(e.left_at)}</span>` : ''}</div></div></div>
       <div class="row" style="flex-wrap:wrap"><a class="btn pri" href="#/mymonth/${todayISO().slice(0, 7)}${self ? '' : '/' + e.id}">★ ${self ? t('m_mymonth') : L('شهره بالتفصيل', 'Their month')}</a>
-        ${p.includes('pay.view') && !self ? `<button class="btn ghost" id="plan">${L('خطة المرتب والمكافأة', 'Pay plan')}</button>` : ''}${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button>` : ''}
+        ${p.includes('pay.view') && !self ? `<button class="btn ghost" id="plan">${L('خطة المرتب والمكافأة', 'Pay plan')}</button>` : ''}${self ? `<button class="btn ghost" id="pin">${L('تغيير الرقم السري', 'Change password')}</button><button class="btn ghost" id="myContact">${L('تعديل بيانات التواصل', 'Update my contact details')}</button>` : ''}
         ${canEdit && !self ? `<button class="btn ghost" id="edit">${t('edit')}</button><button class="btn ghost" id="act">${L('كود تفعيل جديد', 'New activation code')}</button>${e.status !== 'left' ? `<button class="btn bad" id="off">${L('إنهاء الخدمة', 'Offboard')}</button>` : ''}` : ''}
         ${canIssue && !self ? `<button class="btn pri" id="doc">${L('إصدار مستند', 'Issue document')}</button>` : ''}</div></div></div>
     <div class="tabs" style="margin-top:16px">${tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -163,7 +166,8 @@ async function employeeView(el, id, self) {
   const draw = (k) => {
     if (k === 'profile') body.innerHTML = `<div class="grid g2"><div class="card"><h3>${L('الوظيفة', 'Job')}</h3>${kv([[L('الإدارة', 'Department'), esc(L(e.dept_ar, e.dept) || '')], ...(e.level ? [[L('المستوى', 'Level'), esc(e.level + ' · ' + L((App.levels.find(l => l.code === e.level) || {}).title_ar || '', (App.levels.find(l => l.code === e.level) || {}).title || ''))]] : []), ...(e.job_key && jobOf(e.job_key) ? [[L('المسار', 'Ladder'), esc(L((trackOf(jobOf(e.job_key).track) || {}).label_ar || '', (trackOf(jobOf(e.job_key).track) || {}).label || '')) + ` · <a href="#/ladder">${L('شوف السلم', 'See the ladder')}</a>`]] : []), ...(e.schedule && App.schedules[e.schedule] ? [[L('نظام العمل', 'Work pattern'), esc(L(App.schedules[e.schedule].label_ar, App.schedules[e.schedule].label)) + (+e.on_call ? ' · ' + L('متاح للطوارئ', 'on call') : '')]] : []), [L('المدير المباشر', 'Line manager'), e.manager ? `<a href="#/people/${e.manager.id}">${esc(nm(e.manager))}</a>` : ''], [L('تاريخ التعيين', 'Hire date'), fmtDate(e.hire_date)], [L('الشيفت', 'Shift'), `<span class="num">${esc(e.shift_start)} – ${esc(e.shift_end)}</span>`], [L('عمل ميداني', 'Field work'), +e.field_work ? '✓' : ''], [L('المرؤوسين', 'Direct reports'), j.reports.map(r => `<a href="#/people/${r.id}">${esc(nm(r))}</a>`).join('، ')]])}</div>
       <div class="card"><h3>${L('رصيد الإجازات', 'Leave')}</h3><div class="grid g3"><div class="stat"><span class="v num">${lv.remaining}</span><span class="l">${L('متبقي', 'Remaining')}</span></div><div class="stat"><span class="v num">${lv.used}</span><span class="l">${L('مستخدم', 'Used')}</span></div><div class="stat"><span class="v num">${lv.entitlement}</span><span class="l">${L('الاستحقاق', 'Entitlement')}</span></div></div><div class="muted small" style="margin-top:8px">${L('مرضي', 'Sick')} ${lv.sick_used} · ${L('عارضة', 'Casual')} ${lv.casual_used}/${lv.casual_limit} · ${L('مدة الخدمة', 'Service')} ${lv.months_of_service} ${L('شهر', 'months')}</div></div>
-      <div class="card"><h3>${L('بيانات شخصية', 'Personal')}</h3>${kv([[L('الموبايل', 'Mobile'), `<span class="num">${esc(e.mobile || '')}</span>`], [L('الإيميل', 'Email'), esc(e.email || '')], [L('الرقم القومي', 'National ID'), e.national_id ? `<span class="num">${esc(e.national_id)}</span>` : ''], [L('تاريخ الميلاد', 'Birth date'), fmtDate(e.birth_date)], [L('العنوان', 'Address'), esc(e.address || '')]])}</div>
+      <div class="card"><h3>${L('بيانات شخصية', 'Personal')}</h3>${kv([[L('الموبايل', 'Mobile'), `<span class="num">${esc(e.mobile || '')}</span>`], [L('الإيميل', 'Email'), esc(e.email || '')], [L('الرقم القومي', 'National ID'), e.national_id ? `<span class="num">${esc(e.national_id)}</span>` : ''], [L('تاريخ الميلاد', 'Birth date'), fmtDate(e.birth_date)], [L('العنوان', 'Address'), esc(e.address || '')], [L('للطوارئ', 'Emergency contact'), esc(e.emergency_contact || '')]])}<div id="pendingEmail"></div></div>
+      ${self ? `<div class="card" id="notifBox"></div>` : ''}${(self || canEdit) ? `<div class="card" id="chgBox"></div>` : ''}
       ${e.plan ? `<div class="card"><h3>${L('خطة العمولة والمكافأة', 'Commission and bonus plan')} ${e.custom_plan ? `<span class="chip info">${L('خاصة', 'Own plan')}</span>` : `<span class="chip">${L('خطة الوظيفة', 'Job template')}</span>`}</h3><p class="small">${planSentence(e.plan)}</p>
         ${e.plan.kpis.length ? `<div class="small">${L('المؤشرات', 'KPIs')}: ${e.plan.kpis.map(k => `${esc(k.key)} <b>${k.weight}%</b>`).join(' · ')}</div>` : ''}</div>` : ''}
       ${e.basic !== undefined ? `<div class="card"><h3>${L('الأجر', 'Pay')} <span class="chip">${L('سري', 'Confidential')}</span></h3>${kv([[L('الأساسي', 'Basic'), `<span class="num">${money(e.basic)}</span> ${t('egp')}`], [L('البدلات', 'Allowances'), `<span class="num">${money(e.allowances)}</span> ${t('egp')}`], [L('الإجمالي', 'Total'), `<b class="num">${money(+e.basic + +e.allowances)}</b> ${t('egp')}`], [L('الأجر التأميني', 'Insured wage'), `<span class="num">${money(e.insured_wage)}</span>`], [L('الحساب البنكي', 'Bank account'), `<span class="num">${esc(e.bank_account || '')}</span>`]])}</div>` : ''}</div>`;
@@ -178,6 +182,7 @@ async function employeeView(el, id, self) {
     }
     if (k === 'warnings') { body.innerHTML = '<div class="empty">…</div>'; warningsBlock(body, e).catch(er => body.innerHTML = `<div class="card empty">${esc(errMsg(er.code))}</div>`); }
     if (k === 'policies') body.innerHTML = `<div class="card">${j.policies.map(pl => `<div class="li"><div class="grow"><b>${esc(L(pl.title_ar, pl.title))}</b> <span class="muted small">v${pl.version}</span></div>${pl.acked ? `<span class="chip good">✓ ${fmtDate(pl.acked)}</span>` : `<span class="chip bad">${L('لسه', 'Not yet')}</span>`}</div>`).join('')}</div>`;
+    if (k === 'profile') profileExtras(el, e, self, canEdit).catch(() => {});
   };
   $$('[data-tab]', el).forEach(b => b.onclick = () => { $$('[data-tab]', el).forEach(x => x.classList.toggle('on', x === b)); draw(b.dataset.tab); });
   draw(tab);
@@ -187,6 +192,7 @@ async function employeeView(el, id, self) {
   $('#off') && ($('#off').onclick = () => { const { el: m, close } = modal({ title: L('إنهاء خدمة ', 'Offboard ') + esc(nm(e)), body: `<div class="form"><label class="f">${L('آخر يوم عمل', 'Last working day')}<input class="i" type="date" name="last_day" value="${todayISO()}"></label><label class="f">${L('السبب', 'Reason')}<textarea class="i" name="reason"></textarea></label><p class="muted small">${L('هيتعمل قائمة مهام إنهاء الخدمة: استرجاع العهد، قفل الحسابات في النظامين، استمارة 6، المخالصة.', 'An offboarding checklist is created: custody, closing accounts in both systems, Form 6, final settlement.')}</p></div>`, foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn bad" data-go>${L('ابدأ إنهاء الخدمة', 'Start offboarding')}</button>` }); $('[data-go]', m).onclick = async () => { try { await api('offboard', { id: e.id, ...formData(m) }); close(); location.hash = '#/people/' + e.id + '/tab=checklists'; App.go(); } catch (er) { fail(er); } }; });
   $('#doc') && ($('#doc').onclick = () => issueDocDialog(e));
   $('#plan') && ($('#plan').onclick = () => planDialog(e));
+  $('#myContact') && ($('#myContact').onclick = () => profileDialog(e, () => employeeView(el, id, self)));
 }
 
 function ownerLabel(r) { return r === 'employee' ? L('الموظف', 'Employee') : r === 'manager' ? t('step_manager') : DICT['step_' + r] ? t('step_' + r) : t('role_' + r); }
@@ -250,7 +256,7 @@ App.pages.settings = async (el) => {
   const [j, hj] = await Promise.all([get('settings'), get('holidays')]); const s = j.settings;
   const num = (sec, k, l) => `<label class="f">${l}<input class="i num" type="number" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k])}"></label>`;
   const txt = (sec, k, l, ty = 'text') => `<label class="f">${l}<input class="i" type="${ty}" data-sec="${sec}" data-k="${k}" value="${esc(s[sec][k] ?? '')}"></label>`;
-  el.innerHTML = `<div class="grid g2" id="rulesBox"></div><div class="grid g2" id="penBox" style="margin-top:16px"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
+  el.innerHTML = `<div class="grid g2" id="rulesBox"></div><div class="grid g2" id="apprBox" style="margin-top:16px"></div><div class="grid g2" id="penBox" style="margin-top:16px"></div><div class="grid g2" id="structBox" style="margin-top:16px"></div><div class="sec"><h2>${L('إعدادات تانية', 'Other settings')}</h2></div><div class="grid g2">
     <div class="card"><h3>${L('بيانات الشركة', 'Company')}</h3><div class="form two">${txt('company', 'legal_name_ar', L('الاسم القانوني بالعربي', 'Legal name (Arabic)'))}${txt('company', 'legal_name', L('الاسم القانوني بالإنجليزي', 'Legal name (English)'))}${txt('company', 'commercial_register', L('السجل التجاري', 'Commercial register'))}${txt('company', 'city_ar', L('المدينة', 'City'))}<label class="f full">${L('العنوان', 'Address')}<input class="i" data-sec="company" data-k="address_ar" value="${esc(s.company.address_ar || '')}"></label></div><button class="btn pri" data-save="company" style="margin-top:12px">${t('save')}</button></div>
     <div class="card"><h3>${L('الحضور', 'Attendance')}</h3><div class="form two">${num('attendance', 'remind_before_min', L('تذكير قبل الشيفت (دقيقة)', 'Remind before shift (min)'))}${num('attendance', 'remind_after_min', L('تذكير بعد البداية (دقيقة)', 'Remind after start (min)'))}${num('attendance', 'final_remind_min', L('تذكير أخير وإبلاغ المدير (دقيقة)', 'Final reminder + manager (min)'))}${num('attendance', 'checkout_remind_min', L('تذكير الانصراف (دقيقة)', 'Checkout reminder (min)'))}
       <label class="f full">${L('تاريخ بداية احتساب الحضور (الرئيس التنفيذي بيحدده). قبله مفيش غياب ولا تأخير بيتحسب', 'Go live date for attendance (set by the CEO). Before it no absence or lateness counts')}<input class="i" type="date" data-sec="attendance" data-k="go_live" value="${esc(s.attendance.go_live || '')}" ${App.me.role === 'ceo' ? '' : 'disabled'}>${s.attendance.go_live ? '' : `<span class="chip warn" style="margin-top:6px;white-space:normal">${L('لسه متحددش: مفيش يوم بيتحسب', 'Not set yet: no day counts')}</span>`}</label>
@@ -278,7 +284,7 @@ App.pages.settings = async (el) => {
     try { await api('settingsSave', { key: sec, value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); }
   });
   $('#saveChains').onclick = async () => { const v = {}; $$('[data-chain]', el).forEach(i => v[i.dataset.chain] = i.value.split(',').map(x => x.trim()).filter(Boolean)); try { await api('settingsSave', { key: 'chains', value: v }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
-  rulesSettings($('#rulesBox'), s); penaltiesSettings($('#penBox'), s); structureSettings($('#structBox'), s);
+  rulesSettings($('#rulesBox'), s); penaltiesSettings($('#penBox'), s); structureSettings($('#structBox'), s); approvalRulesCard($('#apprBox')).catch(fail);
   $('#slackTest') && ($('#slackTest').onclick = async () => { try { await api('slackTest', {}); toast(L('اتبعتت. شوف Slack', 'Sent. Check Slack')); } catch (e) { fail(e); } });
   $('#hadd').onclick = async () => { try { await api('holidaySave', { day: $('#hd').value, name_ar: $('#hn').value, name: $('#hn').value }); App.go(); } catch (e) { fail(e); } };
   $$('[data-hdel]', el).forEach(b => b.onclick = async () => { await api('holidayDelete', { id: b.dataset.hdel }).catch(fail); App.go(); });

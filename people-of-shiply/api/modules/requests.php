@@ -121,8 +121,8 @@ function inboxFor(array $u): array {
     $chain = json_decode($r['chain'], true) ?: [];
     if ($r['employee_id'] == $u['id'] && $r['type'] !== 'probation') continue;
     if ($r['type'] === 'probation' && $r['employee_id'] == $u['id']) continue;
-    $mine = isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u);
-    if ($mine || ceoFinal($u, $r['type'])) { $r['data'] = json_decode($r['data'], true); $r['chain'] = $chain; $r['ceo_final'] = !$mine; $out[] = $r; }
+    $how = requestActor($r, $u); $mine = $how !== null; // the approver, their delegate, or someone the request was escalated to
+    if ($mine || ceoFinal($u, $r['type'])) { $r['data'] = json_decode($r['data'], true); $r['chain'] = $chain; $r['ceo_final'] = !$mine; $r['via'] = $how; $out[] = $r; }
   }
   return $out;
 }
@@ -231,7 +231,7 @@ function createRequest(string $type, int $empId, array $data, ?int $by = null): 
   $emp = employeeRow($empId);
   $chain = resolveChain($type, $data, $emp);
   $id = insert('requests', ['type' => $type, 'employee_id' => $empId, 'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'status' => 'pending', 'step' => 0,
-    'chain' => json_encode($chain), 'created_at' => now(), 'updated_at' => now(), 'created_by' => $by]);
+    'chain' => json_encode($chain), 'created_at' => now(), 'updated_at' => now(), 'created_by' => $by, 'step_at' => now()]);
   insert('request_actions', ['request_id' => $id, 'actor_id' => $by, 'action' => 'created', 'note' => $data['reason'] ?? '', 'at' => now()]);
   notifyStep($id, $chain[0], $type, $emp);
   audit('request_created', $type . '#' . $id, ['employee' => $emp['code']]);
@@ -241,6 +241,7 @@ function notifyStep(int $id, string $step, string $type, array $emp): void {
   $title = 'طلب محتاج موافقتك: ' . typeLabelAr($type) . ' · ' . ($emp['name_ar'] ?: $emp['name']);
   if (str_starts_with($step, 'manager:')) notify((int) substr($step, 8), $title, '', '#/approvals');
   else notifyRole($step, $title, '', '#/approvals');
+  notifyDelegates($step, (int) $emp['id'], $title, '#/approvals');
 }
 function typeLabelAr(string $t): string {
   return ['leave' => 'إجازة', 'overtime' => 'وقت إضافي', 'advance' => 'سلفة', 'letter' => 'خطاب', 'correction' => 'تصحيح حضور', 'expense' => 'مصروفات',
@@ -251,14 +252,23 @@ function a_requestCreate(): array {
   $u = requireUser();
   $type = str('type', 30);
   if (!in_array($type, REQUEST_TYPES, true) || in_array($type, ['probation', 'deal', 'payroll'], true)) fail('bad_type');
-  $data = validateRequest($type, (array) arg('data', []), $u);
-  return ['id' => createRequest($type, (int) $u['id'], $data, (int) $u['id'])];
+  $raw = arg('data', []); if (is_string($raw)) $raw = json_decode($raw, true) ?: []; // sent as a form when files are attached
+  $data = validateRequest($type, (array) $raw, $u);
+  $files = requestUploads(); // checked before anything is saved
+  if (!$files && requestNeedsFile($type, $data)) fail($type === 'expense' ? 'receipt_required' : 'sick_note_required');
+  $id = createRequest($type, (int) $u['id'], $data, (int) $u['id']);
+  requestFilesSave($id, $files, (int) $u['id']);
+  return ['id' => $id];
 }
 
 function a_requests(): array {
   $u = requireUser();
   $rows = all("SELECT * FROM requests WHERE employee_id = ? AND type != 'probation' ORDER BY id DESC LIMIT 100", [$u['id']]);
-  foreach ($rows as &$r) { $r['data'] = json_decode($r['data'], true); $r['chain'] = json_decode($r['chain'], true); $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]); }
+  foreach ($rows as &$r) {
+    if ($r['status'] === 'pending') { $r['waiting_on'] = waitingOn($r); $r['waiting_since'] = $r['step_at'] ?: $r['updated_at']; }
+    $r['data'] = json_decode($r['data'], true); $r['chain'] = json_decode($r['chain'], true); $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
+    $r['files'] = requestFilesOf((int) $r['id']);
+  }
   return ['requests' => $rows, 'balance' => leaveBalance($u)];
 }
 
@@ -268,6 +278,8 @@ function a_inbox(): array {
   foreach ($rows as &$r) {
     $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
     if ($r['type'] === 'leave') { $emp = employeeRow((int) $r['employee_id']); $r['balance'] = leaveBalance($emp); }
+    $r['files'] = requestFilesOf((int) $r['id']); $r['waiting_since'] = $r['step_at'] ?: $r['updated_at'];
+    if (!empty($r['via']['on_behalf'])) $r['on_behalf'] = one('SELECT id, name, name_ar FROM employees WHERE id = ?', [$r['via']['on_behalf']]);
     if ($r['type'] === 'probation') $r['employee'] = publicEmployee(employeeRow((int) $r['employee_id']), $u);
   }
   $done = all('SELECT r.id, r.type, r.status, r.updated_at, e.name, e.name_ar, a.action FROM request_actions a JOIN requests r ON r.id = a.request_id JOIN employees e ON e.id = r.employee_id
@@ -280,8 +292,9 @@ function a_requestAct(): array {
   $r = one('SELECT * FROM requests WHERE id = ?', [(int) arg('id')]); if (!$r) fail('not_found', 404);
   need($r['status'] === 'pending', 'wrong_status', 409);
   $chain = json_decode($r['chain'], true);
-  $byCeo = ceoFinal($u, $r['type']);
-  need((isset($chain[$r['step']]) && stepMatches($chain[$r['step']], $u) || $byCeo) && ($r['employee_id'] != $u['id']));
+  $how = requestActor($r, $u); // the approver, their delegate, or someone it was escalated to
+  $byCeo = ceoFinal($u, $r['type']); // the CEO's approval is final whichever step it lands on
+  need(($how || $byCeo) && ($r['employee_id'] != $u['id']));
   $action = arg('action') === 'reject' ? 'rejected' : 'approved';
   $note = str('note', 1000);
   $data = json_decode($r['data'], true);
@@ -290,7 +303,8 @@ function a_requestAct(): array {
     $data['decision'] = $dec; $data['manager_note'] = $note;
   }
   if ($action === 'rejected' && $note === '') fail('missing_reason');
-  insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => $action, 'note' => $note, 'at' => now()]);
+  insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => $action, 'note' => $note, 'at' => now(), 'on_behalf' => $how['on_behalf'] ?? null]);
+  if (!empty($how['on_behalf']) || !empty($how['escalated'])) audit('request_acted_for', $r['type'] . '#' . $r['id'], ['action' => $action, 'on_behalf' => $how['on_behalf'] ?? null, 'escalated' => !empty($how['escalated']), 'step' => $how['step']]);
   $emp = employeeRow((int) $r['employee_id']);
   if ($action === 'rejected') {
     update('requests', (int) $r['id'], ['status' => 'rejected', 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
@@ -302,7 +316,7 @@ function a_requestAct(): array {
   }
   $next = $byCeo ? count($chain) : (int) $r['step'] + 1; // the CEO's approval is final
   if ($next < count($chain)) {
-    update('requests', (int) $r['id'], ['step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
+    update('requests', (int) $r['id'], ['step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE), 'step_at' => now(), 'esc' => null, 'esc_level' => 0, 'reminded_step' => null]);
     notifyStep((int) $r['id'], $chain[$next], $r['type'], $emp);
     audit('request_step_approved', $r['type'] . '#' . $r['id']);
     return ['status' => 'pending'];

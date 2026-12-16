@@ -61,7 +61,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Onboarding and offboarding checklists.
 * 🟦 Managers do not see bank account, disability or emergency contact.
 * ⏳ Ops lower levels, finance and HR ladders, pay bands. Waiting on CEO.
-* 🟨 Employees cannot update their own phone, address or emergency contact from the app yet.
+* 🟦 Employees update their own mobile, address and emergency contact from My file; a new email waits for HR to confirm it; the manager is not told; HR sees a change log.
 * ⬜ Contract end date and renewal reminders; ID, criminal record and permit expiry reminders.
 * ⬜ Asset and custody register (laptop, phone, SIM).
 * ⬜ Performance reviews beyond KPIs, training records, recruitment pipeline.
@@ -88,7 +88,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 * 🟦 Checks: overlapping leave, too old or too far dates, per type limits (marriage 3, bereavement 3, Hajj 30, childbirth 90, exams 10).
 * 🟦 Approved leave that has not started can be cancelled; manager and HR are told.
 * ⏳ Sick leave days and pay, unpaid and emergency limits, maternity. Waiting on CEO (policy interview).
-* 🟨 Sick leave needs a certificate but requests cannot carry attachments yet.
+* 🟦 Sick leave longer than the set number of days (1 by default) needs a medical note attached.
 * 🟦 Year end carry forward up to 7 days, carried days expire after 3 months (both settings), the yearly entitlement is prorated from the hire date in the year someone joins, and every leave is checked against the balance of the year it falls in.
 * 🟦 Leave that crosses New Year is counted in each year for its own days.
 * 🟦 Probation: a confirmation by the approval chain makes the person active at once (the letter is paperwork); ending probation decided after its end date makes today the last day.
@@ -97,8 +97,10 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 * 🟦 Leave, overtime, advance, letter, correction, expense, work from home, early leave.
 * 🟦 Duplicate and date checks; advance up to one month's pay, one open at a time.
-* 🟨 Attachments on requests (receipts, sick notes): not built.
-* ⬜ Reminders and escalation for approvals left waiting; delegation while the approver is on leave.
+* 🟦 Attachments on requests: up to 3 files (PDF or photo); every expense needs a receipt; only the requester, the approvers on the chain, HR, finance for expenses and the CEO can open them.
+* 🟦 Approvals left waiting: reminder after 2 working days, escalation every 4 working days to the approver's manager, then HR, then the CEO (never to the requester, never past the CEO); the requester sees who it waits on and since when.
+* 🟦 Delegation for a date range, audited and shown as on behalf; HR, finance and CEO steps only to the same role or the CEO; nobody approves their own request.
+* 🟦 Leave form: first allowed day, live count of working days and what is left, notice rule under the dates, required reasons marked, advance cap and monthly instalment, probation note and casual 0 available.
 
 ## 7. Documents and contracts
 
@@ -176,7 +178,8 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 * 🟦 In app notifications and badges.
 * 🟦 Slack messages (needs the Slack token in config.php on the server).
-* ⬜ Email and phone push notifications.
+* 🟦 Email for important notifications, chosen by each person (needs SMTP or PHP mail in config.php).
+* ⬜ Phone push notifications: being built.
 
 ## 13. Reports and records
 
@@ -187,16 +190,18 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 ## 14. Going live
 
-* ⬜ Put on Hostinger with its own config.php and MySQL.
-* ⬜ Check that /data/ cannot be opened from the web.
-* ⬜ Daily backup off the server and one test restore.
+* 🟨 Put on the server with its own config.php and MySQL: guide written in docs/DEPLOY.md (for Hostinger; the CEO now plans AWS, guide to be adapted); not done on the server yet.
+* 🟨 Check that /data/ cannot be opened from the web: curl checks and the Server check page built; to run on the real server.
+* 🟨 Daily backup off the server and one test restore: backup, restore and copy off the server built; restore proved on SQLite; MySQL test restore on the server still to do.
 * ⬜ Real data: company details, sites with location, holidays, approval chains, people, bank accounts.
-* ⬜ Background jobs on a real schedule (cron), not on people's page loads.
+* 🟨 Background jobs on a real schedule (cron): api/cron.php and the cron line ready; to add on the server.
+* 🟦 Server check page for the CEO and admin.
 
 ## Change log
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: Request attachments, approval reminders, escalation and delegation, profile self service, email notices, server cron, backup and restore, server check and the deploy guide built and tested (sections 3, 5, 6, 12, 14); leave form defaults from the user test.
 * 2026-12-16: Attendance, leave and pay correctness built and tested (sections 1, 4, 5, 9, 10): go live setting, leavers, dated schedules, Egypt holidays 2026 and 2027, check out away flagged, night shifts, unpaid leave and overtime rules, month end lock with CEO early permission, late items paid next month, advances ledger, holiday work pay, leave year with carry forward, case opener cannot decide, local dates, month arithmetic, probation decisions, penalties only from publishing.
 * 2026-12-16: Extra access for one person built and tested (section 1), on the CEO's request.
 * 2026-12-16: Reports page with CSV export built and tested (section 13).
