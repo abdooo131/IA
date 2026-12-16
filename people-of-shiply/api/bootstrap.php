@@ -101,7 +101,7 @@ function maskBank(?string $b): ?string {
   return '•••• ' . $tail;
 }
 /** Who sees full bank accounts: finance, HR and the CEO. */
-function seesFullBank(?array $u): bool { return $u !== null && in_array($u['role'], ['finance', 'hr', 'ceo'], true); }
+function seesFullBank(?array $u): bool { return $u !== null && hasRoleOr($u, 'pay.view', 'finance', 'hr', 'ceo'); }
 
 /* ---------- counters for sign in, reset and public form limits ---------- */
 function throttleGet(string $k): array {
@@ -196,6 +196,60 @@ function hasRole(array $u, string ...$roles): bool { return in_array($u['role'],
 const ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'legal', 'ceo'];
 /** Roles only the CEO gives or removes. The lawyer (legal) can be an outside person: not on payroll, attendance, papers or headcount. */
 const PRIVILEGED_ROLES = ['hr', 'finance', 'admin', 'legal', 'ceo'];
+/* ---------- custom roles: the CEO adds roles (Operations manager, Hub supervisor, Courier...) on the Roles and access page.
+   Stored in the setting custom_roles as key => {key, label, label_ar, about, about_ar, perms, created_at, created_by}.
+   Keys look like r_ops_manager, are made from the English name and are never handed out again (role_keys_used).
+   A custom role gets only what the matrix gives it: in checks written by role name it counts as an ordinary employee. ---------- */
+function customRoles(bool $fresh = false): array {
+  static $c = null;
+  if ($c !== null && !$fresh) return $c;
+  $c = [];
+  try { $raw = setting('custom_roles') ?: []; } catch (Throwable $e) { $raw = []; }
+  foreach ((array) $raw as $k => $r) if (is_array($r) && is_string($k) && preg_match('/^r_[a-z0-9_]{1,26}$/', $k)) $c[$k] = $r + ['key' => $k, 'label' => $k, 'label_ar' => '', 'about' => '', 'about_ar' => '', 'perms' => []];
+  return $c;
+}
+function isCustomRole(string $r): bool { return isset(customRoles()[$r]); }
+/** Every role a person can hold: the built in ones, then the ones the CEO added. */
+function allRoles(): array { return array_merge(ROLES, array_keys(customRoles())); }
+/** A check written by role name, opened to custom roles through one permission: the built in roles listed keep exactly today's behaviour,
+    and a person with a custom role passes only when the matrix (or their extra access) gives them $perm. */
+function hasRoleOr(array $u, string $perm, string ...$roles): bool {
+  return in_array($u['role'] ?? '', $roles, true) || (isCustomRole((string) ($u['role'] ?? '')) && can($u, $perm));
+}
+/** Only the CEO gives or removes a privileged role. A custom role is privileged when it holds any power that the ordinary roles
+    (employee and the sales roles) do not hold, for example seeing pay or people files. */
+function isPrivilegedRole(string $r): bool {
+  if (in_array($r, PRIVILEGED_ROLES, true)) return true;
+  if (!isCustomRole($r)) return false;
+  $m = permMap(); $plain = [];
+  foreach ($m as $perm => $holders) if (array_intersect($holders, ['employee', 'sales', 'account_manager', 'sales_manager'])) $plain[] = $perm;
+  foreach ($m as $perm => $holders) if (in_array($r, $holders, true) && !in_array($perm, $plain, true)) return true;
+  return false;
+}
+/** Display names of a role: [English, Arabic, about in English, about in Arabic]. Built in names can be renamed by the CEO (role_names). */
+function roleInfo(string $r): array {
+  if (isCustomRole($r)) { $c = customRoles()[$r]; return [(string) $c['label'], (string) ($c['label_ar'] ?: $c['label']), (string) $c['about'], (string) ($c['about_ar'] ?: $c['about'])]; }
+  $base = defined('ROLE_INFO') && isset(ROLE_INFO[$r]) ? ROLE_INFO[$r] : [$r, $r, '', ''];
+  try { $n = (setting('role_names') ?: [])[$r] ?? null; } catch (Throwable $e) { $n = null; }
+  if (is_array($n)) foreach (['label' => 0, 'label_ar' => 1, 'about' => 2, 'about_ar' => 3] as $k => $i) if (!empty($n[$k])) $base[$i] = (string) $n[$k];
+  return $base;
+}
+/** The one list of role names the app shows (sent with load; core.js puts it in the dictionary as role_<key>). */
+function roleLabels(): array {
+  $o = [];
+  foreach (allRoles() as $r) { $i = roleInfo($r); $o[] = ['key' => $r, 'label' => $i[0], 'label_ar' => $i[1], 'custom' => isCustomRole($r)]; }
+  return $o;
+}
+/** A role typed by a person (import files): its key, or its English or Arabic name, any case. Null when there is no such role. */
+function roleFromText(string $s): ?string {
+  $s = trim($s); if ($s === '') return null;
+  $low = mb_strtolower($s);
+  foreach (allRoles() as $r) if ($low === $r) return $r;
+  foreach (allRoles() as $r) { $i = roleInfo($r); if ($low === mb_strtolower($i[0]) || $s === $i[1]) return $r; }
+  $u = str_replace([' ', '-'], '_', $low);
+  foreach (allRoles() as $r) if ($u === $r) return $r;
+  return null;
+}
 /** The company default: who can do what. The CEO can change it on the Roles and access page (stored as perm_overrides). */
 function permDefaults(): array {
   return [
@@ -244,6 +298,9 @@ function permMap(bool $fresh = false): array {
     foreach (ROLES as $r) if (permLocked($perm, $r)) { $want = array_values(array_diff($want, [$r])); if (in_array($r, $roles, true)) $want[] = $r; }
     $m[$perm] = $want;
   }
+  // custom roles: the powers the CEO ticked for them (never payroll preparation)
+  foreach (customRoles() as $k => $c) foreach ((array) ($c['perms'] ?? []) as $perm)
+    if (isset($m[$perm]) && $perm !== 'pay.run' && !in_array($k, $m[$perm], true)) $m[$perm][] = $k;
   return $m;
 }
 function can(array $u, string $perm): bool {

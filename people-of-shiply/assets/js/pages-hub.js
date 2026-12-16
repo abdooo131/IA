@@ -38,7 +38,7 @@ const plChip = k => `<span class="chip ${PL_ST[k][2]}">${esc(L(PL_ST[k][0], PL_S
 const SECTIONS = { start: ['ابدأ من هنا', 'Start here'], guide: ['إزاي تعمل', 'How to'], faq: ['أسئلة متكررة', 'Questions'], together: ['إزاي بنشتغل مع بعض', 'How we work together'], policy: ['عن سياسة', 'About a policy'] };
 function audienceLine(a, people) {
   a = a || {}; const parts = [];
-  if ((a.roles || []).length) parts.push(a.roles.map(r => t('role_' + r)).join('، '));
+  if ((a.roles || []).length) parts.push(a.roles.map(r => roleName(r)).join('، '));
   if ((a.schedules || []).length) parts.push(a.schedules.map(k => App.schedules[k] ? L(App.schedules[k].label_ar, App.schedules[k].label) : k).join('، '));
   if ((a.tracks || []).length) parts.push(a.tracks.map(k => { const x = trackOf(k) || {}; return L(x.label_ar || k, x.label || k); }).join('، '));
   if ((a.departments || []).length) parts.push(L(`${a.departments.length} إدارة`, `${a.departments.length} department(s)`));
@@ -252,7 +252,7 @@ async function audienceBlock(box, initial, people) {
   box.innerHTML = `<div class="aud-box"><b>${L('دي لمين؟', 'Who is this for?')}</b>
     <label class="check" style="margin:8px 0"><input type="checkbox" id="audAll"> <b>${L('عام: لكل الفريق', 'General: everyone')}</b></label>
     <p class="muted small" style="margin:0 0 8px">${L('أو اختار. لو اخترت من أكتر من مجموعة، لازم الشخص يطابقهم كلهم. الأشخاص بالاسم بيشوفوها دايما.', 'Or choose. If you pick from more than one group, a person must match all of them. Named people always see it.')}</p>
-    <div class="grid g2" style="gap:10px"><div><b class="small">${L('الدور', 'Role')}</b>${grp('roles', AUD_ROLES.map(r => [r, t('role_' + r)]))}</div>
+    <div class="grid g2" style="gap:10px"><div><b class="small">${L('الدور', 'Role')}</b>${grp('roles', audRoles().map(r => [r, roleName(r)]))}</div>
       <div><b class="small">${L('نظام العمل', 'Work pattern')}</b>${grp('schedules', Object.entries(App.schedules || {}).map(([k, v]) => [k, L(v.label_ar, v.label)]))}
       <b class="small">${L('المسار الوظيفي', 'Job track')}</b>${grp('tracks', (App.tracks || []).map(x => [x.key, L(x.label_ar, x.label)]))}</div>
       <div><b class="small">${L('الإدارة', 'Department')}</b>${grp('departments', deps.map(d => [d.id, L(d.name_ar || d.name, d.name)]))}</div>

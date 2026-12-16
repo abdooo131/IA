@@ -122,7 +122,7 @@ App.pages.import = async (el) => {
     <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${L('إيه اللي يتكتب في كل عمود؟', 'What goes in each column?')}</summary>
       <div class="small" style="line-height:1.8;margin-top:8px">
         <p style="margin:0 0 6px">${L('لازم: code و name و hire_date. الباقي اختياري وتقدر تكمله بعدين من ملف الزميل. سطر EXAMPLE في القالب مبيتضافش.', 'Needed: code, name and hire_date. Everything else is optional and can be filled later on the person\'s file. The EXAMPLE row in the template is never added.')}</p>
-        <div><b>role</b>: ${['employee', 'sales', 'sales_manager', 'account_manager'].map(r => `<code>${r}</code> (${esc(t('role_' + r))})`).join(', ')}</div>
+        <div><b>role</b>: ${roleKeys().filter(r => !['hr', 'finance', 'admin', 'legal', 'ceo'].includes(r)).map(r => `<code>${esc(r)}</code> (${esc(roleName(r))})`).join(', ')}</div>
         <div><b>department</b>: ${esc(App._deps || '') || L('ضيف الإدارات الأول', 'add the departments first')}</div>
         <div><b>schedule</b>: ${Object.entries(App.schedules || {}).map(([k, v]) => `<code>${esc(k)}</code> (${esc(L(v.label_ar, v.label))})`).join(', ')}</div>
         <div><b>contract_type</b>: <code>full_time</code>, <code>part_time</code>, <code>temporary</code> · <b>gender</b>: <code>male</code>, <code>female</code> · <b>field_work</b>, <b>track_attendance</b>: <code>1</code> ${L('أو', 'or')} <code>0</code></div>

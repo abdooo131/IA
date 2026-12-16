@@ -53,7 +53,7 @@ function a_settingsSave(): array {
     if ($o['step_minutes'] < 1 || $o['step_minutes'] > 120 || $o['min_minutes'] < 0 || $o['min_minutes'] > 240 || $o['max_hours'] < 0 || $o['max_hours'] > 12 || $o['catchup_days'] < 1 || $o['catchup_days'] > 31) fail('bad_value');
     $v = $o;
   }
-  if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), ROLES))];
+  if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), allRoles()))];
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
   if ($k === 'commission' && $u['role'] !== 'ceo') $merged['clawback_months'] = (int) ((setting('commission') ?: [])['clawback_months'] ?? 0); // the clawback is a CEO decision (a_clawbackSetting)
   if ($k === 'attendance') { // the go live date decides from when absence counts: a CEO decision, a real date or empty

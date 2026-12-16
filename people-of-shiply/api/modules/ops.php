@@ -71,7 +71,7 @@ function probeDataFolder(string $baseUrl): array {
 
 /** The server check page: CEO or admin only. Never shows a config value. */
 function a_serverCheck(): array {
-  $u = requireUser(); need(in_array($u['role'], ['ceo', 'admin'], true));
+  $u = requireUser(); need(hasRoleOr($u, 'audit.view', 'ceo', 'admin'));
   $scheme = !empty($_SERVER['HTTPS']) ? 'https' : 'http';
   $base = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(dirname(dirname((string) ($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/');
   if (cfg('app_url')) $base = (string) cfg('app_url');

@@ -261,10 +261,10 @@ function importCheck(array $u, array $rows): array {
       elseif (!isset($existingCodes[$mc]) && !in_array($mc, array_map('strtoupper', array_column(array_slice($rows, 1), (int) array_search('code', $head, true))), true)) $e('Unknown manager code: ' . $mc, 'كود المدير مش موجود: ' . $mc);
       else $row['_manager'] = $mc;
     }
-    $role = strtolower($r['role'] ?? '') ?: 'employee';
-    if (!in_array($role, ROLES, true)) $e('Unknown role: ' . $role . '. Use one of: ' . implode(', ', ROLES), 'دور مش موجود: ' . $role . '. اكتب واحد من: ' . implode('، ', ROLES));
+    $roleIn = trim((string) ($r['role'] ?? '')); $role = $roleIn === '' ? 'employee' : (roleFromText($roleIn) ?? strtolower($roleIn)); // a role key or its English or Arabic name
+    if (!in_array($role, allRoles(), true)) $e('Unknown role: ' . $roleIn . '. Use one of: ' . implode(', ', allRoles()), 'دور مش موجود: ' . $roleIn . '. اكتب واحد من: ' . implode('، ', allRoles()));
     elseif ($role === 'ceo' && $hasCeo) $e('A CEO account cannot be imported', 'حساب الرئيس التنفيذي مينفعش يتعمل باستيراد');
-    elseif (in_array($role, PRIVILEGED_ROLES, true) && !$isCeo && $hasCeo) $e('Only the CEO gives HR, finance or admin powers', 'صلاحيات الموارد البشرية والمالية ومسؤول النظام بيديها الرئيس التنفيذي بس');
+    elseif (isPrivilegedRole($role) && !$isCeo && $hasCeo) $e('Only the CEO gives HR, finance, admin or other roles with these powers', 'صلاحيات الموارد البشرية والمالية ومسؤول النظام والأدوار اللي ليها صلاحيات زيها بيديها الرئيس التنفيذي بس');
     else $row['role'] = $role;
     if (($r['email'] ?? '') !== '') {
       $em = strtolower($r['email']);

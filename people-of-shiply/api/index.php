@@ -14,7 +14,7 @@ $ROUTES = [
   'crmReport' => ['a_crmReport', true, false], 'leadImport' => ['a_leadImport', true, true], 'client' => ['a_client', true, false], 'clientNote' => ['a_clientNote', true, true],
   'speakupSend' => ['a_speakupSend', true, true], 'speakupMine' => ['a_speakupMine', true, false], 'speakupFollow' => ['a_speakupFollow', true, true],
   'speakupReply' => ['a_speakupReply', true, true], 'speakupInbox' => ['a_speakupInbox', true, false], 'speakupAct' => ['a_speakupAct', true, true], 'speakupSetting' => ['a_speakupSetting', true, true],
-  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true], 'personPerms' => ['a_personPerms', true, true],
+  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true], 'roleAdd' => ['a_roleAdd', true, true], 'roleEdit' => ['a_roleEdit', true, true], 'roleDelete' => ['a_roleDelete', true, true], 'personPerms' => ['a_personPerms', true, true],
   'load' => ['a_load', false, false], 'login' => ['a_login', false, true], 'activate' => ['a_activate', false, true], 'logout' => ['a_logout', true, true],
   'changePin' => ['a_changePin', true, true], 'setLang' => ['a_setLang', true, true], 'home' => ['a_home', true, false],
   'employees' => ['a_employees', true, false], 'employee' => ['a_employee', true, false], 'employeeSave' => ['a_employeeSave', true, true],
