@@ -135,6 +135,7 @@ function pushEncrypt(string $plain, string $uaPublic, string $auth, $asKey = nul
 function pushSendRaw(array $sub, string $payload, array $keys, int $ttl = PUSH_TTL, string $urgency = 'normal', ?string $topic = null): array {
   $uaPublic = b64uDecode((string) $sub['p256dh']); $auth = b64uDecode((string) $sub['auth']);
   if ($uaPublic === false || $auth === false) return ['status' => 400, 'error' => 'bad_keys'];
+  if (str_starts_with((string) $sub['endpoint'], 'https://') && !pushHostOk((string) $sub['endpoint'])) return ['status' => 410, 'error' => 'bad_endpoint']; // gone: removed
   $body = pushEncrypt($payload, $uaPublic, $auth);
   $headers = ['Content-Type: application/octet-stream', 'Content-Encoding: aes128gcm', 'TTL: ' . $ttl, 'Urgency: ' . $urgency,
     'Authorization: vapid t=' . vapidJwt($sub['endpoint'], $keys) . ', k=' . $keys['public']];
@@ -224,12 +225,21 @@ function pushFlush(int $max = 40, float $budget = 15.0, bool $detach = false): a
 }
 
 /* ---------- routes ---------- */
+/** Only the browsers' real push services (Chrome and Android, Firefox, Safari and iPhone, Edge), plus any host in config 'push_hosts'.
+    Anything else could make the server send requests into its own network. */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'android.googleapis.com', 'push.services.mozilla.com', 'push.apple.com', 'notify.windows.com'];
+function pushHostOk(string $endpoint): bool {
+  $host = strtolower((string) parse_url($endpoint, PHP_URL_HOST));
+  if ($host === '' || !preg_match('/^[a-z0-9.-]+$/', $host)) return false;
+  foreach (array_merge(PUSH_HOSTS, array_map('strtolower', (array) cfg('push_hosts', []))) as $h) if ($host === $h || str_ends_with($host, '.' . $h)) return true;
+  return false;
+}
 function pushValidSub(): array {
   $endpoint = trim((string) arg('endpoint', ''));
   $p = (string) arg('p256dh', ''); $a = (string) arg('auth', '');
   if (strlen($endpoint) > 1000 || !preg_match('~^https://[A-Za-z0-9.\-]+(:\d+)?/\S+$~', $endpoint)) fail('bad_endpoint');
   $host = strtolower((string) parse_url($endpoint, PHP_URL_HOST));
-  if ($host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) || !str_contains($host, '.')) fail('bad_endpoint'); // only public push services
+  if ($host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP) || !str_contains($host, '.') || !pushHostOk($endpoint)) fail('bad_endpoint'); // only public push services
   $raw = strlen($p) <= 120 ? b64uDecode($p) : false; $sec = strlen($a) <= 40 ? b64uDecode($a) : false;
   if ($raw === false || strlen($raw) !== 65 || $raw[0] !== "\x04" || $sec === false || strlen($sec) !== 16) fail('bad_keys');
   try { ecPublicFromRaw($raw); } catch (Throwable $e) { fail('bad_keys'); }

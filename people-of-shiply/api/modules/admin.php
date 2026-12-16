@@ -47,6 +47,7 @@ function a_settingsSave(): array {
   }
   if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), ROLES))];
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
+  if ($k === 'commission' && $u['role'] !== 'ceo') $merged['clawback_months'] = (int) ((setting('commission') ?: [])['clawback_months'] ?? 0); // the clawback is a CEO decision (a_clawbackSetting)
   if ($k === 'attendance') { // the go live date decides from when absence counts: a CEO decision, a real date or empty
     $gl = $merged['go_live'] ?? null; if ($gl === '') $gl = $merged['go_live'] = null;
     if ($gl !== null && !preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $gl)) fail('bad_date');

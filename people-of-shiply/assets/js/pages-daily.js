@@ -35,6 +35,7 @@ Object.assign(ATT_FLAGS, {
   shared_device: ['نفس الموبايل لأكتر من زميل النهارده', 'Same phone used by two people today', 'bad'],
   sent_late: ['اتسجل من غير نت واتبعت بعدين', 'Recorded offline, sent later', 'info'],
   very_late: ['اتبعت متأخر جدا', 'Sent very late', 'warn'],
+  online_meanwhile: ['كان شغال على التطبيق بعد الوقت ده، فالنت كان موجود', 'Used the app after that time, so the phone was online', 'bad'],
 });
 const WD = n => t('wd_' + n);
 const wdList = days => (days || []).map(WD).join(L(' و', ' and ')) || L('مفيش', 'none');
