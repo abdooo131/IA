@@ -50,6 +50,7 @@ $ROUTES = [
   'reports' => ['a_reports', true, false], 'reportsCsv' => ['a_reportsCsv', true, false],
   'papers' => ['a_papers', true, false], 'papersBoard' => ['a_papersBoard', true, false], 'paperUpload' => ['a_paperUpload', true, true],
   'paperFile' => ['a_paperFile', true, false], 'paperCheck' => ['a_paperCheck', true, true], 'paperReceive' => ['a_paperReceive', true, true],
+  'paperTypes' => ['a_paperTypes', true, false], 'paperTypesSave' => ['a_paperTypesSave', true, true],
   'warningCancel' => ['a_warningCancel', true, true], 'myMonth' => ['a_myMonth', true, false], 'payPlanSave' => ['a_payPlanSave', true, true],
   'cases' => ['a_cases', true, false], 'case' => ['a_case', true, false], 'caseOpen' => ['a_caseOpen', true, true], 'caseRespond' => ['a_caseRespond', true, true],
   'caseDecide' => ['a_caseDecide', true, true], 'caseAppeal' => ['a_caseAppeal', true, true], 'caseAppealDecide' => ['a_caseAppealDecide', true, true],
