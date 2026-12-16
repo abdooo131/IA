@@ -152,6 +152,7 @@ function a_contractRenew(): array {
   $u = requireUser(); need(isHR($u) && can($u, 'docs.issue'));
   $e = employeeRow((int) arg('employee_id'));
   if ((int) $e['id'] === (int) $u['id'] && $u['role'] !== 'ceo') fail('not_self', 403);
+  if ($e['role'] === 'ceo' && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $new = hpDate('new_end');
   $old = (string) ($e['contract_end'] ?? '');
   if ($new <= max($old, today())) fail('bad_date');
@@ -693,6 +694,7 @@ function a_settlementSave(): array {
   $u = requireUser(); need(can($u, 'pay.view'));
   $e = employeeRow((int) arg('employee_id'));
   if ((int) $e['id'] === (int) $u['id']) fail('not_self', 403);
+  if ($e['role'] === 'ceo' && $u['role'] !== 'ceo') fail('ceo_only', 403);
   $ended = str('ended_by', 20); if (!in_array($ended, ['employee', 'company', 'mutual', 'probation', 'contract_end'], true)) $ended = 'employee';
   $calc = settlementCalc($e, hpDate('last_day', false), $ended, hpDate('notice_given_on', false));
   $keep = $calc; unset($keep['employee']); $keep['saved_at'] = now(); $keep['saved_by'] = $u['id'];

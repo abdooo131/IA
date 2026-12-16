@@ -12,6 +12,7 @@ function speakupHandler(array $u): bool {
   return $u['role'] === 'hr' && (setting('speakup')['hr_sees'] ?? false);
 }
 function speakupVisible(array $u, array $r): bool {
+  if (in_array((int) $r['id'], speakupHeld()['r'], true)) return false; // an anonymous report waits for the daily digest
   if ($u['role'] === 'ceo') return true;
   return speakupHandler($u) && !(int) $r['ceo_only'];
 }
@@ -20,6 +21,10 @@ function speakupAudit(string $action, string $ref): void {
   return; // anonymous actions write nothing to the shared audit trail: a row's position next to sign in rows could unmask the sender
   insert('audit', ['at' => date('Y-m-d') . ' 00:00:00', 'actor_id' => null, 'action' => $action, 'target' => $ref, 'detail' => null, 'ip' => '']);
 }
+/** Anonymous reports and replies stay out of the handlers' inbox until the daily digest: if they showed up the moment they
+    were sent, a handler could watch the inbox and match the time with who was signed in (audit log). The reporter sees them at once. */
+function speakupHeld(): array { $h = setting('speakup_held', []); return ['r' => array_map('intval', (array) ($h['r'] ?? [])), 'm' => array_map('intval', (array) ($h['m'] ?? []))]; }
+function speakupHold(string $kind, int $id): void { $h = speakupHeld(); $h[$kind][] = $id; setSetting('speakup_held', $h); }
 function speakupOut(array $r, bool $handler): array {
   // handlers see the reference only: a running number could put reports in order against sign ins
   $out = ['id' => $handler ? $r['ref'] : (int) $r['id'], 'ref' => $r['ref'], 'kind' => $r['kind'], 'about' => $r['about'], 'body' => $r['body'], 'happened' => $r['happened'],
@@ -27,7 +32,7 @@ function speakupOut(array $r, bool $handler): array {
     'created_at' => substr((string) $r['created_at'], 0, 10), 'updated_at' => $r['updated_at']];
   if ($handler && $r['reporter_id'] !== null) $out['reporter'] = one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$r['reporter_id']]);
   $out['messages'] = all("SELECT m.who, m.body, substr(m.at, 1, 16) AS at, CASE WHEN m.who = 'handler' THEN COALESCE(e.name, '') ELSE '' END AS author
-    FROM speakup_messages m LEFT JOIN employees e ON e.id = m.author_id WHERE m.report_id = ? ORDER BY m.id", [$r['id']]);
+    FROM speakup_messages m LEFT JOIN employees e ON e.id = m.author_id WHERE m.report_id = ?" . ($handler && ($held = speakupHeld()['m']) ? ' AND m.id NOT IN (' . implode(',', $held) . ')' : '') . " ORDER BY m.id", [$r['id']]);
   return $out;
 }
 function speakupNotifyHandlers(array $r, string $title): void {
@@ -57,6 +62,7 @@ function a_speakupSend(): array {
     'kind' => $kind, 'about' => str('about', 300), 'body' => $body, 'happened' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) ? $d : null,
     'ceo_only' => arg('ceo_only') ? 1 : 0, 'status' => 'new', 'created_at' => $anon ? date('Y-m-d') . ' 00:00:00' : now(), 'updated_at' => $anon ? date('Y-m-d') . ' 00:00:00' : now()]);
   $r = one('SELECT * FROM speakup_reports WHERE id = ?', [$id]);
+  if ($anon) speakupHold('r', $id);
   speakupAudit('speakup_received', $ref);
   speakupNotifyHandlers($r, tx('Speak up: a new concern was raised', 'اتكلم بأمان: في بلاغ جديد'));
   return ['ref' => $ref, 'key' => $key];
@@ -85,7 +91,8 @@ function a_speakupReply(): array {
   if (arg('key') !== null) $r = speakupByKey();
   else { $r = one('SELECT * FROM speakup_reports WHERE id = ?', [(int) arg('id')]); if (!$r || (int) $r['reporter_id'] !== (int) $u['id']) fail('not_allowed', 403); }
   $body = str('body', 4000); if ($body === '') fail('missing_body');
-  insert('speakup_messages', ['report_id' => $r['id'], 'who' => 'reporter', 'author_id' => null, 'body' => $body, 'at' => $r['reporter_id'] === null ? date('Y-m-d') . ' 00:00:00' : now()]);
+  $mid = insert('speakup_messages', ['report_id' => $r['id'], 'who' => 'reporter', 'author_id' => null, 'body' => $body, 'at' => $r['reporter_id'] === null ? date('Y-m-d') . ' 00:00:00' : now()]);
+  if ($r['reporter_id'] === null) speakupHold('m', $mid);
   update('speakup_reports', (int) $r['id'], ['updated_at' => $r['reporter_id'] === null ? date('Y-m-d') . ' 00:00:00' : now()]);
   speakupNotifyHandlers($r, tx('Speak up: the reporter added information', 'اتكلم بأمان: صاحب البلاغ ضاف معلومات'));
   return ['report' => speakupOut(one('SELECT * FROM speakup_reports WHERE id = ?', [$r['id']]), false)];
@@ -119,10 +126,11 @@ function a_speakupAct(): array {
 function speakupDigest(bool $force = false): void {
   $p = setting('speakup_pending', []);
   $n = (int) ($p['all'] ?? 0) + (int) ($p['ceo_only'] ?? 0);
-  if (!$n) return;
+  if (!$n && !array_filter(speakupHeld())) return;
   $hour = (int) (setting('speakup')['digest_hour'] ?? 17);
   if (!$force && ((int) date('G') < $hour || setting('speakup_digest_day') === today())) return;
   setSetting('speakup_pending', []);
+  setSetting('speakup_held', []); // what waited is shown in the inbox from now on
   setSetting('speakup_digest_day', today());
   $hrSees = (bool) (setting('speakup')['hr_sees'] ?? false);
   foreach (all("SELECT id, role FROM employees WHERE role IN ('ceo','hr') AND status != 'left'") as $h) {

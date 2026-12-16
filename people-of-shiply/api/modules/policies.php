@@ -210,7 +210,7 @@ function a_policyPublish(): array {
   $u = requireUser(); need(can($u, 'policies.publish'));
   $p = policyRow((int) arg('id')); $id = (int) $p['id'];
   if (policyIsRules($p)) { // published from the rules in Settings
-    $rp = setting('rules_policy') ?: []; $rp['published'] = true; setSetting('rules_policy', $rp);
+    rulesPublished(true);
     syncRulesPolicyText(); keepPolicyVersion($id); update('policies', $id, ['status' => 'published']);
     policyEvent($id, 'published', null, (int) val('SELECT version FROM policies WHERE id = ?', [$id])); audit('policy_published', $p['title'], ['id' => $id]);
     return ['version' => (int) val('SELECT version FROM policies WHERE id = ?', [$id])];
@@ -246,13 +246,20 @@ function a_policyHide(): array {
   $u = requireUser();
   $p = policyRow((int) arg('id')); $id = (int) $p['id']; $hide = (bool) arg('hidden', 1);
   $everShown = !empty($p['published_at']) && (policyStatus($p) === 'published' || ($p['status'] ?? '') === 'hidden');
-  need($everShown ? can($u, 'policies.publish') : can($u, 'policies.manage'));
+  // the Work rules carry the penalties regulation: showing or hiding them is always a publish decision
+  need($everShown || policyIsRules($p) ? can($u, 'policies.publish') : can($u, 'policies.manage'));
   $name = $p['title'] ?: $p['title_ar'];
-  if (policyIsRules($p)) { $rp = setting('rules_policy') ?: []; $rp['published'] = !$hide; setSetting('rules_policy', $rp); syncRulesPolicyText(); }
-  if ($hide) update('policies', $id, ['status' => 'hidden', 'active' => 0]);
+  if (policyIsRules($p)) { rulesPublished(!$hide); syncRulesPolicyText(); update('policies', $id, ['status' => $hide ? 'hidden' : 'published']); }
+  elseif ($hide) update('policies', $id, ['status' => 'hidden', 'active' => 0]);
   else update('policies', $id, $everShown ? ['status' => 'published', 'active' => 1] : ['status' => 'draft', 'active' => 0]);
   policyEvent($id, $hide ? 'hidden' : 'unhidden'); audit($hide ? 'policy_hidden' : 'policy_unhidden', $name, ['id' => $id]);
   return ['state' => policyStatus(policyRow($id))];
+}
+/** Publish or hide the Work rules setting, keeping the day they were first published (penalties never reach back before it), as Settings does. */
+function rulesPublished(bool $on): void {
+  $rp = setting('rules_policy') ?: [];
+  $rp['published_on'] = $on ? (!empty($rp['published']) && !empty($rp['published_on']) ? $rp['published_on'] : today()) : null;
+  $rp['published'] = $on; setSetting('rules_policy', $rp);
 }
 /** Throw away a pending revision (the published text stays as it is). */
 function a_policyDiscard(): array {

@@ -46,6 +46,8 @@ function trustFlags(array $u, float $lat, float $lng, int $acc, int $ts, bool $o
   if ($offline) {
     $f[] = 'sent_late';
     if (time() - $ts > 60 * (int) (setting('attendance')['offline_very_late_min'] ?? 120)) $f[] = 'very_late';
+    // the person did something in the app after the time they say they had no signal: the phone was online, so the time is doubtful
+    if (val('SELECT COUNT(*) FROM audit WHERE actor_id = ? AND at > ? AND at < ?', [$u['id'], date('Y-m-d H:i:s', $ts + 60), date('Y-m-d H:i:s', time() - 120)])) $f[] = 'online_meanwhile';
   }
   return $f;
 }
@@ -407,6 +409,7 @@ function a_pulse(): array {
   if (function_exists('papersOf')) foreach ($staff as $e) foreach (papersOf($e) as $p) if (in_array($p['scan'], ['missing', 'rejected'], true)) { $papersMissing++; break; }
   $soon = date('Y-m-d', strtotime('+60 days'));
   $run = one('SELECT month, status, totals FROM payroll_runs ORDER BY month DESC LIMIT 1');
+  $sales = can($u, 'crm.all') || hasRole($u, 'ceo');
   $leads = one("SELECT COUNT(*) AS n, SUM(CASE WHEN monthly_volume > 0 AND revenue_per_shipment > 0 THEN monthly_volume * revenue_per_shipment ELSE 0 END) AS rev FROM leads WHERE stage NOT IN ('won','lost')");
   $pushPeople = function_exists('pushReady') ? (int) val("SELECT COUNT(DISTINCT s.employee_id) FROM push_subscriptions s JOIN employees e ON e.id = s.employee_id WHERE e.status != 'left'") : 0;
   $hasCol = fn(string $t, string $c) => in_array($c, isMysql() ? array_column(all("SHOW COLUMNS FROM $t"), 'Field') : array_column(all("PRAGMA table_info($t)"), 'name'), true);
@@ -420,10 +423,10 @@ function a_pulse(): array {
     'contracts_expiring' => $hasCol('employees', 'contract_end') ? (int) val("SELECT COUNT(*) FROM employees WHERE status != 'left' AND contract_end IS NOT NULL AND contract_end != '' AND contract_end <= ?", [$soon]) : 0,
     'payroll' => $run ? ['month' => $run['month'], 'status' => $run['status'], 'net' => hasRole($u, 'ceo') || can($u, 'pay.view') ? (float) ((json_decode((string) $run['totals'], true) ?: [])['net'] ?? 0) : null] : null,
     'payroll_due' => prevMonth($m), 'payroll_due_ready' => (bool) val('SELECT COUNT(*) FROM payroll_runs WHERE month = ?', [prevMonth($m)]),
-    'pipeline_leads' => (int) ($leads['n'] ?? 0), 'pipeline_revenue' => round((float) ($leads['rev'] ?? 0), 2),
+    'pipeline_leads' => $sales ? (int) ($leads['n'] ?? 0) : null, 'pipeline_revenue' => $sales ? round((float) ($leads['rev'] ?? 0), 2) : null, // sales numbers: the CEO and the sales manager only
     'alerts_on' => $pushPeople, 'alerts_ready' => function_exists('pushReady') && pushReady(),
     'flags_week' => count(a_attFlagsQuiet($u)),
-  ], 'can_pay' => can($u, 'pay.view'), 'can_sales' => can($u, 'crm.all') || hasRole($u, 'ceo')];
+  ], 'can_pay' => can($u, 'pay.view'), 'can_sales' => $sales];
 }
 
 /* ================= payroll check for the CEO ================= */

@@ -125,6 +125,8 @@ function pendingUser(): array {
 function twoStepSubject(): array { $u = me(); return $u ?: pendingUser(); }
 function a_twoStepBegin(): array {
   $e = twoStepSubject();
+  // between password and second step, an account that already has two step cannot set up a new app: that would skip the second step
+  if (!me() && !empty($e['totp_on'])) fail('two_step_on', 403);
   $secret = b32enc(random_bytes(20));
   $_SESSION['totp_new'] = ['uid' => (int) $e['id'], 'secret' => $secret, 't' => time()];
   return ['secret' => trim(chunk_split($secret, 4, ' ')), 'otpauth' => otpauthUrl($e, $secret)];
@@ -132,6 +134,7 @@ function a_twoStepBegin(): array {
 function newBackupCodes(): array { $out = []; for ($i = 0; $i < 10; $i++) $out[] = strtolower(substr(b32enc(random_bytes(5)), 0, 4) . '-' . substr(b32enc(random_bytes(5)), 0, 4)); return $out; }
 function a_twoStepConfirm(): array {
   $e = twoStepSubject();
+  if (!me() && !empty($e['totp_on'])) fail('two_step_on', 403);
   $n = $_SESSION['totp_new'] ?? null;
   if (!$n || $n['uid'] !== (int) $e['id'] || time() - $n['t'] > 900) fail('two_step_expired');
   $step = totpMatch($n['secret'], str('code', 12));
