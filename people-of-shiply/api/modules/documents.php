@@ -43,6 +43,18 @@ function nextDocNumber(string $prefix): string {
 }
 
 /** Issue a document for an employee from a template. Returns the new document id. */
+/** Documents keep one stored title; on the way out each row with a template key gets the template's name in the reader's language. */
+function docTitlesInLang(array $o, int $depth = 0): array {
+  static $map = null;
+  if ($depth > 6) return $o;
+  if ($map === null) { $map = []; try { foreach (all('SELECT tkey, title, title_ar FROM doc_templates') as $t) $map[$t['tkey']] = $t; } catch (Throwable $e) { } }
+  if (!$map) return $o;
+  if (isset($o['tkey'], $o['title']) && is_string($o['tkey']) && isset($map[$o['tkey']]) && !isset($o['body_en'])) {
+    $t = $map[$o['tkey']]; $o['title'] = readerLang() === 'ar' ? ($t['title_ar'] ?: $t['title']) : ($t['title'] ?: $t['title_ar']);
+  }
+  foreach ($o as $k => $v) if (is_array($v)) $o[$k] = docTitlesInLang($v, $depth + 1);
+  return $o;
+}
 function issueDocument(string $tkey, int $empId, array $extra = [], ?int $requestId = null, ?int $issuer = null, ?string $reuseNumber = null, int $revision = 1): int {
   $t = one('SELECT * FROM doc_templates WHERE tkey = ? AND active = 1', [$tkey]); if (!$t) fail('template_not_found', 404);
   $e = employeeRow($empId);
@@ -98,7 +110,7 @@ function a_document(): array {
   $u = requireUser();
   $d = docRow((int) arg('id')); need(canSeeDoc($u, $d));
   $e = one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$d['employee_id']]);
-  $names = fn($id) => $id ? val('SELECT COALESCE(name_ar, name) FROM employees WHERE id = ?', [$id]) : null;
+  $names = fn($id) => $id ? val('SELECT ' . nmSql('') . ' FROM employees WHERE id = ?', [$id]) : null;
   $d['issued_by_name'] = $names($d['issued_by']); $d['uploaded_by_name'] = $names($d['uploaded_by']); $d['verified_by_name'] = $names($d['verified_by']);
   $d['has_file'] = !empty($d['signed_file']); unset($d['signed_file']);
   $d['history'] = all('SELECT id, number, revision, status, issued_at FROM documents WHERE number = ? AND id != ? ORDER BY revision', [$d['number'], $d['id']]);

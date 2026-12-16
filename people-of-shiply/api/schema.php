@@ -77,6 +77,8 @@ function migrate(): void {
   addColumn('deals', 'next_action_at', 'VARCHAR(10)');
   addColumn('deals', 'next_reminded', 'VARCHAR(10)');                 // account manager who looks after the merchant
   addColumn('employees', 'job_key', 'VARCHAR(40)');
+  addColumn('announcements', 'title_ar', 'VARCHAR(300)');    // an announcement in both languages; each reader sees their own
+  addColumn('announcements', 'body_ar', 'TEXT');
   addColumn('employees', 'track_attendance', 'INT DEFAULT 1'); // 0: not expected to check in (CEO, people the system cannot follow)
   addColumn('policies', 'audience', 'TEXT');                  // who a policy is for; empty means everyone   // job title from the catalogue (sets the grade)
   addColumn('employees', 'schedule', 'VARCHAR(20)');  // ground, office or flex (settings > schedules)

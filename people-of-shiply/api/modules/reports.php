@@ -86,9 +86,9 @@ function rp_people(string $from, string $to): array {
     if ($present && !(int) $e['contract_signed']) $unsigned[] = $row($e, ['hire_date' => $e['hire_date']]);
   }
   usort($probation, fn($a, $b) => strcmp((string) $a['probation_end'], (string) $b['probation_end']));
-  $docs = all("SELECT d.id, d.number, d.title, d.status, d.issued_at, d.uploaded_at, e.id AS eid, e.code, e.name, e.name_ar FROM documents d JOIN employees e ON e.id = d.employee_id
+  $docs = all("SELECT d.id, d.number, d.title, d.tkey, d.status, d.issued_at, d.uploaded_at, e.id AS eid, e.code, e.name, e.name_ar FROM documents d JOIN employees e ON e.id = d.employee_id
     WHERE d.status IN ('waiting', 'uploaded', 'rejected') AND e.status != 'left' ORDER BY d.issued_at");
-  $docs = array_map(fn($d) => ['id' => (int) $d['id'], 'number' => $d['number'], 'title' => $d['title'], 'status' => $d['status'], 'issued_at' => $d['issued_at'],
+  $docs = array_map(fn($d) => ['id' => (int) $d['id'], 'number' => $d['number'], 'title' => $d['title'], 'tkey' => $d['tkey'], 'status' => $d['status'], 'issued_at' => $d['issued_at'],
     'days' => $d['issued_at'] ? max(0, daysBetween(substr($d['issued_at'], 0, 10), today())) : null,
     'employee' => ['id' => (int) $d['eid'], 'code' => $d['code'], 'name' => $d['name'], 'name_ar' => $d['name_ar']]], $docs);
   // personal papers file (scan uploaded and checked, hard copy received and numbered by HR, dates that expire)

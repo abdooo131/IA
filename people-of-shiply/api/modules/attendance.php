@@ -255,7 +255,8 @@ function attendanceReminders(): void {
       if ($nowTs >= $start + 60 * $cfg['remind_after_min'] && $nowTs < $end && $mark((int) $e['id'], 'late' . $sfx)) notify((int) $e['id'], tx('You have not checked in yet', 'لسه مسجلتش حضورك'), tx('Check in when you arrive; it will show as late.', 'سجل أول ما توصل، هيتسجل متأخر'), '#/attendance');
       if ($nowTs >= $start + 60 * $cfg['final_remind_min'] && $nowTs < $end && $mark((int) $e['id'], 'final' . $sfx)) {
         notify((int) $e['id'], tx('Last reminder: please check in', 'تذكير أخير: سجل حضورك'), tx('If something stopped you, tell your manager. We hope all is well.', 'لو في حاجة منعتك، قول لمديرك. نتمنى تكون بخير'), '#/attendance');
-        if ($e['manager_id']) notify((int) $e['manager_id'], tx('Not checked in yet: ' . nameEn($e), 'لسه مسجلش حضور: ' . nameAr($e)), tx('Maybe check in on them and make sure all is well.', 'اطمن عليه وشوف لو كله تمام'), '#/team');
+        // the line manager is told, except the CEO: a daily line per person is noise there (Home and company attendance show who is in)
+        if ($e['manager_id'] && val('SELECT role FROM employees WHERE id = ?', [$e['manager_id']]) !== 'ceo') notify((int) $e['manager_id'], tx('Not checked in yet: ' . nameEn($e), 'لسه مسجلش حضور: ' . nameAr($e)), tx('Maybe check in on them and make sure all is well.', 'اطمن عليه وشوف لو كله تمام'), '#/team');
       }
     } elseif ($r['check_in'] && !$r['check_out'] && $nowTs >= $end + 60 * $cfg['checkout_remind_min'] && $mark((int) $e['id'], 'out' . $sfx)) {
       notify((int) $e['id'], tx('Remember to check out', 'متنساش تسجل انصرافك'), tx('Thank you for today.', 'شكرا على مجهودك النهارده'), '#/attendance');

@@ -513,3 +513,10 @@ body.lead-dragging,body.lead-dragging *{cursor:grabbing!important;user-select:no
 .punch .note{text-align:start}
 .grid>*,.stack>*{min-width:0}
 @media(max-width:600px){.li{flex-wrap:wrap}}
+
+/* For you to do on a phone: the due date sits under the title, so the title keeps the full width */
+@media(max-width:620px){.li.td{flex-wrap:wrap;row-gap:4px}.li.td>.grow{flex:1 1 calc(100% - 46px)}.li.td>.chip{margin-inline-start:42px}}
+/* quick request tiles: two a row on a phone, so all eight fit on one screen */
+@media(max-width:620px){.rtiles{grid-template-columns:1fr 1fr;gap:8px}.rtile{padding:11px;gap:6px}}
+/* an employee code or a date in a table never breaks in the middle (S-005, not S- / 005) */
+.tbl td .num,.tbl td.num{white-space:nowrap}

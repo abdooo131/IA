@@ -234,6 +234,7 @@ function a_policyPublish(): array {
   audit('policy_published', $name, ['id' => $id, 'version' => $version, 'new_text' => $bodyChanged, 'reviewed' => $reviewed]);
   $link = '#/hub/policy/' . $id;
   foreach (policyPeople($np) as $e) {
+    if ((int) $e['id'] === (int) $u['id']) continue; // the person who just published it needs no notice (it waits in their own to do list)
     $new = !in_array((int) $e['id'], $before, true);
     if ($new && !$before) notify((int) $e['id'], 'New policy for you: ' . $name . '||سياسة جديدة تخصك: ' . ($np['title_ar'] ?: $name), 'Take your time to read it, then agree.||اقراها على مهلك ووافق عليها', $link);
     elseif ($bodyChanged) notify((int) $e['id'], 'Policy updated: ' . $name . '||تحديث سياسة تخصك: ' . ($np['title_ar'] ?: $name), 'Some things changed. Read the new version and agree.||اتعدلت حاجات فيها. اقراها على مهلك ووافق عليها', $link);

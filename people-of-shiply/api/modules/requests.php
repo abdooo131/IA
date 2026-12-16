@@ -239,7 +239,9 @@ function createRequest(string $type, int $empId, array $data, ?int $by = null): 
 }
 function notifyStep(int $id, string $step, string $type, array $emp): void {
   $title = tx('A request is waiting for you: ' . typeLabelEn($type) . ' · ' . nameEn($emp), 'طلب محتاج موافقتك: ' . typeLabelAr($type) . ' · ' . nameAr($emp));
-  $body = tx('Please have a look when you can; a quick answer helps your colleague plan.', 'بص عليه أول ما تقدر، الرد السريع بيساعد زميلك يخطط');
+  $body = $type === 'payroll'
+    ? tx('Finance prepared the payroll. Open it, check what changed from last month, then approve or send it back with a note.', 'المالية جهزت المرتبات. افتحها وشوف إيه اللي اتغير عن الشهر اللي فات، وبعدين وافق أو رجعها بملاحظة.')
+    : tx('Please have a look when you can; a quick answer helps your colleague plan.', 'بص عليه أول ما تقدر، الرد السريع بيساعد زميلك يخطط');
   if (str_starts_with($step, 'manager:')) notify((int) substr($step, 8), $title, $body, '#/approvals');
   else notifyRole($step, $title, $body, '#/approvals');
   notifyDelegates($step, (int) $emp['id'], $title, '#/approvals');
@@ -271,7 +273,7 @@ function a_requests(): array {
   $rows = all("SELECT * FROM requests WHERE employee_id = ? AND type != 'probation' ORDER BY id DESC LIMIT 100", [$u['id']]);
   foreach ($rows as &$r) {
     if ($r['status'] === 'pending') { $r['waiting_on'] = waitingOn($r); $r['waiting_since'] = $r['step_at'] ?: $r['updated_at']; }
-    $r['data'] = json_decode($r['data'], true); $r['chain'] = json_decode($r['chain'], true); $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
+    $r['data'] = json_decode($r['data'], true); $r['chain'] = json_decode($r['chain'], true); $r['actions'] = all('SELECT a.*, ' . nmSql('e') . ' AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
     $r['files'] = requestFilesOf((int) $r['id']);
   }
   return ['requests' => $rows, 'balance' => leaveBalance($u)];
@@ -281,7 +283,7 @@ function a_inbox(): array {
   $u = requireUser();
   $rows = inboxFor($u);
   foreach ($rows as &$r) {
-    $r['actions'] = all('SELECT a.*, COALESCE(e.name_ar, e.name) AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
+    $r['actions'] = all('SELECT a.*, ' . nmSql('e') . ' AS actor FROM request_actions a LEFT JOIN employees e ON e.id = a.actor_id WHERE a.request_id = ? ORDER BY a.id', [$r['id']]);
     if ($r['type'] === 'leave') { $emp = employeeRow((int) $r['employee_id']); $r['balance'] = leaveBalance($emp); }
     $r['files'] = requestFilesOf((int) $r['id']); $r['waiting_since'] = $r['step_at'] ?: $r['updated_at'];
     if (!empty($r['via']['on_behalf'])) $r['on_behalf'] = one('SELECT id, name, name_ar FROM employees WHERE id = ?', [$r['via']['on_behalf']]);
@@ -329,7 +331,9 @@ function a_requestAct(): array {
   update('requests', (int) $r['id'], ['status' => 'approved', 'step' => $next, 'updated_at' => now(), 'data' => json_encode($data, JSON_UNESCAPED_UNICODE)]);
   audit('request_approved', $r['type'] . '#' . $r['id']);
   applyRequest($r['type'], $data, $emp, (int) $r['id']);
-  if ($r['type'] !== 'probation') notify((int) $r['employee_id'], tx('Good news: your request was approved: ' . typeLabelEn($r['type']), 'خبر حلو: طلبك اتوافق عليه: ' . typeLabelAr($r['type'])), '', '#/requests', 'request');
+  // the payroll and probation steps send their own notices; a leave approval says which days
+  $okBody = $r['type'] === 'leave' && !empty($data['from']) ? tx('From ' . $data['from'] . ' to ' . ($data['to'] ?? $data['from']) . '. Enjoy your time off.', 'من ' . $data['from'] . ' لحد ' . ($data['to'] ?? $data['from']) . '. استمتع بوقتك.') : '';
+  if (!in_array($r['type'], ['probation', 'payroll'], true)) notify((int) $r['employee_id'], tx('Good news: your request was approved: ' . typeLabelEn($r['type']), 'خبر حلو: طلبك اتوافق عليه: ' . typeLabelAr($r['type'])), $okBody, '#/requests', 'request');
   return ['status' => 'approved'];
 }
 

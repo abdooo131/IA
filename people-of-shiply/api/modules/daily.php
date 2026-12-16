@@ -341,16 +341,24 @@ function todoFor(array $u): array {
     $add('approval', tx(typeLabelEn($r['type']) . ' · ' . nameEn($r), typeLabelAr($r['type']) . ' · ' . nameAr($r)), $due, '#/approvals', 2, tx('Waiting since ' . $since, 'مستني من ' . $since));
   }
   foreach (all("SELECT id, number, title, response_due FROM cases WHERE employee_id = ? AND status = 'awaiting_response' AND (response IS NULL OR response = '')", [$u['id']]) as $c)
-    $add('case_reply', tx('Write your side on ' . $c['number'], 'اكتب ردك في ' . $c['number']), $c['response_due'], '#/cases/' . $c['id'], 1, $c['title']);
+    $add('case_reply', tx('Write your side on ' . $c['number'], 'اكتب ردك في ' . $c['number']), $c['response_due'], '#/cases/' . $c['id'], 1, caseTitleTx((string) $c['title']));
   foreach (all("SELECT id, number, title, appeal_due FROM cases WHERE employee_id = ? AND status = 'decided' AND appeal_due >= ? AND decision != 'no_action'", [$u['id'], $t]) as $c)
-    $add('case_appeal', tx('You can appeal ' . $c['number'] . ' if you disagree', 'تقدر تتظلم في ' . $c['number'] . ' لو مش موافق'), $c['appeal_due'], '#/cases/' . $c['id'], 6, $c['title']);
+    $add('case_appeal', tx('You can appeal ' . $c['number'] . ' if you disagree', 'تقدر تتظلم في ' . $c['number'] . ' لو مش موافق'), $c['appeal_due'], '#/cases/' . $c['id'], 6, caseTitleTx((string) $c['title']));
   if (function_exists('pendingPolicies')) foreach (pendingPolicies($u) as $p)
     $add('policy', tx('Read and agree: ' . ($p['title'] ?: $p['title_ar']), 'اقرا ووافق: ' . ($p['title_ar'] ?: $p['title'])), null, '#/hub/policy/' . $p['id'], 4);
-  foreach (all("SELECT id, number, title, status, issued_at FROM documents WHERE employee_id = ? AND status IN ('waiting','rejected')", [$u['id']]) as $d)
-    $add('sign', tx('Sign and hand in: ' . $d['title'], 'وقع وسلم: ' . $d['title']), date('Y-m-d', strtotime(substr((string) $d['issued_at'], 0, 10) . ' +7 days')), '#/documents/' . $d['id'], 3, $d['number']);
-  if (function_exists('papersOf')) foreach (papersOf($u) as $p) {
-    if (in_array($p['scan'], ['missing', 'rejected'], true)) $add('paper', tx(($p['scan'] === 'rejected' ? 'Upload again: ' : 'Upload: ') . $p['label'], ($p['scan'] === 'rejected' ? 'ارفع تاني: ' : 'ارفع: ') . $p['label_ar']), null, '#/papers', $p['scan'] === 'rejected' ? 3 : 6, (string) ($p['reject_reason'] ?? ''));
-    elseif (!empty($p['expired']) || !empty($p['expires_soon'])) $add('paper', tx('Renew: ' . $p['label'], 'جدد: ' . $p['label_ar']), $p['fields']['expiry_date'] ?? null, '#/papers', 3);
+  foreach (all("SELECT d.id, d.number, d.title, d.status, d.issued_at, t.title AS t_en, t.title_ar AS t_ar FROM documents d LEFT JOIN doc_templates t ON t.tkey = d.tkey WHERE d.employee_id = ? AND d.status IN ('waiting','rejected')", [$u['id']]) as $d)
+    $add('sign', tx('Sign and hand in: ' . ($d['t_en'] ?: $d['title']), 'وقع وسلم: ' . ($d['t_ar'] ?: $d['title'])), date('Y-m-d', strtotime(substr((string) $d['issued_at'], 0, 10) . ' +7 days')), '#/documents/' . $d['id'], 3, $d['number']);
+  if (function_exists('papersOf')) {
+    $missing = [];
+    foreach (papersOf($u) as $p) {
+      if ($p['scan'] === 'missing') $missing[] = $p;
+      elseif ($p['scan'] === 'rejected') $add('paper', tx('Upload again: ' . $p['label'], 'ارفع تاني: ' . $p['label_ar']), null, '#/papers', 3, (string) ($p['reject_reason'] ?? ''));
+      elseif (!empty($p['expired']) || !empty($p['expires_soon'])) $add('paper', tx('Renew: ' . $p['label'], 'جدد: ' . $p['label_ar']), $p['fields']['expiry_date'] ?? null, '#/papers', 3);
+    }
+    // the papers still to upload are one task, not one line each
+    if (count($missing) === 1) $add('paper', tx('Upload: ' . $missing[0]['label'], 'ارفع: ' . $missing[0]['label_ar']), null, '#/papers', 6);
+    elseif ($missing) $add('paper', tx('Upload your papers: ' . count($missing) . ' still missing', 'ارفع ورقك: ناقص ' . count($missing)),
+      null, '#/papers', 6, tx(implode(', ', array_column($missing, 'label')), implode('، ', array_column($missing, 'label_ar'))));
   }
   // onboarding and offboarding tasks owned by this person's role (HR, admin, finance), their own, or their manager's
   $roleTasks = all("SELECT c.*, e.code, e.name, e.name_ar, e.manager_id FROM checklists c JOIN employees e ON e.id = c.employee_id WHERE c.done_at IS NULL AND e.status != 'left' ORDER BY c.due");

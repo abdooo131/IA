@@ -121,7 +121,8 @@ function a_paperUpload(): array {
   if ($old) update('employee_papers', (int) $old['id'], $row); else insert('employee_papers', $row + ['employee_id' => $e['id'], 'pkey' => $key]);
   audit('paper_uploaded', $e['code'], ['paper' => $key]);
   if ($id === (int) $u['id'])
-    foreach (all("SELECT id FROM employees WHERE role IN ('hr','ceo') AND status != 'left' AND id != ?", [$u['id']]) as $r)
+    // HR checks papers; the CEO is asked only for HR's own papers, or when there is no HR (each upload is not CEO news)
+    foreach (all("SELECT id FROM employees WHERE role = ? AND status != 'left' AND id != ?", [$u['role'] === 'hr' || !val("SELECT COUNT(*) FROM employees WHERE role = 'hr' AND status != 'left' AND id != ?", [$u['id']]) ? 'ceo' : 'hr', $u['id']]) as $r)
       notify((int) $r['id'], tx('Paper to check: ' . $type['label'], 'ورقة محتاجة مراجعة: ' . ($type['label_ar'] ?? $type['label'])), tx($e['code'] . ' · ' . nameEn($e), $e['code'] . ' · ' . nameAr($e)), '#/papers/emp/' . $e['id']);
   return ['papers' => papersOf($e)];
 }

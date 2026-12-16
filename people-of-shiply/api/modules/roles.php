@@ -26,14 +26,14 @@ const PERM_INFO = [
   'audit.view'      => ['Read the audit log', 'يقرا سجل العمليات', 'Company'],
 ];
 const ROLE_INFO = [
-  'employee'        => ['Team member', 'زميل', 'Everything about their own work: attendance, requests, pay, documents, policies.'],
-  'sales'           => ['Sales', 'مبيعات', 'Own leads, offers and contracts, own commission.'],
-  'account_manager' => ['Account manager', 'مدير حساب', 'Looks after signed merchants; own leads and deals.'],
-  'sales_manager'   => ['Sales manager', 'مدير مبيعات', 'The whole sales team: every lead and deal, price approvals.'],
-  'hr'              => ['HR', 'الموارد البشرية', 'People files, documents, policies, attendance for everyone.'],
-  'finance'         => ['Finance', 'المالية', 'Prepares payroll, sees pay and deals.'],
-  'admin'           => ['System admin', 'مسؤول النظام', 'Settings, sites and the audit log. Does not see pay.'],
-  'ceo'             => ['CEO', 'المدير التنفيذي', 'Everything, and the final approvals.'],
+  'employee'        => ['Team member', 'زميل', 'Everything about their own work: attendance, requests, pay, documents, policies.', 'كل حاجة تخص شغله: الحضور والطلبات والمرتب والمستندات والسياسات.'],
+  'sales'           => ['Sales', 'مبيعات', 'Own leads, offers and contracts, own commission.', 'عملاؤه المحتملين وعروضه وعقوده وعمولته.'],
+  'account_manager' => ['Account manager', 'مدير حساب', 'Looks after signed merchants; own leads and deals.', 'بيتابع التجار اللي مضوا، وعملاؤه وصفقاته.'],
+  'sales_manager'   => ['Sales manager', 'مدير مبيعات', 'The whole sales team: every lead and deal, price approvals.', 'فريق المبيعات كله: كل العملاء المحتملين والصفقات وموافقات الأسعار.'],
+  'hr'              => ['HR', 'الموارد البشرية', 'People files, documents, policies, attendance for everyone.', 'ملفات الزملاء والمستندات والسياسات وحضور الكل.'],
+  'finance'         => ['Finance', 'المالية', 'Prepares payroll, sees pay and deals.', 'بيجهز المرتبات وبيشوف المرتبات والصفقات.'],
+  'admin'           => ['System admin', 'مسؤول النظام', 'Settings, sites and the audit log. Does not see pay or discipline.', 'الإعدادات والأماكن وسجل العمليات. مبيشوفش المرتبات ولا الجزاءات.'],
+  'ceo'             => ['CEO', 'المدير التنفيذي', 'Everything, and the final approvals.', 'كل حاجة، والموافقات النهائية.'],
 ];
 /** Rules written in the code that no setting can turn off. Shown on the page so everyone knows them. */
 const FIXED_RULES = [
@@ -59,7 +59,7 @@ function a_roles(): array {
   }
   $people = all("SELECT id, code, name, name_ar, title, role FROM employees WHERE status != 'left' ORDER BY code");
   $roles = [];
-  foreach (ROLES as $r) $roles[] = ['key' => $r, 'label' => ROLE_INFO[$r][0], 'label_ar' => ROLE_INFO[$r][1], 'about' => ROLE_INFO[$r][2],
+  foreach (ROLES as $r) $roles[] = ['key' => $r, 'label' => ROLE_INFO[$r][0], 'label_ar' => ROLE_INFO[$r][1], 'about' => ROLE_INFO[$r][2], 'about_ar' => ROLE_INFO[$r][3],
     'privileged' => in_array($r, PRIVILEGED_ROLES, true), 'people' => array_values(array_filter($people, fn($p) => $p['role'] === $r))];
   $extras = [];
   foreach (all("SELECT id, code, name, name_ar, title, role, extra_perms FROM employees WHERE status != 'left' AND extra_perms IS NOT NULL AND extra_perms NOT IN ('', '[]') ORDER BY code") as $p)
