@@ -109,7 +109,7 @@ function totpMatch(string $secretB32, string $code, int $last = 0): ?int {
   foreach ([0, -1, 1] as $d) { $st = $now + $d; if ($st > $last && hash_equals(hotp($secretB32, $st), $code)) return $st; }
   return null;
 }
-function twoStepRoles(): array { $r = setting('two_step')['roles'] ?? ['ceo', 'finance', 'hr']; $r = is_array($r) ? array_values(array_intersect($r, ROLES)) : []; if (!in_array('legal', $r, true)) $r[] = 'legal'; return $r; } // the lawyer always signs in with two steps
+function twoStepRoles(): array { $r = setting('two_step')['roles'] ?? ['ceo', 'finance', 'hr']; $r = is_array($r) ? array_values(array_intersect($r, allRoles())) : []; if (!in_array('legal', $r, true)) $r[] = 'legal'; return $r; } // the lawyer always signs in with two steps
 function twoStepRequired(array $e): bool { return in_array($e['role'], twoStepRoles(), true); }
 function otpauthUrl(array $e, string $secret): string {
   $issuer = 'People of Shiply';
@@ -184,7 +184,7 @@ function a_twoStepReset(): array {
   $u = requireUser(); need(hasRole($u, 'hr', 'ceo'));
   $e = one('SELECT * FROM employees WHERE id = ?', [(int) arg('id')]); if (!$e) fail('not_found', 404);
   if ((int) $e['id'] === (int) $u['id']) fail('not_self');
-  if ($u['role'] !== 'ceo' && in_array($e['role'], PRIVILEGED_ROLES, true)) fail('ceo_only', 403);
+  if ($u['role'] !== 'ceo' && isPrivilegedRole((string) $e['role'])) fail('ceo_only', 403);
   update('employees', (int) $e['id'], ['totp_secret' => null, 'totp_on' => 0, 'totp_backup' => null, 'totp_last' => 0]);
   audit('two_step_reset', $e['code']);
   notify((int) $e['id'], 'Your two step sign in was reset||الدخول بخطوتين اتعمله إعادة ضبط', 'Set it up again at your next sign in. If you did not ask for this, tell the CEO.||هتظبطه تاني أول ما تدخل. لو مش انت اللي طلبت ده كلم المدير التنفيذي.', '#/me', 'security');
@@ -233,10 +233,13 @@ function a_load(): array {
   $out = ['csrf' => $_SESSION['csrf'], 'me' => null];
   if ($u) {
     $out['me'] = publicEmployee($u, $u) + ['is_manager' => isManager($u), 'perms' => array_values(array_filter(array_keys(permMap()), fn($p) => can($u, $p))),
-      'two_step_required' => twoStepRequired($u), 'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0];
+      'two_step_required' => twoStepRequired($u), 'interviews' => function_exists('rcInterviewCount') ? rcInterviewCount($u) : 0,
+      // adding a person without a job opening: '' (only through hiring), ceo, setup (the CEO only) or window (HR while loading existing staff)
+      'direct_add' => function_exists('directAddMode') ? directAddMode($u) : '', 'loading_until' => function_exists('loadingWindow') && loadingWindow()['open'] ? loadingWindow()['until'] : null];
     $out['company'] = setting('company');
     $out['levels'] = setting('levels') ?? [];
     $out['job_titles'] = setting('job_titles') ?? [];
+    $out['roles'] = roleLabels(); // every role's name in both languages, the built in ones and the ones the CEO added
     $out['tracks'] = setting('tracks') ?? [];
     $out['schedules'] = setting('schedules') ?? [];
     $out['unread'] = (int) val('SELECT COUNT(*) FROM notifications WHERE employee_id = ? AND read_at IS NULL', [$u['id']]);
@@ -350,6 +353,7 @@ function tick(): void {
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
   try { if (function_exists('contractsReminders')) contractsReminders(); } catch (Throwable $e) { error_log('[pos tick contracts] ' . $e->getMessage()); }
+  try { if (function_exists('mailboxLeaverSweep')) mailboxLeaverSweep(); } catch (Throwable $e) { error_log('[pos tick mailbox] ' . $e->getMessage()); } // leavers' mailboxes turned off
   try { if (function_exists('mailDigest')) mailDigest(); } catch (Throwable $e) { error_log('[pos tick digest] ' . $e->getMessage()); }
   if (function_exists('pushFlushLater')) pushFlushLater(); // phone alerts due for another try, sent after the answer
 }

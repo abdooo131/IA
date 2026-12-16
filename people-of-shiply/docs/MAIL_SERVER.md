@@ -77,7 +77,7 @@ mailcow gets its own free HTTPS certificate (Let's Encrypt) as soon as the DNS r
 
 ## Step 4: Amazon SES for sending
 
-Use the same AWS region for everything (for example eu-central-1, Frankfurt, which is close to Egypt).
+Use the same AWS region for everything (for example eu-north-1, Stockholm).
 
 1. Open Amazon SES in the AWS console. Identities, Create identity, choose Domain, type shiply-eg.com.
    * Keep "Easy DKIM" on (RSA 2048).
@@ -89,9 +89,9 @@ Use the same AWS region for everything (for example eu-central-1, Frankfurt, whi
    * Use case to write: "Company mail for about 50 staff mailboxes at shiply-eg.com, sent through our own mail server, plus HR system notices (job offers, interview invitations, reminders). Normal business mail only, no marketing or bulk mail. Bounces and complaints are handled; every sender signs in with a password."
    * Until it is approved you can test by verifying your own address under Identities.
 4. SMTP settings, Create SMTP credentials. AWS shows an SMTP user name and password once: save them in your password manager. They go only into mailcow and into config.php on the People of Shiply server, never into email or chat.
-5. Note the SMTP endpoint shown on the same page, for example email-smtp.eu-central-1.amazonaws.com, port 587.
+5. Note the SMTP endpoint shown on the same page, for example email-smtp.eu-north-1.amazonaws.com, port 587.
 6. Point mailcow at SES:
-   * mailcow admin: Email, Configuration, Routing. Under "Sender dependent transports" add: host `[email-smtp.eu-central-1.amazonaws.com]:587`, with the SES SMTP user name and password.
+   * mailcow admin: Email, Configuration, Routing. Under "Sender dependent transports" add: host `[email-smtp.eu-north-1.amazonaws.com]:587`, with the SES SMTP user name and password.
    * Email, Configuration, Domains, edit shiply-eg.com, and under Relayhost choose the SES transport you just added. Save.
    * From now on all outgoing mail from Shiply mailboxes leaves through SES.
 
@@ -129,7 +129,7 @@ People of Shiply sends its notices straight to SES with the same SMTP user from 
 
 ```php
 'mail_from' => 'people@shiply-eg.com',
-'smtp' => ['host' => 'email-smtp.eu-central-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'THE SES SMTP USER', 'pass' => 'THE SES SMTP PASSWORD'],
+'smtp' => ['host' => 'email-smtp.eu-north-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'THE SES SMTP USER', 'pass' => 'THE SES SMTP PASSWORD'],
 'mail_log' => false,
 ```
 
@@ -175,6 +175,20 @@ Running your own mail means someone checks once a week that:
 
 That person can be your system admin. Also look at the SES dashboard once a week: the bounce and complaint rates should stay low (SES warns at 5% bounces and 0.1% complaints). The nightly backup is your safety net.
 
-## Later (optional)
+## Step 11: let People of Shiply make the mailboxes
 
-People of Shiply can create the mailbox automatically when HR turns a candidate into an employee, and turn it off when someone leaves, using mailcow's API. That needs an API key from the mailcow admin page, stored only in config.php. Ask when you want it.
+People of Shiply makes a person's mailbox when HR asks for it, and turns it off when the person leaves (the mailbox and its mail are kept, never deleted). After a candidate becomes an employee, or someone is added directly, their file shows a Work email card with short suggested addresses (first name, first name and the first letter of the last name, and so on, never a number). HR or the CEO picks one or types their own and presses Create email. The temporary password shows once with a Copy button; it is not kept anywhere, and mailcow asks the person to choose their own password at the first sign in.
+
+1. In the mailcow admin page open System, Configuration, Access, API (in some versions: Configuration, API).
+2. Open the Read and write API section, turn it on, and in "Allow API access from these IPs" type only the People of Shiply server address: 13.53.233.36. Save. mailcow shows the API key: copy it straight into the next step, never into email or chat.
+3. On the People of Shiply server, in config.php only (never in the database, the screen or git):
+
+```php
+'mailcow' => ['url' => 'https://mail.shiply-eg.com', 'api_key' => 'THE MAILCOW API KEY', 'domain' => 'shiply-eg.com', 'quota_mb' => 2048, 'enabled' => true],
+```
+
+4. Open a new person's file in People of Shiply and press Create email. The mailbox should appear in the mailcow admin page under Email, Configuration, Mailboxes.
+
+If mailcow is off or does not answer, hiring still works: the card says so, nothing is saved, and HR presses Create email again later. The Contacts missing page lists everyone still without a work email. If a leaver's mailbox cannot be turned off at that moment, HR is told and the system tries again by itself every few minutes. To stop it all, set 'enabled' => false.
+
+If the key ever leaks, delete it in mailcow (step 2), make a new one and put the new one in config.php.

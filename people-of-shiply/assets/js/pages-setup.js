@@ -36,7 +36,7 @@ async function setupCard(el) {
   return j;
 }
 /* ---------- Settings and People open at the right place ---------- */
-const SETTINGS_CARDS = { company: ['بيانات الشركة', 'Company'], patterns: ['أنظمة العمل', 'Work patterns'], leave: ['الإجازات', 'Leave'], holidays: ['الإجازات الرسمية', 'Public holidays'], approvals: ['مسارات الموافقة', 'Approval chains'], attendance: ['الحضور', 'Attendance'] };
+const SETTINGS_CARDS = { company: ['بيانات الشركة', 'Company'], patterns: ['أنظمة العمل', 'Work patterns'], leave: ['الإجازات', 'Leave'], holidays: ['الإجازات الرسمية', 'Public holidays'], approvals: ['مسارات الموافقة', 'Approval chains'], attendance: ['الحضور', 'Attendance'], loading: ['إدخال الموظفين الحاليين', 'Loading existing staff'], grades: ['الدرجات', 'Grades'] };
 {
   const settings = App.pages.settings;
   if (settings) App.pages.settings = async (el, arg) => {

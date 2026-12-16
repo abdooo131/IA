@@ -125,7 +125,7 @@ function bindSecurityButtons(e, reload) {
     const s = (await get('settings')).settings.two_step || { roles: [] };
     const card = document.createElement('div'); card.className = 'card'; card.style.marginBottom = '16px';
     card.innerHTML = `<h3>${L('الدخول بخطوتين', 'Two step sign in')}</h3><p class="muted small">${L('الأدوار دي لازم تكتب كود من تطبيق على الموبايل بعد الرقم السري. كل واحد هيتطلب منه يظبطه في أول دخول.', 'These roles must type a code from an app on their phone after the password. Each person is asked to set it up at their next sign in.')}</p>
-      <div class="row" style="flex-wrap:wrap;gap:12px">${['ceo', 'finance', 'hr', 'admin', 'sales_manager', 'account_manager', 'sales', 'employee'].map(r => `<label class="check"><input type="checkbox" data-tsr="${r}" ${s.roles.includes(r) ? 'checked' : ''}> ${t('role_' + r)}</label>`).join('')}</div>
+      <div class="row" style="flex-wrap:wrap;gap:12px">${roleKeys().filter(r => r !== 'legal').map(r => `<label class="check"><input type="checkbox" data-tsr="${esc(r)}" ${s.roles.includes(r) ? 'checked' : ''}> ${esc(roleName(r))}</label>`).join('')}</div>
       <button class="btn pri sm" id="tsSave" style="margin-top:10px">${t('save')}</button>`;
     el.prepend(card);
     $('#tsSave', card).onclick = async () => { try { await api('settingsSave', { key: 'two_step', value: { roles: $$('[data-tsr]', card).filter(x => x.checked).map(x => x.dataset.tsr) } }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };

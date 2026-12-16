@@ -53,7 +53,8 @@ function a_settingsSave(): array {
     if ($o['step_minutes'] < 1 || $o['step_minutes'] > 120 || $o['min_minutes'] < 0 || $o['min_minutes'] > 240 || $o['max_hours'] < 0 || $o['max_hours'] > 12 || $o['catchup_days'] < 1 || $o['catchup_days'] > 31) fail('bad_value');
     $v = $o;
   }
-  if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), ROLES))];
+  if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), allRoles()))];
+  if ($k === 'levels') $v = cleanLevels($v); // G1 to G10 always stay; names in English and Arabic, pay band from and to
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole
   if ($k === 'commission' && $u['role'] !== 'ceo') $merged['clawback_months'] = (int) ((setting('commission') ?: [])['clawback_months'] ?? 0); // the clawback is a CEO decision (a_clawbackSetting)
   if ($k === 'attendance') { // the go live date decides from when absence counts: a CEO decision, a real date or empty
@@ -68,6 +69,13 @@ function a_settingsSave(): array {
   setSetting($k, $merged);
   audit('settings_saved', $k, $v);
   syncRulesPolicy(); // the public work rules always say what the settings say
+  // a grade or a job's grade changed: people whose line manager no longer sits above them (a warning, never a block)
+  if (in_array($k, ['levels', 'job_titles'], true) && function_exists('gradeWarnings')) {
+    $gw = [];
+    foreach (all("SELECT id FROM employees WHERE status != 'left' AND manager_id IS NOT NULL AND level IS NOT NULL AND level != ''") as $p)
+      foreach (gradeWarnings((int) $p['id']) as $w) if ($w['kind'] === 'manager') $gw[] = $w;
+    return ['value' => $merged, 'grade_warnings' => $gw];
+  }
   return ['value' => $merged];
 }
 

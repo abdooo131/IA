@@ -84,7 +84,8 @@ const ERR = {
   bad_email: ['الإيميل مش مظبوط', 'Please check the email'], bad_phone: ['رقم الموبايل مش مظبوط', 'Please check the mobile number'],
   bad_code: ['الكود لازم حروف إنجليزي وأرقام بس', 'The code can only have English letters and numbers'],
   bad_manager: ['الشخص مينفعش يكون مدير نفسه', 'Someone cannot be their own manager'],
-  bad_role: ['الدور ده مش موجود', 'That role does not exist'], bad_location: ['مقدرناش نعرف مكانك. شغل الموقع وجرب تاني', 'We could not read your location. Turn location on and try again'],
+  bad_role: ['الدور ده مش موجود', 'That role does not exist'], role_exists: ['فيه دور بنفس الاسم', 'A role with this name already exists'], role_name_needed: ['اكتب اسم الدور بالإنجليزي', 'Type the role name in English'],
+  role_in_use: ['فيه ناس ليهم الدور ده. انقلهم لدور تاني الأول', 'People still hold this role. Move them to another role first'], builtin_role: ['الأدوار الأساسية مبتتمسحش، تقدر تغير اسمها بس', 'Built in roles cannot be deleted, only renamed'], bad_location: ['مقدرناش نعرف مكانك. شغل الموقع وجرب تاني', 'We could not read your location. Turn location on and try again'],
   bad_selfie: ['الصورة مطلعتش. جرب تاني', 'The photo did not come through. Try again'],
   future_day: ['اليوم ده لسه مجاش', 'That day has not come yet'], locked: ['الشهر ده اتقفل خلاص', 'This month is already closed'],
   month_exists: ['الشهر ده متعمل قبل كده', 'This month already exists'], not_found: ['مش لاقيين ده. يمكن اتمسح', 'We could not find that. It may have been removed'],
@@ -115,10 +116,32 @@ const ERR = {
   bad_file_type: ['الملف لازم PDF أو صورة', 'File must be a PDF or image'], file_too_big: ['الملف أكبر من 10 ميجا', 'File is larger than 10 MB'], no_file: ['اختار ملف', 'Choose a file'],
   leave_after_probation: ['الإجازة السنوية بتبدأ بعد فترة الاختبار', 'Annual leave starts after probation'], bad_job: ['الوظيفة دي مش في الهيكل', 'This job is not in the structure'],
   bad_schedule: ['نظام العمل ده مش موجود', 'Unknown work pattern'], unknown_merchant: ['تاجر مش معروف', 'Unknown merchant'], not_a_number: ['مش رقم', 'Not a number'],
+  hire_through_opening: ['الناس الجديدة بتنضم من خلال وظيفة مفتوحة: افتح وظيفة في صفحة التعيينات، ولما المرشح يوافق على العرض اعمل الموظف من ملفه. الإضافة المباشرة للمدير التنفيذي بس، أو للموارد البشرية وقت فترة إدخال الموظفين الحاليين.', 'New people join through a job opening: open one on the Hiring page, and once the candidate accepts the offer, create the employee from their file. Adding someone directly is for the CEO only, or for HR while the CEO has the loading existing staff window open.'],
+  setup_adds_ceo_only: ['حساب الإعداد بيضيف المدير التنفيذي بس. المدير التنفيذي هو اللي بيكمل باقي الفريق.', 'The setup account adds the CEO only. The CEO takes it from there for everyone else.'],
+  bad_grade_code: ['كود الدرجة لازم يكون حروف إنجليزي وأرقام ومش متكرر، زي G11', 'A grade code is English letters and numbers, used once, like G11'], missing_grade_name: ['اكتب اسم لكل درجة', 'Give each grade a name'],
+  bad_band: ['نطاق المرتب لازم أرقام، وأوله مش أكبر من آخره', 'A pay band is numbers, and its start is not above its end'], grades_g1_g10: ['الدرجات من G1 لـ G10 لازم تفضل موجودة', 'Grades G1 to G10 must stay'],
   wrong_pin: ['الرقم السري الحالي غلط', 'Current password is wrong'], bad_csrf: ['انتهت الجلسة، حدث الصفحة', 'Session expired, refresh the page'], server_error: ['حصل خطأ، جرب تاني', 'Something went wrong, try again'],
 };
 function t(k) { const v = DICT[k]; return v ? v[App.lang === 'en' ? 1 : 0] : k; }
 function L(ar, en) { return App.lang === 'en' ? (en || ar) : (ar || en); }
+/* ---------- roles: one list of names for every role, built in and the ones the CEO added (sent by the server with load) ---------- */
+const BUILTIN_ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'legal', 'ceo'];
+function setRoles(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  App.roles = list;
+  list.forEach(r => { DICT['role_' + r.key] = [r.label_ar || r.label, r.label || r.label_ar]; });
+  try { localStorage.setItem('pos_roles', JSON.stringify(list)); } catch { }
+}
+try { const c = JSON.parse(localStorage.getItem('pos_roles') || 'null'); if (Array.isArray(c)) { App.roles = c; c.forEach(r => { DICT['role_' + r.key] = [r.label_ar || r.label, r.label || r.label_ar]; }); } } catch { }
+/** Every role key: built in first, then the custom ones. */
+const roleKeys = () => (App.roles && App.roles.length ? App.roles.map(r => r.key) : BUILTIN_ROLES.slice());
+const roleName = k => (DICT['role_' + k] ? t('role_' + k) : k);
+const isCustomRole = k => !!(App.roles || []).find(r => r.key === k && r.custom);
+/** A page shown by role name: the built in roles listed keep today's rule; a custom role sees it when the matrix gives it $perm. */
+function roleOr(perms, ...roles) {
+  const me = App.me || {}, p = me.perms || [];
+  return roles.includes(me.role) || (isCustomRole(me.role) && [].concat(perms).some(x => p.includes(x)));
+}
 function errMsg(code) {
   if (code && code.startsWith('notice_days:')) { const n = code.split(':')[1]; return L(`الإجازة السنوية لازم تتطلب قبلها بـ ${n} أيام على الأقل`, `Annual leave must be requested at least ${n} days ahead`); }
   if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
@@ -262,7 +285,7 @@ const logoHTML = (v) => `<span class="brandlogo"><img src="assets/brand/${v === 
 
 function menuItems() {
   const me = App.me, p = me.perms || [], r = me.role;
-  const sales = ['sales', 'sales_manager', 'account_manager', 'ceo'].includes(r);
+  const sales = roleOr(['crm.use', 'deals.use'], 'sales', 'sales_manager', 'account_manager', 'ceo');
   // the lawyer: an overview, policies, contracts, contract files and templates only (the server refuses everything else too)
   if (r === 'legal') return [{ k: 'today', ic: 'home', l: 'm_today' }, { k: 'policies', ic: 'book', l: 'm_pol' }, { k: 'hub', ic: 'compass', l: 'm_hub' },
     { k: 'register', ic: 'file', l: 'm_register' }, { k: 'cfiles', ic: 'folder', l: 'm_cfiles' }, { k: 'ctemplates', ic: 'edit', l: 'm_ctemplates' }];
@@ -279,7 +302,7 @@ function menuItems() {
     { k: 'portfolio', ic: 'grid', l: 'm_portfolio', show: p.includes('crm.use') || p.includes('deals.all') },
     { k: 'commission', ic: 'percent', l: 'm_comm', show: sales || p.includes('pay.view') },
     { k: 'people', ic: 'users', l: 'm_people', show: p.includes('people.view') }, { k: 'org', ic: 'org', l: 'm_org' }, { k: 'ladder', ic: 'ladder', l: 'm_ladder' },
-    { k: 'reports', ic: 'chart', l: 'm_reports', show: ['ceo', 'hr', 'finance', 'sales_manager', 'sales'].includes(r) || me.is_manager },
+    { k: 'reports', ic: 'chart', l: 'm_reports', show: roleOr(['attendance.all', 'crm.use', 'crm.all'], 'ceo', 'hr', 'finance', 'sales_manager', 'sales') || me.is_manager },
     { k: 'company-attendance', ic: 'calendar', l: 'm_allatt', show: p.includes('attendance.all') },
     { k: 'restdays', ic: 'calendar', l: 'm_restdays', show: p.includes('people.edit') || p.includes('attendance.all') || me.is_manager },
     { k: 'payroll', ic: 'money', l: 'm_payroll', show: p.includes('pay.view') },
@@ -288,8 +311,8 @@ function menuItems() {
     { k: 'contracts', ic: 'calendar', l: 'm_contracts', show: ['hr', 'ceo'].includes(r) }, { k: 'hiring', ic: 'users', l: 'm_hiring', show: ['hr', 'ceo'].includes(r) || me.is_manager }, { k: 'contacts', ic: 'user', l: 'm_contacts', show: ['hr', 'ceo'].includes(r) }, { k: 'settlement', ic: 'wallet', l: 'm_settlement', show: p.includes('pay.view') }, { k: 'templates', ic: 'edit', l: 'm_templates', show: p.includes('docs.issue') }, // HR plus
     { k: 'announcements', ic: 'mega', l: 'm_ann', show: p.includes('announce') }, { k: 'sites', ic: 'pin', l: 'm_sites', show: p.includes('sites.manage') },
     { k: 'settings', ic: 'gear', l: 'm_settings', show: p.includes('settings.manage') }, { k: 'audit', ic: 'list', l: 'm_audit', show: p.includes('audit.view') },
-    { k: 'roles', ic: 'shield', l: 'm_roles', show: ['ceo', 'hr', 'admin'].includes(r) },
-    { k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: ['ceo', 'admin'].includes(r) },
+    { k: 'roles', ic: 'shield', l: 'm_roles', show: roleOr('settings.manage', 'ceo', 'hr', 'admin') },
+    { k: 'servercheck', ic: 'gear', l: 'm_servercheck', show: roleOr('audit.view', 'ceo', 'admin') },
   ];
 }
 /** Pages a person may open: the ones in their apps. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
@@ -394,7 +417,7 @@ App.render = function () {
         <button class="iconbtn" id="bellBtn" title="${t('notifications')}" aria-label="${t('notifications')}">${icon('bell')}${App.badges.unread ? `<span class="dot">${App.badges.unread}</span>` : ''}</button>
         <button class="iconbtn nb-lang" id="langBtn">${App.lang === 'en' ? 'عربي' : 'English'}</button>
         <div class="nb-me"><button class="nb-avatar" id="meBtn" aria-haspopup="true" aria-expanded="false" title="${esc(nm(App.me))}"><span class="avatar">${esc(initials(App.me))}</span></button>
-          <div class="nb-menu hidden" id="meMenu" role="menu"><div class="nb-who"><b>${esc(nm(App.me))}</b><span class="muted small">${esc(App.me.code)} · ${t('role_' + App.me.role)}</span></div>
+          <div class="nb-menu hidden" id="meMenu" role="menu"><div class="nb-who"><b>${esc(nm(App.me))}</b><span class="muted small">${esc(App.me.code)} · ${esc(roleName(App.me.role))}</span></div>
             ${legal ? '' : `<a href="#/me" role="menuitem">${icon('user')}<span>${t('m_file')}</span></a>`}
             <button id="outBtn" role="menuitem">${icon('logout')}<span>${t('logout')}</span></button></div></div>
       </div></header><section class="content" id="page"></section></div>`;
@@ -432,7 +455,7 @@ App.go = async function () {
   window.scrollTo(0, 0);
   try { await page(el, decodeURIComponent(arg || '')); } catch (e) { fail(e); el.innerHTML = `<div class="card empty">${esc(errMsg(e.code))}</div>`; }
 };
-function setRef(j) { App.levels = j.levels || []; App.jobs = j.job_titles || []; App.tracks = j.tracks || []; App.schedules = j.schedules || {}; }
+function setRef(j) { setRoles(j.roles); App.levels = j.levels || []; App.jobs = j.job_titles || []; App.tracks = j.tracks || []; App.schedules = j.schedules || {}; }
 const gradeOf = c => (App.levels || []).find(l => l.code === c);
 const jobOf = k => (App.jobs || []).find(x => x.key === k);
 const trackOf = k => (App.tracks || []).find(x => x.key === k);

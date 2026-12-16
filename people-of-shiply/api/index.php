@@ -14,7 +14,7 @@ $ROUTES = [
   'crmReport' => ['a_crmReport', true, false], 'leadImport' => ['a_leadImport', true, true], 'client' => ['a_client', true, false], 'clientNote' => ['a_clientNote', true, true],
   'speakupSend' => ['a_speakupSend', true, true], 'speakupMine' => ['a_speakupMine', true, false], 'speakupFollow' => ['a_speakupFollow', true, true],
   'speakupReply' => ['a_speakupReply', true, true], 'speakupInbox' => ['a_speakupInbox', true, false], 'speakupAct' => ['a_speakupAct', true, true], 'speakupSetting' => ['a_speakupSetting', true, true],
-  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true], 'personPerms' => ['a_personPerms', true, true],
+  'roles' => ['a_roles', true, false], 'rolesSave' => ['a_rolesSave', true, true], 'roleSet' => ['a_roleSet', true, true], 'roleAdd' => ['a_roleAdd', true, true], 'roleEdit' => ['a_roleEdit', true, true], 'roleDelete' => ['a_roleDelete', true, true], 'personPerms' => ['a_personPerms', true, true],
   'load' => ['a_load', false, false], 'login' => ['a_login', false, true], 'activate' => ['a_activate', false, true], 'logout' => ['a_logout', true, true],
   'changePin' => ['a_changePin', true, true], 'setLang' => ['a_setLang', true, true], 'home' => ['a_home', true, false],
   'employees' => ['a_employees', true, false], 'employee' => ['a_employee', true, false], 'employeeSave' => ['a_employeeSave', true, true],
@@ -110,6 +110,8 @@ $ROUTES = [
   'interviewSave' => ['a_interviewSave', true, true], 'interviewCancel' => ['a_interviewCancel', true, true], 'myInterviews' => ['a_myInterviews', true, false], 'interviewFeedback' => ['a_interviewFeedback', true, true],
   'offerPreview' => ['a_offerPreview', true, true], 'offerSend' => ['a_offerSend', true, true], 'offerWithdraw' => ['a_offerWithdraw', true, true], 'offerLetter' => ['a_offerLetter', true, false],
   'candidateMessage' => ['a_candidateMessage', true, true],
+  // every new person comes through hiring; the CEO's "Loading existing staff" window lets HR enter the current team at go live (modules/people.php)
+  'loadingWindow' => ['a_loadingWindow', true, false], 'loadingWindowSave' => ['a_loadingWindowSave', true, true],
   // contact details and emergency contacts (modules/contacts.php); custody receipts, register and issues (modules/custody.php)
   'contacts' => ['a_contacts', true, false], 'contactsSave' => ['a_contactsSave', true, true], 'emergencySave' => ['a_emergencySave', true, true], 'emergencyDelete' => ['a_emergencyDelete', true, true],
   'contactsMissing' => ['a_contactsMissing', true, false], 'directory' => ['a_directory', true, false],
@@ -117,10 +119,12 @@ $ROUTES = [
   'custodyScanUpload' => ['a_custodyScanUpload', true, true], 'custodyScan' => ['a_custodyScan', true, false], 'custodyTerms' => ['a_custodyTerms', true, false], 'custodyTermsSave' => ['a_custodyTermsSave', true, true],
   'assetsCsv' => ['a_assetsCsv', true, false], 'assetHistory' => ['a_assetHistory', true, false], 'assetIssueSave' => ['a_assetIssueSave', true, true], 'assetIssueFile' => ['a_assetIssueFile', true, false],
   'assetIssueDecide' => ['a_assetIssueDecide', true, true],
+  // company mailboxes on Shiply's mail server (modules/mailbox.php): recommended addresses, Create email, people without a work email
+  'mailboxSuggest' => ['a_mailboxSuggest', true, false], 'mailboxCreate' => ['a_mailboxCreate', true, true], 'mailboxMissing' => ['a_mailboxMissing', true, false],
 ];
 
 try {
-  $schemaV = 23;
+  $schemaV = 24;
   try { $have = setting('schema_v'); } catch (Throwable $e) { $have = null; }
   if ($have !== $schemaV) {
     migrate(); ensureSettings(); ensureTemplates(); ensureHolidays();
@@ -141,7 +145,9 @@ try {
       @file_put_contents(POS_ROOT . '/data/FIRST_LOGIN.txt', "People of Shiply first login\nOpen the app, sign in with\nEmployee code: ADMIN\nActivation code: $act\nThen choose a password and add the CEO.\nThis file is deleted by itself once you have signed in.\nLocked out later? On the server run: php tools/new_code.php ADMIN\n");
     }
   }
+  if (function_exists('fillManagementGrades') && !setting('grades_mgmt_v')) fillManagementGrades(); // one time: names for the management grades G7 to G10 where empty
   if (function_exists('ensurePolicySpots') && !setting('policy_spots_v')) ensurePolicySpots(); // one time: policy categories, placeholders, starter hub articles
+  if (function_exists('ensurePolicyDocDrafts') && !setting('policy_doc_drafts_v')) ensurePolicyDocDrafts(); // one time: the policy drafts from the Word file, as drafts only
   startSession();
   $a = (string) ($_GET['a'] ?? '');
   if (!isset($ROUTES[$a])) fail('unknown_action', 404);

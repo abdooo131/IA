@@ -260,11 +260,12 @@ App.pages.ladder = async el => {
   setTitle(t('m_ladder'));
   const j = await get('structure');
   const levels = [...j.levels].reverse(); const tracks = j.tracks;
-  el.innerHTML = `<div class="note" style="margin-bottom:14px">${L('درجة واحدة للشركة كلها: G3 في المبيعات هي نفس G3 في التكنولوجيا أو العمليات، نفس حجم المسؤولية ونفس نطاق المرتب. كل إدارة ليها مسارها، والمسميات بتتحط على الدرجات. الأماكن الفاضية لسه بتتحدد.', 'One grade scale for the whole company: G3 in sales is the same as G3 in tech or operations, the same size of job and the same pay band. Each department has its own ladder, and its titles sit on the grades. Empty places are still to be decided.')}</div>
+  el.innerHTML = `${(App.me.perms || []).includes('settings.manage') ? `<div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:8px"><button class="btn pri" id="ladEdit">${L('عدل الدرجات', 'Edit the grades')}</button><a class="btn ghost" href="#/org/grades">${L('الهيكل حسب الدرجات', 'Org chart by grade')}</a></div>` : ''}<div class="note" style="margin-bottom:14px">${L('درجة واحدة للشركة كلها: G3 في المبيعات هي نفس G3 في التكنولوجيا أو العمليات، نفس حجم المسؤولية ونفس نطاق المرتب. كل إدارة ليها مسارها، والمسميات بتتحط على الدرجات. الأماكن الفاضية لسه بتتحدد.', 'One grade scale for the whole company: G3 in sales is the same as G3 in tech or operations, the same size of job and the same pay band. Each department has its own ladder, and its titles sit on the grades. Empty places are still to be decided.')}</div>
     <div class="tablewrap card" style="padding:0"><table class="tbl ladder"><thead><tr><th>${L('الدرجة', 'Grade')}</th>${tracks.map(tr => `<th>${esc(L(tr.label_ar, tr.label))}</th>`).join('')}</tr></thead><tbody>
     ${levels.map(l => `<tr><td><b class="num">${esc(l.code)}</b><div class="small">${esc(L(l.title_ar, l.title))}</div><div class="muted small" style="max-width:220px">${esc(L(l.meaning_ar, l.meaning) || '')}</div></td>
       ${tracks.map(tr => { const ts = j.titles.filter(x => x.track === tr.key && x.grade === l.code); return `<td>${ts.map(x => `<div class="lad"><b>${esc(L(x.title_ar, x.title))}</b>${x.headcount ? ` <span class="chip sm num">${x.headcount}</span>` : ''}</div>`).join('')}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="grid g2" style="margin-top:14px">${tracks.filter(tr => tr.note || tr.note_ar).map(tr => `<div class="card"><b>${esc(L(tr.label_ar, tr.label))}</b><p class="muted small">${esc(L(tr.note_ar, tr.note))}</p></div>`).join('')}</div>`;
+  $('#ladEdit', el) && ($('#ladEdit', el).onclick = () => gradesDialog(j.levels, () => App.go()));
 };
 
 /* ---------- settings: the rules that are written into the public work rules ---------- */
@@ -337,25 +338,69 @@ function otSettingsCard(o) {
       <label class="check full"><input type="checkbox" id="otOff" ${o.off_days ? 'checked' : ''} ${dis}> ${L('الشغل يوم الراحة أو الإجازة الرسمية يتسجل وقت إضافي كمان (غير كده بيتحسب شغل في إجازة بس)', 'Work on a rest day or official holiday is also recorded as overtime (otherwise it is paid as holiday work only)')}</label></div>
     ${ceo ? `<div class="row" style="margin-top:10px"><button class="btn pri" id="saveOt">${t('save')}</button></div>` : `<p class="muted small">${L('الرئيس التنفيذي بس اللي بيغير القواعد دي.', 'Only the CEO changes these rules.')}</p>`}</div>`;
 }
-/** Grades and job titles editor (settings). */
+/* ---------- settings: hiring only through openings (the CEO's loading window) and the grade scale ---------- */
+async function hireSettings(box, s) {
+  let w = { open: false, until: null };
+  try { w = (await get('loadingWindow')).window; } catch (e) { }
+  const ceo = App.me.role === 'ceo';
+  const max = new Date(Date.now() + 180 * 86400000).toISOString().slice(0, 10);
+  box.innerHTML = `<div class="card"><h3>${L('إدخال الموظفين الحاليين', 'Loading existing staff')}</h3>
+      <p class="muted small">${L('أي حد جديد بينضم من خلال وظيفة مفتوحة: مرشح، عرض اتقبل، وبعدها "اعمل الموظف". للبداية بس، المدير التنفيذي بيفتح فترة الموارد البشرية تدخل فيها الناس اللي شغالين فعلا، واحد واحد أو من ملف. المدير التنفيذي بيقدر يضيف حد مباشرة في أي وقت، مع كتابة السبب.', 'Every new person joins through a job opening: a candidate, an accepted offer, then "Create the employee". Only for go live, the CEO opens a window in which HR enters the people who already work here, one by one or from a file. The CEO can add someone directly at any time, with a short reason.')}</p>
+      <div class="row" style="flex-wrap:wrap;gap:8px;margin:8px 0">${w.open ? `<span class="chip good">${L('مفتوحة لحد', 'Open until')} <span class="num">${fmtDate(w.until)}</span></span>` : `<span class="chip">${L('مقفولة', 'Closed')}</span>`}</div>
+      ${ceo ? `<div class="form two"><label class="f">${L('مفتوحة لحد (وبيتقفل لوحده بعدها)', 'Open until (it closes by itself after)')}<input class="i" type="date" id="lwUntil" min="${todayISO()}" max="${max}" value="${esc(w.open ? w.until : '')}"></label></div>
+        <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><button class="btn pri" id="lwSave">${w.open ? L('غير التاريخ', 'Change the date') : L('افتح الفترة', 'Open the window')}</button>${w.open ? `<button class="btn ghost" id="lwClose">${L('اقفلها دلوقتي', 'Close it now')}</button>` : ''}</div>`
+      : `<p class="muted small">${L('المدير التنفيذي بس اللي بيفتح الفترة ويقفلها.', 'Only the CEO opens and closes this window.')}</p>`}</div>
+    <div class="card" id="gradesCard"></div>`;
+  gradesCardDraw($('#gradesCard', box), s.levels);
+  const save = async until => { try { await api('loadingWindowSave', { until }); toast(L('اتحفظ', 'Saved')); await App.refreshBadges(); App.go(); } catch (e) { fail(e); } };
+  $('#lwSave', box) && ($('#lwSave', box).onclick = () => { const v = $('#lwUntil', box).value; if (!v) return toast(errMsg('bad_date'), true); save(v); });
+  $('#lwClose', box) && ($('#lwClose', box).onclick = () => save(''));
+}
+/** The grade card: G1 to G10 with their names, and the editor (names and meanings in English and Arabic, pay band). */
+function gradesCardDraw(card, levels) {
+  const canEdit = (App.me.perms || []).includes('settings.manage');
+  const band = l => l.band_min === null && l.band_max === null || (l.band_min === undefined && l.band_max === undefined) ? '' : `<span class="muted small num">${l.band_min !== null && l.band_min !== undefined ? money(l.band_min) : '…'} ${App.lang === 'en' ? 'to' : 'لـ'} ${l.band_max !== null && l.band_max !== undefined ? money(l.band_max) : '…'}</span>`;
+  card.innerHTML = `<h3>${L('الدرجات من G1 لـ G10', 'Grades G1 to G10')} <span class="chip warn">${L('مسودة لحد ما تتعتمد', 'Draft until agreed')}</span></h3>
+    <p class="muted small">${L('درجة واحدة للشركة كلها. الدرجات بتبان على الهيكل التنظيمي وبترتبه: المدير المفروض يكون في درجة أعلى من فريقه.', 'One grade scale for the whole company. Grades show on the org chart and order it: a manager should sit above their team.')}</p>
+    <div>${[...levels].reverse().map(l => `<div class="li"><b class="num" style="min-width:40px">${esc(l.code)}</b><div class="grow"><div class="t">${esc(L(l.title_ar, l.title))}</div><div class="s">${esc(L(l.meaning_ar, l.meaning) || '')}</div></div>${band(l)}</div>`).join('')}</div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px">${canEdit ? `<button class="btn pri" id="grEdit">${L('عدل الدرجات', 'Edit the grades')}</button>` : ''}<a class="btn ghost" href="#/ladder">${L('السلم الوظيفي', 'Grades and ladders')}</a><a class="btn ghost" href="#/org/grades">${L('الهيكل حسب الدرجات', 'Org chart by grade')}</a></div>`;
+  $('#grEdit', card) && ($('#grEdit', card).onclick = () => gradesDialog(levels, v => gradesCardDraw(card, v)));
+}
+function gradesDialog(levels, done) {
+  const row = l => `<div class="card gr-row" style="margin-bottom:10px;padding:12px"><div class="form two">
+      <label class="f">${L('الكود', 'Code')}<input class="i num" name="code" value="${esc(l.code || '')}" ${/^G([1-9]|10)$/.test(l.code || '') ? 'readonly' : ''} dir="ltr"></label><span></span>
+      <label class="f">${L('الاسم بالإنجليزي', 'Name in English')}<input class="i" name="title" value="${esc(l.title || '')}" dir="ltr"></label>
+      <label class="f">${L('الاسم بالعربي', 'Name in Arabic')}<input class="i" name="title_ar" value="${esc(l.title_ar || '')}" dir="rtl"></label>
+      <label class="f">${L('معناها بالإنجليزي', 'What it means (English)')}<input class="i" name="meaning" value="${esc(l.meaning || '')}" dir="ltr"></label>
+      <label class="f">${L('معناها بالعربي', 'What it means (Arabic)')}<input class="i" name="meaning_ar" value="${esc(l.meaning_ar || '')}" dir="rtl"></label>
+      <label class="f">${L('أقل مرتب', 'Pay band from')}<input class="i num" type="number" min="0" name="band_min" value="${l.band_min ?? ''}"></label>
+      <label class="f">${L('أعلى مرتب', 'Pay band to')}<input class="i num" type="number" min="0" name="band_max" value="${l.band_max ?? ''}"></label></div></div>`;
+  const { el, close } = modal({ title: L('الدرجات', 'Grades'), wide: true, body: `<p class="muted small">${L('من G1 (بداية) لـ G10 (الرئيس التنفيذي). الكود ثابت؛ الاسم والمعنى ونطاق المرتب بتتعدل. تقدر تضيف درجة بعد G10.', 'From G1 (entry) to G10 (chief executive). The code stays; the name, meaning and pay band can change. You can add a grade after G10.')}</p>
+    <div id="grRows">${levels.map(row).join('')}</div>`, foot: `<button class="btn ghost" id="grAdd">+ ${L('درجة', 'Grade')}</button><button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
+  $('#grAdd', el).onclick = () => { $('#grRows', el).insertAdjacentHTML('beforeend', row({})); const ins = $$('#grRows .gr-row', el); ins[ins.length - 1].scrollIntoView({ block: 'center' }); };
+  $('[data-go]', el).onclick = async ev => {
+    const v = $$('#grRows .gr-row', el).map(r => { const o = {}; $$('input', r).forEach(i => o[i.name] = i.type === 'number' ? (i.value === '' ? null : +i.value) : i.value.trim()); return o; }).filter(l => l.code);
+    busy(ev.target, true);
+    try {
+      const r = await api('settingsSave', { key: 'levels', value: v });
+      App.levels = r.value; close(); toast(L('اتحفظ', 'Saved'));
+      if (r.grade_warnings && r.grade_warnings.length && typeof gradeWarnings === 'function') setTimeout(() => toast(gradeWarnings(r.grade_warnings), true), 400);
+      done && done(r.value);
+    } catch (e) { fail(e); busy(ev.target, false); }
+  };
+}
+/** Job titles editor (settings); the grades have their own card (hireSettings). */
 function structureSettings(box, s) {
   const tracks = s.tracks, plans = Object.keys(s.commission.plans || {}), sch = Object.keys(s.schedules);
   const sel = (name, list, val, lab) => `<select class="i sm" name="${name}"><option value=""></option>${list.map(x => `<option value="${x}" ${x === val ? 'selected' : ''}>${esc(lab ? lab(x) : x)}</option>`).join('')}</select>`;
   const jobRow = x => `<tr class="jr"><td><input class="i sm num" name="key" value="${esc(x.key || '')}" style="width:150px" dir="ltr"></td><td><input class="i sm" name="title" value="${esc(x.title || '')}"></td><td><input class="i sm" name="title_ar" value="${esc(x.title_ar || '')}"></td>
     <td>${sel('track', tracks.map(tr => tr.key), x.track, k => L(tracks.find(tr => tr.key === k).label_ar, tracks.find(tr => tr.key === k).label))}</td><td>${sel('grade', s.levels.map(l => l.code), x.grade)}</td><td>${sel('schedule', sch, x.schedule, k => L(s.schedules[k].label_ar, s.schedules[k].label))}</td>
     <td>${sel('plan', plans, x.plan)}</td><td><input type="checkbox" name="on_call" ${x.on_call ? 'checked' : ''}></td></tr>`;
-  box.innerHTML = `<div class="card" style="grid-column:1/-1"><h3>${L('سلم الدرجات للشركة كلها', 'Company grade scale')} <span class="chip warn">${L('مسودة لحد ما تتعتمد', 'Draft until agreed')}</span></h3>
-      <p class="muted small">${L('الدرجة واحدة في كل الإدارات. نطاق المرتب بتحطه المالية لكل درجة.', 'A grade means the same in every department. Finance sets a pay band for each grade.')}</p>
-      <div class="tablewrap"><table class="tbl" id="lvTbl"><thead><tr><th>${L('الكود', 'Code')}</th><th>${L('المسمى', 'Title')}</th><th>${L('بالعربي', 'Arabic')}</th><th>${L('معناه', 'What it means')}</th><th>${L('معناه بالعربي', 'Meaning (Arabic)')}</th><th>${L('أقل مرتب', 'Band from')}</th><th>${L('أعلى مرتب', 'Band to')}</th></tr></thead><tbody>
-      ${s.levels.map(l => `<tr class="lv">${['code', 'title', 'title_ar', 'meaning', 'meaning_ar'].map(k => `<td><input class="i sm ${k === 'code' ? 'num' : ''}" name="${k}" value="${esc(l[k] || '')}" ${k === 'code' ? 'style="width:60px"' : ''}></td>`).join('')}<td><input class="i sm num" type="number" name="band_min" value="${l.band_min ?? ''}" style="width:100px"></td><td><input class="i sm num" type="number" name="band_max" value="${l.band_max ?? ''}" style="width:100px"></td></tr>`).join('')}</tbody></table></div>
-      <div class="row" style="margin-top:10px"><button class="btn ghost" id="lvAdd">+ ${L('درجة', 'Grade')}</button><button class="btn pri" id="lvSave">${t('save')}</button></div></div>
-    <div class="card" style="grid-column:1/-1"><h3>${L('الوظايف في كل مسار', 'Job titles on each ladder')}</h3><p class="muted small">${L('لما تختار الوظيفة للموظف، المسمى والدرجة ونظام العمل وخطة العمولة بيتملوا لوحدهم.', 'Picking a job for a person fills their title, grade, work pattern and commission plan.')}</p>
+  box.innerHTML = `<div class="card" style="grid-column:1/-1"><h3>${L('الوظايف في كل مسار', 'Job titles on each ladder')}</h3><p class="muted small">${L('لما تختار الوظيفة للموظف، المسمى والدرجة ونظام العمل وخطة العمولة بيتملوا لوحدهم.', 'Picking a job for a person fills their title, grade, work pattern and commission plan.')}</p>
       <div class="tablewrap"><table class="tbl" id="jbTbl"><thead><tr><th>key</th><th>${L('المسمى', 'Title')}</th><th>${L('بالعربي', 'Arabic')}</th><th>${L('المسار', 'Ladder')}</th><th>${L('الدرجة', 'Grade')}</th><th>${L('نظام العمل', 'Pattern')}</th><th>${L('الخطة', 'Plan')}</th><th>${L('طوارئ', 'On call')}</th></tr></thead><tbody>${s.job_titles.map(jobRow).join('')}</tbody></table></div>
       <div class="row" style="margin-top:10px"><button class="btn ghost" id="jbAdd">+ ${L('وظيفة', 'Job')}</button><button class="btn pri" id="jbSave">${t('save')}</button></div></div>`;
-  $('#lvAdd', box).onclick = () => $('#lvTbl tbody', box).insertAdjacentHTML('beforeend', `<tr class="lv">${['code', 'title', 'title_ar', 'meaning', 'meaning_ar', 'band_min', 'band_max'].map(k => `<td><input class="i sm" ${k.startsWith('band') ? 'type="number"' : ''} name="${k}"></td>`).join('')}</tr>`);
-  $('#lvSave', box).onclick = async () => { const v = $$('#lvTbl tr.lv', box).map(r => { const o = {}; $$('input', r).forEach(i => o[i.name] = i.type === 'number' ? (i.value === '' ? null : +i.value) : i.value.trim()); return o; }).filter(l => l.code);
-    try { await api('settingsSave', { key: 'levels', value: v }); App.levels = v; toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
   $('#jbAdd', box).onclick = () => $('#jbTbl tbody', box).insertAdjacentHTML('beforeend', jobRow({}));
   $('#jbSave', box).onclick = async () => { const v = $$('#jbTbl tr.jr', box).map(r => { const o = {}; $$('input,select', r).forEach(i => { if (i.type === 'checkbox') o[i.name] = i.checked; else if (i.value.trim()) o[i.name] = i.value.trim(); }); return o; }).filter(x => x.key && x.title);
-    try { await api('settingsSave', { key: 'job_titles', value: v }); App.jobs = v; toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
+    try { const r = await api('settingsSave', { key: 'job_titles', value: v }); App.jobs = v; toast(L('اتحفظ', 'Saved'));
+      if (r.grade_warnings && r.grade_warnings.length) setTimeout(() => toast(gradeWarnings(r.grade_warnings), true), 400); } catch (e) { fail(e); } };
 }

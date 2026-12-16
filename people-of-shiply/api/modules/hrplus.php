@@ -634,9 +634,11 @@ function a_candidateConvert(): array {
   $emp = array_filter($emp, fn($v) => $v !== null && $v !== '');
   // a_employeeSave reads its input with arg(): this request carries neither "id" nor "employee", so the form values come from here
   $_POST['employee'] = $emp; unset($_POST['id']);
-  $r = a_employeeSave();
+  hiringPath(['how' => 'hiring', 'candidate' => (int) $c['id'], 'opening' => (int) $o['id']]); // the normal way in: no direct add rule applies
+  try { $r = a_employeeSave(); } finally { hiringPath(null, true); }
   unset($_POST['employee']);
   $newId = (int) $r['id'];
+  $emp['code'] = (string) val('SELECT code FROM employees WHERE id = ?', [$newId]); // the system may have given the code
   if (!empty($offer['contract_end'])) update('employees', $newId, ['contract_end' => $offer['contract_end']]);
   update('candidates', (int) $c['id'], ['employee_id' => $newId, 'updated_at' => now()]);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => 'employee ' . $emp['code'], 'author_id' => $u['id'], 'at' => now()]);
@@ -644,7 +646,9 @@ function a_candidateConvert(): array {
   $letterDoc = function_exists('rcLetterToDocuments') ? rcLetterToDocuments($c, $newId, (int) $u['id']) : null; // the accepted offer letter joins the new employee's documents
   $hired = (int) val("SELECT COUNT(*) FROM candidates WHERE opening_id = ? AND employee_id IS NOT NULL", [$o['id']]);
   if ($hired >= (int) $o['hires']) update('job_openings', (int) $o['id'], ['status' => 'filled']);
-  return ['employee_id' => $newId, 'activation_code' => $r['activation_code'] ?? null, 'offer_document_id' => $letterDoc];
+  // the work email is not made here: HR picks one of the short recommended addresses and presses Create email (modules/mailbox.php)
+  $mail = function_exists('mailSuggestions') ? ['domain' => mailDomain(), 'enabled' => mailcowReady(), 'suggestions' => mailSuggestions(employeeRow($newId))] : null;
+  return ['employee_id' => $newId, 'activation_code' => $r['activation_code'] ?? null, 'offer_document_id' => $letterDoc, 'mailbox' => $mail];
 }
 
 /* ================= 6. end of service settlement ================= */

@@ -110,6 +110,13 @@ async function restPerson(el, id) {
 App.pages.import = async (el) => {
   setTitle(t('m_import'));
   if (!App.me.perms.includes('people.edit')) { el.innerHTML = `<div class="card empty">${errMsg('not_allowed')}</div>`; return; }
+  // importing loads the people who already work here: the CEO, or HR while the CEO has the loading window open
+  if (!['ceo', 'window'].includes(App.me.direct_add)) {
+    el.innerHTML = `<a class="btn ghost sm" href="#/people">← ${t('back')}</a><div class="card" style="margin-top:12px;max-width:640px"><h3>${L('الناس الجديدة بتيجي من خلال وظيفة مفتوحة', 'New people join through a job opening')}</h3>
+      <p>${esc(errMsg(App.me.direct_add === 'setup' ? 'setup_adds_ceo_only' : 'hire_through_opening'))}</p>
+      <div class="row" style="flex-wrap:wrap;gap:8px"><a class="btn pri" href="#/hiring">${L('عين من خلال وظيفة مفتوحة', 'Hire through a job opening')}</a></div></div>`;
+    return;
+  }
   const ceo = App.me.role === 'ceo';
   el.innerHTML = `<a class="btn ghost sm" href="#/people">← ${t('back')}</a>
     <div class="card" style="margin-top:12px"><h3>${L('ضيف فريق كامل مرة واحدة', 'Add a whole team at once')}</h3>
@@ -122,7 +129,7 @@ App.pages.import = async (el) => {
     <details class="card" style="margin-top:12px"><summary style="cursor:pointer;font-weight:600">${L('إيه اللي يتكتب في كل عمود؟', 'What goes in each column?')}</summary>
       <div class="small" style="line-height:1.8;margin-top:8px">
         <p style="margin:0 0 6px">${L('لازم: code و name و hire_date. الباقي اختياري وتقدر تكمله بعدين من ملف الزميل. سطر EXAMPLE في القالب مبيتضافش.', 'Needed: code, name and hire_date. Everything else is optional and can be filled later on the person\'s file. The EXAMPLE row in the template is never added.')}</p>
-        <div><b>role</b>: ${['employee', 'sales', 'sales_manager', 'account_manager'].map(r => `<code>${r}</code> (${esc(t('role_' + r))})`).join(', ')}</div>
+        <div><b>role</b>: ${roleKeys().filter(r => !['hr', 'finance', 'admin', 'legal', 'ceo'].includes(r)).map(r => `<code>${esc(r)}</code> (${esc(roleName(r))})`).join(', ')}</div>
         <div><b>department</b>: ${esc(App._deps || '') || L('ضيف الإدارات الأول', 'add the departments first')}</div>
         <div><b>schedule</b>: ${Object.entries(App.schedules || {}).map(([k, v]) => `<code>${esc(k)}</code> (${esc(L(v.label_ar, v.label))})`).join(', ')}</div>
         <div><b>contract_type</b>: <code>full_time</code>, <code>part_time</code>, <code>temporary</code> · <b>gender</b>: <code>male</code>, <code>female</code> · <b>field_work</b>, <b>track_attendance</b>: <code>1</code> ${L('أو', 'or')} <code>0</code></div>
@@ -143,6 +150,7 @@ App.pages.import = async (el) => {
 };
 function importPreview(box, j) {
   box.innerHTML = `<div class="card" style="margin-top:12px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><div class="row"><span class="chip good">${L('سليم', 'Ready')} ${j.ready}</span><span class="chip ${j.bad ? 'bad' : ''}">${L('فيه مشكلة', 'With problems')} ${j.bad}</span></div>
+      ${App.me.direct_add === 'ceo' && !App.me.loading_until ? `<input class="i" id="impWhy" maxlength="300" style="flex:1;min-width:200px" placeholder="${L('ليه بيتضافوا من غير وظيفة مفتوحة؟ (مطلوب)', 'Why are they added without a job opening? (needed)')}">` : ''}
       <button class="btn pri" id="impGo" ${j.ready ? '' : 'disabled'}>${L(`ضيف ${j.ready} زميل`, `Add ${j.ready} ${j.ready === 1 ? 'person' : 'people'}`)}</button></div>
     ${j.unknown_columns && j.unknown_columns.length ? `<p class="small muted">${L('أعمدة مش معروفة وهتتجاهل', 'Unknown columns, ignored')}: ${j.unknown_columns.map(esc).join(', ')}</p>` : ''}
     ${j.bad ? `<p class="small">${L('السطور اللي فيها مشكلة مش هتتضاف. صلحها في الملف وارفعه تاني، أو ضيف السليم دلوقتي والباقي بعدين.', 'Rows with problems are not added. Fix them in the file and upload again, or add the ready ones now and the rest later.')}</p>` : ''}
@@ -150,7 +158,9 @@ function importPreview(box, j) {
     ${j.preview.map(r => `<tr><td class="num">${r.line}</td><td class="num">${esc(r.code || '')}</td><td>${esc(L(r.name_ar || r.name, r.name || r.name_ar))}</td><td>${r.errors.length ? r.errors.map(x => `<div class="txt-bad small">• ${esc(bi(x))}</div>`).join('') : `<span class="chip good">✓</span>`}</td></tr>`).join('')}</tbody></table></div></div>`;
   $('#impGo', box) && ($('#impGo', box).onclick = async ev => {
     busy(ev.target, true);
-    try { const r = await api('importRun', {}); importDone(box, r); App.refreshBadges(); } catch (x) { fail(x); busy(ev.target, false); }
+    const why = $('#impWhy', box) ? $('#impWhy', box).value.trim() : '';
+    if ($('#impWhy', box) && !why) { busy(ev.target, false); $('#impWhy', box).focus(); return toast(errMsg('missing_reason'), true); }
+    try { const r = await api('importRun', why ? { reason: why } : {}); importDone(box, r); App.refreshBadges(); } catch (x) { fail(x); busy(ev.target, false); }
   });
 }
 async function importDone(box, r) {
@@ -173,7 +183,7 @@ async function importDone(box, r) {
   const people = App.pages.people;
   App.pages.people = async (el, arg) => {
     await people(el, arg);
-    if ((arg && /^\d/.test(arg)) || !App.me.perms.includes('people.edit')) return;
+    if ((arg && /^\d/.test(arg)) || !App.me.perms.includes('people.edit') || !['ceo', 'window'].includes(App.me.direct_add)) return;
     const add = $('#add', el); if (!add || $('#impBtn', el)) return;
     const b = document.createElement('a'); b.className = 'btn ghost'; b.id = 'impBtn'; b.href = '#/import'; b.textContent = L('استيراد من ملف', 'Import from a file');
     add.before(b);

@@ -217,7 +217,7 @@ function importCheck(array $u, array $rows): array {
   $head = array_map(fn($h) => strtolower(str_replace([' ', '-'], '_', trim((string) $h))), $rows[0]);
   $head[0] = preg_replace('/^\xEF\xBB\xBF/', '', $head[0]);
   $unknown = array_values(array_filter($head, fn($h) => $h !== '' && !in_array($h, IMPORT_COLS, true)));
-  foreach (['code', 'name', 'hire_date'] as $k) if (!in_array($k, $head, true)) fail('import_missing_column:' . $k);
+  foreach (['name', 'hire_date'] as $k) if (!in_array($k, $head, true)) fail('import_missing_column:' . $k);
   $isCeo = $u['role'] === 'ceo'; $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo'") > 0;
   $depts = all('SELECT id, name, name_ar FROM departments'); $sites = all('SELECT id, name FROM sites');
   $existingCodes = []; $existingIds = []; $existingEmails = [];
@@ -233,6 +233,7 @@ function importCheck(array $u, array $rows): array {
     $err = []; $e = function (string $en, string $ar) use (&$err): void { $err[] = tx($en, $ar); }; // by reference: an arrow function would only fill a copy
     $row = [];
     $code = strtoupper($r['code'] ?? '');
+    if ($code === '' && trim($r['name'] ?? '') !== '') $code = nextEmployeeCode(array_keys($fileCodes)); // empty code: the system gives the next one
     if ($code === '') $e('The employee code is missing', 'كود الموظف ناقص');
     elseif (!preg_match('/^[A-Z0-9-]{2,20}$/', $code)) $e('The code can only have English letters, numbers and dashes', 'الكود لازم حروف إنجليزي وأرقام بس');
     elseif (isset($existingCodes[$code])) $e('This code is already used by someone in the system', 'الكود ده مستخدم لزميل في النظام');
@@ -260,10 +261,10 @@ function importCheck(array $u, array $rows): array {
       elseif (!isset($existingCodes[$mc]) && !in_array($mc, array_map('strtoupper', array_column(array_slice($rows, 1), (int) array_search('code', $head, true))), true)) $e('Unknown manager code: ' . $mc, 'كود المدير مش موجود: ' . $mc);
       else $row['_manager'] = $mc;
     }
-    $role = strtolower($r['role'] ?? '') ?: 'employee';
-    if (!in_array($role, ROLES, true)) $e('Unknown role: ' . $role . '. Use one of: ' . implode(', ', ROLES), 'دور مش موجود: ' . $role . '. اكتب واحد من: ' . implode('، ', ROLES));
+    $roleIn = trim((string) ($r['role'] ?? '')); $role = $roleIn === '' ? 'employee' : (roleFromText($roleIn) ?? strtolower($roleIn)); // a role key or its English or Arabic name
+    if (!in_array($role, allRoles(), true)) $e('Unknown role: ' . $roleIn . '. Use one of: ' . implode(', ', allRoles()), 'دور مش موجود: ' . $roleIn . '. اكتب واحد من: ' . implode('، ', allRoles()));
     elseif ($role === 'ceo' && $hasCeo) $e('A CEO account cannot be imported', 'حساب الرئيس التنفيذي مينفعش يتعمل باستيراد');
-    elseif (in_array($role, PRIVILEGED_ROLES, true) && !$isCeo && $hasCeo) $e('Only the CEO gives HR, finance or admin powers', 'صلاحيات الموارد البشرية والمالية ومسؤول النظام بيديها الرئيس التنفيذي بس');
+    elseif (isPrivilegedRole($role) && !$isCeo && $hasCeo) $e('Only the CEO gives HR, finance, admin or other roles with these powers', 'صلاحيات الموارد البشرية والمالية ومسؤول النظام والأدوار اللي ليها صلاحيات زيها بيديها الرئيس التنفيذي بس');
     else $row['role'] = $role;
     if (($r['email'] ?? '') !== '') {
       $em = strtolower($r['email']);
@@ -296,8 +297,15 @@ function importCheck(array $u, array $rows): array {
   }
   return ['rows' => $out, 'unknown_columns' => $unknown, 'ok' => count(array_filter($out, fn($x) => !$x['errors'])), 'bad' => count(array_filter($out, fn($x) => (bool) $x['errors']))];
 }
+/** Importing is for loading the people who already work here: the CEO, or HR while the CEO has the loading window open. New people join through hiring. */
+function importAllowed(array $u): string {
+  $mode = directAddMode($u);
+  if ($mode === '') fail('hire_through_opening', 403);
+  if ($mode === 'setup') fail('setup_adds_ceo_only', 403);
+  return $mode;
+}
 function a_importPreview(): array {
-  $u = requireUser(); need(can($u, 'people.edit'));
+  $u = requireUser(); need(can($u, 'people.edit')); importAllowed($u);
   $chk = importCheck($u, importRows());
   $_SESSION['import'] = ['at' => time(), 'rows' => $chk['rows'], 'by' => (int) $u['id']];
   return ['preview' => array_map(fn($x) => array_diff_key($x, ['row' => 1]), $chk['rows']), 'unknown_columns' => $chk['unknown_columns'], 'ready' => $chk['ok'], 'bad' => $chk['bad']];
@@ -305,6 +313,10 @@ function a_importPreview(): array {
 /** Imports the rows of the last preview that have no errors, in one go. Each new person gets an activation code, shown once. */
 function a_importRun(): array {
   $u = requireUser(); need(can($u, 'people.edit'));
+  $mode = importAllowed($u);
+  $reason = str('reason', 300);
+  if ($mode === 'ceo' && $reason === '' && !loadingWindow()['open']) fail('missing_reason'); // outside the loading window the CEO says why
+  $how = ['how' => $mode === 'ceo' && $reason === '' ? 'window' : $mode, 'import' => true] + ($reason !== '' ? ['reason' => $reason] : []);
   $imp = $_SESSION['import'] ?? null;
   if (!$imp || (int) $imp['by'] !== (int) $u['id'] || time() - (int) $imp['at'] > 1800) fail('import_expired');
   $good = array_values(array_filter($imp['rows'], fn($x) => !$x['errors']));
@@ -324,13 +336,14 @@ function a_importRun(): array {
       importContactsSave($id, $em);
       recordScheduleChange(null, employeeRow($id), (int) $u['id']);
       createChecklist('onboarding', $id, $row['hire_date']);
+      audit('employee_created', (string) $row['code'], $how);
       $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? ''];
     }
     foreach ($managers as $id => $mc) { $mid = val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); if ($mid) update('employees', (int) $id, ['manager_id' => (int) $mid]); }
     db()->commit();
   } catch (Throwable $ex) { db()->rollBack(); throw $ex; }
   unset($_SESSION['import']);
-  audit('employees_imported', count($made) . ' people', ['codes' => array_column($made, 'code'), 'skipped_rows' => count($imp['rows']) - count($good)]);
+  audit('employees_imported', count($made) . ' people', ['codes' => array_column($made, 'code'), 'skipped_rows' => count($imp['rows']) - count($good)] + $how);
   if ($u['role'] !== 'ceo') notifyRole('ceo', tx(count($made) . ' people were imported', 'اتضاف ' . count($made) . ' زميل بالاستيراد'), tx('By ' . nameEn($u) . ': ' . implode(', ', array_column($made, 'code')), 'بواسطة ' . nameAr($u) . ': ' . implode('، ', array_column($made, 'code'))), '#/people');
   foreach ($managers as $id => $mc) { $mid = (int) val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); $p = employeeRow((int) $id);
     if ($mid) notify($mid, tx('Someone new is joining your team: ' . nameEn($p), 'زميل جديد في فريقك: ' . nameAr($p)), tx('Starts on ' . $p['hire_date'] . '. Please make them feel at home.', 'يبدأ ' . $p['hire_date'] . '. خليه يحس إنه في بيته'), '#/people/' . $id); }
