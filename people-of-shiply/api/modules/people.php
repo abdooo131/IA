@@ -143,6 +143,7 @@ function a_employeeSave(): array {
       if (in_array($k, $changed, true)) notify($id, tx('An update on your file: ' . $label[0], 'تحديث في ملفك: ' . $label[1]), tx('Updated by ' . nameEn($u), 'اتعدل بواسطة ' . $who), '#/me');
     return ['id' => $id] + ($dupes ? ['duplicates' => $dupes] : []);
   }
+  if (empty($row['code'])) $row['code'] = nextEmployeeCode(); // the system gives the code; HR can still type one
   foreach (['code', 'name', 'hire_date'] as $k) if (empty($row[$k])) fail('missing_' . $k);
   $row += ['probation_months' => setting('probation')['months'] ?? 3, 'role' => 'employee'];
   $row['status'] = 'probation';

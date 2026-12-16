@@ -184,6 +184,13 @@ function me(): ?array {
 function requireUser(): array { $u = me(); if (!$u) fail('login_required', 401); return $u; }
 
 /* Roles: employee, hr, finance, sales, sales_manager, ceo, admin. Manager = anyone with direct reports. */
+/** The next free employee code: S-001, S-002 ... one more than the highest S- number in use (and in $taken, codes already given out in the same batch). */
+function nextEmployeeCode(array $taken = []): string {
+  $max = 0;
+  foreach (array_merge(array_column(all("SELECT code FROM employees WHERE code LIKE 'S-%'"), 'code'), $taken) as $c)
+    if (preg_match('/^S-(\d{1,6})$/i', (string) $c, $m)) $max = max($max, (int) $m[1]);
+  return sprintf('S-%03d', $max + 1);
+}
 function isManager(array $u): bool { return (bool) val('SELECT COUNT(*) FROM employees WHERE manager_id = ? AND status != ?', [$u['id'], 'left']); }
 function hasRole(array $u, string ...$roles): bool { return in_array($u['role'], $roles, true); }
 const ROLES = ['employee', 'sales', 'account_manager', 'sales_manager', 'hr', 'finance', 'admin', 'legal', 'ceo'];

@@ -217,7 +217,7 @@ function importCheck(array $u, array $rows): array {
   $head = array_map(fn($h) => strtolower(str_replace([' ', '-'], '_', trim((string) $h))), $rows[0]);
   $head[0] = preg_replace('/^\xEF\xBB\xBF/', '', $head[0]);
   $unknown = array_values(array_filter($head, fn($h) => $h !== '' && !in_array($h, IMPORT_COLS, true)));
-  foreach (['code', 'name', 'hire_date'] as $k) if (!in_array($k, $head, true)) fail('import_missing_column:' . $k);
+  foreach (['name', 'hire_date'] as $k) if (!in_array($k, $head, true)) fail('import_missing_column:' . $k);
   $isCeo = $u['role'] === 'ceo'; $hasCeo = (int) val("SELECT COUNT(*) FROM employees WHERE role = 'ceo'") > 0;
   $depts = all('SELECT id, name, name_ar FROM departments'); $sites = all('SELECT id, name FROM sites');
   $existingCodes = []; $existingIds = []; $existingEmails = [];
@@ -233,6 +233,7 @@ function importCheck(array $u, array $rows): array {
     $err = []; $e = function (string $en, string $ar) use (&$err): void { $err[] = tx($en, $ar); }; // by reference: an arrow function would only fill a copy
     $row = [];
     $code = strtoupper($r['code'] ?? '');
+    if ($code === '' && trim($r['name'] ?? '') !== '') $code = nextEmployeeCode(array_keys($fileCodes)); // empty code: the system gives the next one
     if ($code === '') $e('The employee code is missing', 'كود الموظف ناقص');
     elseif (!preg_match('/^[A-Z0-9-]{2,20}$/', $code)) $e('The code can only have English letters, numbers and dashes', 'الكود لازم حروف إنجليزي وأرقام بس');
     elseif (isset($existingCodes[$code])) $e('This code is already used by someone in the system', 'الكود ده مستخدم لزميل في النظام');

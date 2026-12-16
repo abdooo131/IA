@@ -278,7 +278,7 @@ async function candidateView(el, id) {
         : `<div class="muted small">${j.hr ? L('حدد الشروط واطبع خطاب العرض.', 'Set the terms and print the offer letter.') : L('الموارد البشرية بتعمل العرض.', 'HR makes the offer.')}</div>`}
         ${j.hr && !c.employee_id && !of.accepted_at ? `<button class="btn sm ${of.sent_at ? 'ghost' : 'pri'}" id="oMake" style="margin-top:10px">${of.sent_at ? L('عدّل العرض', 'Change the offer') : L('اعمل عرض', 'Make an offer')}</button>` : ''}</div>
       ${j.hr && c.stage === 'hired' && !c.employee_id ? `<div class="card"><h3>${L('تحويله لموظف', 'Make them an employee')}</h3><p class="muted small">${L('هيتعمل ملف الموظف بنفس قواعد إضافة موظف (والرئيس التنفيذي بيتبلغ)، ويبدأ التعيين وقائمة الاستلام.', 'Creates the employee file with the same rules as adding a person (the CEO is told) and starts onboarding.')}</p>
-        ${hpField('code', L('كود الموظف', 'Employee code'), 'text', '', 'dir="ltr" id="eCode"')}<button class="btn pri" id="conv" style="margin-top:10px">${L('اعمله موظف', 'Create the employee')}</button></div>` : ''}
+        ${hpField('code', L('كود الموظف (اختياري، بيتعمل لوحده)', 'Employee code (optional, made automatically)'), 'text', '', 'dir="ltr" id="eCode"')}<button class="btn pri" id="conv" style="margin-top:10px">${L('اعمله موظف', 'Create the employee')}</button></div>` : ''}
       <div id="hxR"></div>
     </div></div>`;
   if (typeof hiringCandidateExtras === 'function') hiringCandidateExtras(el, j, again);

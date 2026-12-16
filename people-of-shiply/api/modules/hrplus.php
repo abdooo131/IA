@@ -637,6 +637,7 @@ function a_candidateConvert(): array {
   $r = a_employeeSave();
   unset($_POST['employee']);
   $newId = (int) $r['id'];
+  $emp['code'] = (string) val('SELECT code FROM employees WHERE id = ?', [$newId]); // the system may have given the code
   if (!empty($offer['contract_end'])) update('employees', $newId, ['contract_end' => $offer['contract_end']]);
   update('candidates', (int) $c['id'], ['employee_id' => $newId, 'updated_at' => now()]);
   insert('candidate_notes', ['candidate_id' => $c['id'], 'kind' => 'stage', 'body' => 'employee ' . $emp['code'], 'author_id' => $u['id'], 'at' => now()]);
