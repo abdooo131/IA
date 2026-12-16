@@ -215,7 +215,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 ## 14. Going live
 
-* 🟨 Put on the server with its own config.php and MySQL: guide written in docs/DEPLOY.md (for Hostinger; the CEO now plans AWS, guide to be adapted); not done on the server yet.
+* 🟨 Put on the server with its own config.php and MySQL: guide for the CEO's AWS server written in docs/DEPLOY.md (Ubuntu, Apache, MySQL, HTTPS, cron, phone alert keys, email, S3 backups); the Hostinger guide kept in docs/DEPLOY_HOSTINGER.md. Not done on the server yet.
 * 🟨 Check that /data/ cannot be opened from the web: curl checks and the Server check page built; to run on the real server.
 * 🟨 Daily backup off the server and one test restore: backup, restore and copy off the server built; restore proved on SQLite; MySQL test restore on the server still to do.
 * ⬜ Real data: company details, sites with location, holidays, approval chains, people, bank accounts.
@@ -226,6 +226,7 @@ Nothing moves to ✅ without the CEO saying so. Something is never marked done w
 
 Every change that moves an item is written here, newest first.
 
+* 2026-12-16: AWS server guide written in docs/DEPLOY.md (section 12), the Hostinger guide kept as DEPLOY_HOSTINGER.md; Server check now also lists the phone alert keys; config.sample.php mentions push_hosts.
 * 2026-12-16: Role walk as all 10 demo people on desktop and phone in English and Arabic (sections 1, 2, 3, 8, 12): discipline made private to the person, managers, HR and the CEO (finance and IT admin could read every case and warning); names, case titles, document names and announcements in the reader's language; papers grouped in For you to do; CEO noise cut (no check in or paper upload lines, no self notice on publishing); payroll approval card points to the comparison; leave approval notice says which days; payroll notices name the month; "Next policy to read" in the hub; "My month" leftovers renamed "My work". Visibility test (930 checks) and notification test pass; full regression passed.
 * 2026-12-16: The Next policy button moved into the hub policy reader, so after agreeing to one policy a person goes straight to the next one waiting (or back to the hub when all are read). Hub, daily and HR extras screen tests pass.
 * 2026-12-16: Second red team on the new parts (sections 1, 4, 9, 12): closed the two step skip, HR publishing the Work rules, the Speak up arrival time, server calls through phone alert subscriptions, backdated check ins while online, finance changing the clawback, HR acting on the CEO's contract and settlement, and pipeline numbers in the pulse. Red team test (39 checks) and the full regression passed, except one browser check that also fails without these changes (the policy reader on #/hub/policy has no Next policy button).

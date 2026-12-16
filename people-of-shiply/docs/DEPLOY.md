@@ -1,170 +1,331 @@
-# Putting People of Shiply on Hostinger
+# Putting People of Shiply on the AWS server
 
-This guide takes the system from a zip on your laptop to a live site that staff can use, on Hostinger shared hosting (hPanel). Follow the parts in order. Every command can be pasted as it is after you change the example names (`u123456789`, `shiply-eg.com`, `people`).
+This guide takes the system from this repository to a live site that staff open on their phones and laptops, on one AWS server running Ubuntu. Follow the parts in order. Every command can be pasted as it is after you change the example names.
 
-In the examples the site lives at `https://shiply-eg.com/people`, the files are in `/home/u123456789/domains/shiply-eg.com/public_html/people`, and that folder is called "the site folder".
+The examples use:
 
-## 1. What the server needs
+* the address `https://people.shiply-eg.com` (a subdomain of your own domain),
+* the site folder `/var/www/people` (the `people-of-shiply` folder of this repository),
+* the Linux user `ubuntu` (the default on AWS Ubuntu servers).
 
-* PHP 8.2 or 8.3 (tested on 8.3). In hPanel: Advanced, PHP Configuration, PHP version.
-* PHP extensions, all switched on in the same screen: `pdo_mysql`, `mbstring`, `fileinfo`, `json`, `openssl`, `sodium`, `curl`, `zip`, `session`. Optional: `ftp` (to copy backups to another server by FTP) and `ssh2` (by SFTP; Hostinger shared hosting usually does not offer it).
-* A MySQL database (part 3).
-* HTTPS on the domain (hPanel: Security, SSL). Sign in cookies are marked secure when the site is on HTTPS.
-* SSH access is handy for running the tools by hand (hPanel: Advanced, SSH Access). Everything except a restore can also be done with the cron screen and the File Manager.
+The older guide for Hostinger shared hosting is kept in `docs/DEPLOY_HOSTINGER.md` in case it is ever needed.
 
-## 2. Upload the files
+## 1. The server on AWS
 
-1. On your laptop, make a zip of the `people-of-shiply` folder **without** `config.php` and without anything inside `data/` except `data/.htaccess`.
-2. In hPanel open File Manager, go to `public_html`, make a folder `people`, upload the zip into it and extract it there.
-3. Check that these protection files arrived (File Manager hides files that start with a dot unless you turn on "show hidden files"): `.htaccess` in the site folder, `data/.htaccess`, `api/modules/.htaccess`, `tools/.htaccess`.
-4. Make sure `data/` can be written by PHP (permissions 755 for folders is the Hostinger default and works).
+If the server already exists, check that it matches this list and skip to part 2.
 
-## 3. Create the MySQL database
+1. **Machine.** In the AWS console open EC2 (or Lightsail, which is simpler and cheaper for one server). Choose Ubuntu Server 24.04 LTS. A small size is enough for a company of under 200 people: 2 GB of memory (EC2 `t3.small`, or the Lightsail 2 GB plan). Give it at least 30 GB of disk; scans of papers and receipts take space.
+2. **Region.** Europe (Frankfurt) `eu-central-1` or Middle East (Bahrain) `me-south-1` are the closest to Cairo.
+3. **Fixed address.** Attach an Elastic IP (EC2) or a Static IP (Lightsail) so the address never changes when the server restarts.
+4. **Firewall (security group).** Open only:
+   * 22 (SSH), and only from your office or home IP address, not from everywhere,
+   * 80 (HTTP), from everywhere, needed for the certificate and to redirect to HTTPS,
+   * 443 (HTTPS), from everywhere.
+   Never open 3306 (MySQL) to the internet.
+5. **DNS.** Where your domain is managed (Route 53, Cloudflare or the registrar), add an `A` record: `people` pointing to the fixed IP address. Wait until `ping people.shiply-eg.com` answers with that address.
+6. **SSH key.** Keep the `.pem` key file AWS gave you in a safe place. Sign in with:
 
-1. hPanel: Databases, MySQL Databases.
-2. Create a database (for example `u123456789_people`), a user (`u123456789_people`) and a long password. Hostinger shows the full names with the account prefix: copy them exactly.
-3. The host is `localhost`.
-4. Nothing else is needed: the system creates its own tables on the first visit, in `utf8mb4`.
-
-## 4. Make config.php
-
-Copy `config.sample.php` to `config.php` in the site folder (File Manager: right click, Copy, then rename) and fill it in. `config.php` is never committed to git and never sent to anyone. Every key:
-
-* `db`: for Hostinger use `['driver' => 'mysql', 'host' => 'localhost', 'name' => 'u123456789_people', 'user' => 'u123456789_people', 'pass' => 'the password from part 3']`. SQLite (`'driver' => 'sqlite'`) is for trying the system on a laptop.
-* `timezone`: `Africa/Cairo`. Attendance, lateness and every date use it.
-* `session_idle_minutes`: how long a signed in person can stay idle before signing in again (120).
-* `seed_demo`: **must be `false` on the real server.** When it is true an empty database is filled with invented demo people who all have the password shiply123. When it is false an empty database starts with one admin account (part 6).
-* `cron_key`: leave empty. The server cron runs `api/cron.php` directly (part 7). Only if you ever need to start the background jobs from a web address, put a long random string here and call `https://shiply-eg.com/people/api/?a=cron&key=THAT_STRING`.
-* `app_url`: the address people open, `https://shiply-eg.com/people`. Used in links inside Slack and email notices, and by the server check to test the protection of `data/`.
-* `data_key`: **the key that encrypts private fields** (national ID, bank account and similar) in the database. Make it once with `php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"` (or any password generator, 64 characters), put it only in `config.php`, and keep a copy somewhere safe outside the server (the CEO's password manager). If it is lost, the encrypted fields cannot be read again, and a backup can only be restored on a server with the same key. Never change it once real data is in.
-* `slack_token`: optional. A Slack bot token (starts with `xoxb`) with the scopes `chat:write` and `users:read.email`, so every notification also arrives as a Slack direct message. Put it only in `config.php`, then turn Slack on in Settings and send yourself the test message.
-* `mail_from`: optional. A mailbox on your domain (for example `people@shiply-eg.com`) used with PHP's own mail function.
-* `smtp`: optional, the better way to send email. For a Hostinger mailbox: `['host' => 'smtp.hostinger.com', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => 'the mailbox password']`. The password goes only in `config.php`.
-* `mail_log`: `false` on the real server. When true, every email that would be sent is written to `data/mail.log` instead (for testing; nothing leaves the server).
-* `backup`: where backups go and for how long they stay: `['dir' => __DIR__ . '/data/backups', 'keep_days' => 14, 'copy_to' => null]`. See part 8 for `copy_to`.
-* `debug`: `false` on the real server (true shows internal error messages to users).
-
-When email is set up (`smtp` or `mail_from`), each person sees "Also email me important notifications" in My file and chooses for themselves. Only important notices are emailed: approvals, requests, documents, papers, cases, pay and policies. Daily attendance and CRM reminders stay in the app. If email is not set up, the option is hidden. Web push notifications (to a phone's lock screen) are not part of this system.
-
-## 5. Check that private files cannot be downloaded
-
-The `data/` folder holds the uploaded scans and receipts (and the database when SQLite is used), so it must never be served. The site's `.htaccess` files block it. Hostinger runs LiteSpeed, which reads them. Check from any computer:
-
-```
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/data/.htaccess
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/data/FIRST_LOGIN.txt
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/data/uploads/
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/config.php
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/tools/backup.php
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/api/cron.php
-curl -s -o /dev/null -w "%{http_code}\n" https://shiply-eg.com/people/docs/DEPLOY.md
+```bash
+ssh -i ~/keys/shiply-aws.pem ubuntu@people.shiply-eg.com
 ```
 
-Every line must print `403` or `404`. A `200` means the protection is not working: stop and fix it before anyone uploads a paper. The Server check page (part 9) runs the same test from the server itself by writing a small test file into `data/` and trying to download it.
+## 2. Install the software
 
-If your host ever ignores `.htaccess`, the fallback is to move the data out of the web root: make `/home/u123456789/people-data`, move the contents of `data/` there, delete the empty `data/` folder and replace it with a link (`ln -s /home/u123456789/people-data data` over SSH). Then run the curl checks again.
+Ubuntu 24.04 comes with PHP 8.3, which is the version the system is tested on. Apache is used because the system's protection files (`.htaccess`) are written for it.
 
-## 6. First sign in (the CEO)
-
-1. Open `https://shiply-eg.com/people` once. The tables are created on this first visit.
-2. Because `seed_demo` is false, the system makes one account, code `ADMIN`, and writes its one time activation code into `data/FIRST_LOGIN.txt`. Open that file in File Manager (it cannot be downloaded from the web).
-3. Sign in with code `ADMIN` and the activation code as the password. You are asked to choose a real password.
-4. Go to Employees, add the CEO with role CEO (only the very first CEO can be created this way), and give the CEO their activation code in person.
-5. The CEO signs in with their code and the activation code, chooses a password, and from then on adds HR, finance and everyone else.
-6. **Delete `data/FIRST_LOGIN.txt`.** The Server check page warns while it is still there.
-7. The CEO decides whether the `ADMIN` account stays (for the IT person) or is closed.
-
-## 7. Background jobs on a schedule (cron)
-
-Reminders, approval escalations, probation alerts, paper expiry and discipline checks run as background jobs. Page loads also run them (at most every 5 minutes) so nothing stops if the cron is missing, but at night or on a quiet weekend nobody opens a page, so set the cron.
-
-hPanel: Advanced, Cron Jobs, Custom. Add this command to run every 10 minutes:
-
-```
-*/10 * * * * /usr/bin/php /home/u123456789/domains/shiply-eg.com/public_html/people/api/cron.php >/dev/null 2>&1
+```bash
+sudo apt update && sudo apt upgrade -y
 ```
 
-In the hPanel form, the schedule part (`*/10 * * * *`) goes in the time fields (minute `*/10`, every other field `*`) and the rest in the command box. If hPanel shows a different PHP path for your PHP version (for example `/opt/alt/php83/usr/bin/php`), use that one. `api/cron.php` refuses to run from the web; it only runs from the command line. Two runs never overlap.
-
-To check it works: wait 10 minutes, open the Server check page; the line "Background jobs run by the server cron" shows the last run time "by cron".
-
-## 8. Daily backup
-
-`tools/backup.php` makes one zip with the whole database and every uploaded file (scans, receipts, signed documents), plus a `manifest.json` with the row counts. It keeps the last 14 days (`keep_days`) in `data/backups` and deletes older ones.
-
-Add a second cron job, once a day at night:
-
-```
-17 2 * * * /usr/bin/php /home/u123456789/domains/shiply-eg.com/public_html/people/tools/backup.php --quiet
+```bash
+sudo apt install -y apache2 libapache2-mod-php php-mysql php-sqlite3 php-mbstring php-curl php-zip php-xml php-gd php-intl mysql-server certbot python3-certbot-apache unattended-upgrades git
 ```
 
-A backup that stays on the same server does not survive the server being lost. Set `copy_to` in `config.php` to send each backup to a second place:
+`sodium`, `openssl`, `fileinfo`, `json` and sessions are already built into Ubuntu's PHP. Turn on the Apache modules the system uses, and switch on automatic security updates:
 
-* another folder (for example a different Hostinger account mounted on the same machine): `'copy_to' => ['type' => 'folder', 'path' => '/home/u123456789/backups-people']`
-* another server by FTP or FTPS: `'copy_to' => ['type' => 'ftp', 'host' => 'backup.example.com', 'user' => '...', 'pass' => '...', 'path' => '/people', 'ssl' => true]`
-* SFTP, only if the `ssh2` extension exists: `'copy_to' => ['type' => 'sftp', 'host' => '...', 'port' => 22, 'user' => '...', 'pass' => '...', 'path' => '/backups/people']`
+```bash
+sudo a2enmod rewrite headers expires && sudo systemctl restart apache2
+```
 
-Those passwords go only in `config.php`. Besides that, once a month download the newest zip from `data/backups` with File Manager and keep it on the company drive.
+```bash
+sudo dpkg-reconfigure -plow unattended-upgrades
+```
 
-The database is dumped by PHP itself (no `mysqldump` needed, which shared hosting often blocks). On SQLite the copy is made with `VACUUM INTO`, which is safe while people use the site.
+Set the server's clock to Cairo, so cron times and log times read naturally (the system itself always uses Cairo time from `config.php`):
+
+```bash
+sudo timedatectl set-timezone Africa/Cairo
+```
+
+## 3. Put the files on the server
+
+```bash
+sudo mkdir -p /var/www && cd /var/www
+```
+
+```bash
+sudo git clone --branch claude/youthful-brahmagupta-nr53u2 https://github.com/abdooo131/IA.git ia-repo
+```
+
+```bash
+sudo ln -s /var/www/ia-repo/people-of-shiply /var/www/people
+```
+
+The repository is private, so git will ask for a GitHub sign in; use a GitHub personal access token with read access as the password. If you prefer, copy a zip of the `people-of-shiply` folder instead (without `config.php` and without anything in `data/` except `data/.htaccess`).
+
+Give the web server ownership of the data folder only. Everything else stays read only for it:
+
+```bash
+sudo chown -R root:root /var/www/ia-repo && sudo chown -R www-data:www-data /var/www/people/data && sudo chmod 750 /var/www/people/data
+```
+
+## 4. The MySQL database
+
+```bash
+sudo mysql
+```
+
+Inside MySQL, paste this after choosing a long password (keep it in your password manager):
+
+```sql
+CREATE DATABASE people CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'people'@'localhost' IDENTIFIED BY 'THE_LONG_PASSWORD';
+GRANT ALL PRIVILEGES ON people.* TO 'people'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+```
+
+MySQL on Ubuntu only listens on the server itself, which is what we want. The system creates its own tables on the first visit.
+
+If you would rather use Amazon RDS (a managed database with its own backups), create a MySQL 8 instance in the same region and network, allow port 3306 only from the server's security group, and use its endpoint as `host` in part 6. For one small company the database on the same server is enough, and the system's own daily backup (part 10) covers it.
+
+## 5. Apache site and HTTPS
+
+Create the site file:
+
+```bash
+sudo nano /etc/apache2/sites-available/people.conf
+```
+
+Paste:
+
+```apache
+<VirtualHost *:80>
+  ServerName people.shiply-eg.com
+  DocumentRoot /var/www/people
+  <Directory /var/www/people>
+    Options -Indexes +FollowSymLinks
+    AllowOverride All
+    Require all granted
+  </Directory>
+  # uploads of scans and photos
+  LimitRequestBody 26214400
+  ErrorLog ${APACHE_LOG_DIR}/people-error.log
+  CustomLog ${APACHE_LOG_DIR}/people-access.log combined
+</VirtualHost>
+```
+
+`AllowOverride All` matters: without it Apache ignores the `.htaccess` files that keep `data/`, `config.php` and the internal folders private.
+
+Switch the site on and the default page off:
+
+```bash
+sudo a2ensite people && sudo a2dissite 000-default && sudo systemctl reload apache2
+```
+
+Get the free HTTPS certificate (Let's Encrypt). Choose to redirect HTTP to HTTPS when asked:
+
+```bash
+sudo certbot --apache -d people.shiply-eg.com
+```
+
+The certificate renews itself. HTTPS is required: phones only allow installing the app and receiving phone alerts on HTTPS, and sign in cookies are only sent over HTTPS.
+
+Raise PHP's upload limits to match (scans and selfies):
+
+```bash
+sudo sed -i 's/^upload_max_filesize.*/upload_max_filesize = 20M/; s/^post_max_size.*/post_max_size = 25M/; s/^expose_php.*/expose_php = Off/' /etc/php/8.3/apache2/php.ini && sudo systemctl restart apache2
+```
+
+## 6. config.php
+
+```bash
+cd /var/www/people && sudo cp config.sample.php config.php && sudo chown root:www-data config.php && sudo chmod 640 config.php
+```
+
+Make the secrets first. Each command prints one value; paste each into `config.php` and also keep a copy in your password manager:
+
+```bash
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
+```
+
+```bash
+php api/tools/vapid_keys.php mailto:hr@shiply-eg.com
+```
+
+Then edit:
+
+```bash
+sudo nano /var/www/people/config.php
+```
+
+Every key:
+
+* `db`: `['driver' => 'mysql', 'host' => 'localhost', 'name' => 'people', 'user' => 'people', 'pass' => 'THE_LONG_PASSWORD']`.
+* `timezone`: `Africa/Cairo`.
+* `session_idle_minutes`: how long a signed in person can stay idle (120).
+* `seed_demo`: **`false`**. When true an empty database is filled with invented demo people who all have the password shiply123.
+* `cron_key`: leave empty; the cron in part 9 runs the jobs directly.
+* `app_url`: `https://people.shiply-eg.com`. Used in the links inside Slack messages, emails and phone alerts. Without it email links do not open.
+* `data_key`: **the first value you made above.** It encrypts national ID and bank account numbers. If it is lost those fields cannot be read again, and a backup can only be restored on a server with the same key. Never change it once real data is in.
+* `vapid_subject`, `vapid_public`, `vapid_private_pem`: the three lines printed by `vapid_keys.php`, for phone alerts. The private key is a secret. Never change these keys after staff have turned on alerts, or every phone has to turn them on again.
+* `slack_token`: optional, a Slack bot token (starts with `xoxb`) with the scopes `chat:write` and `users:read.email`. Then turn Slack on in Settings and send yourself the test message.
+* `smtp`: for email notices. AWS blocks normal email sending on port 25, so use a mailbox's SMTP on port 465 or 587:
+  * Google Workspace: `['host' => 'smtp.gmail.com', 'port' => 465, 'secure' => 'ssl', 'user' => 'people@shiply-eg.com', 'pass' => 'an app password']`
+  * Amazon SES (after verifying the domain): `['host' => 'email-smtp.eu-central-1.amazonaws.com', 'port' => 587, 'secure' => 'tls', 'user' => 'SES SMTP user', 'pass' => 'SES SMTP password']`
+  * Any other mailbox provider: its SMTP host, port and password.
+* `mail_from`: the sender address, for example `people@shiply-eg.com`.
+* `mail_log`: **`false`**. When true, emails are written to `data/mail.log` instead of being sent.
+* `backup`: `['dir' => __DIR__ . '/data/backups', 'keep_days' => 14, 'copy_to' => null]`. Part 10 sends copies off the server.
+* `push_hosts`: leave out. Phone alerts are only sent to the real push services of Google, Mozilla, Apple and Microsoft.
+* `debug`: **`false`**.
+
+Passwords, keys and tokens live only in this file on the server. Never paste them in Slack, email, a chat or a commit.
+
+## 7. Check that private files cannot be downloaded
+
+From your own computer:
+
+```bash
+for p in data/.htaccess data/FIRST_LOGIN.txt data/uploads/ config.php tools/backup.php api/cron.php api/tools/vapid_keys.php docs/DEPLOY.md CHECKLIST.md; do echo "$(curl -s -o /dev/null -w '%{http_code}' https://people.shiply-eg.com/$p) $p"; done
+```
+
+Every line must start with `403` or `404`. A `200` means the protection is not working (usually `AllowOverride All` is missing in part 5): fix it before anyone uploads a paper.
+
+## 8. First sign in
+
+1. Open `https://people.shiply-eg.com` once. The tables are created on this first visit.
+2. Because `seed_demo` is false, the system makes one account, code `ADMIN`, and writes its one time activation code into `data/FIRST_LOGIN.txt`. Read it on the server:
+
+```bash
+sudo cat /var/www/people/data/FIRST_LOGIN.txt
+```
+
+3. Sign in with code `ADMIN` and that activation code, and choose a real password.
+4. Go to Employees, add the CEO with role CEO, and note the CEO's activation code.
+5. The CEO signs in, chooses a password, turns on two step sign in (My file, Security), and from then on adds HR, finance and everyone else.
+6. Delete the file:
+
+```bash
+sudo rm /var/www/people/data/FIRST_LOGIN.txt
+```
+
+7. The CEO decides whether the `ADMIN` account stays for the IT person or is closed.
+
+## 9. Background jobs (cron)
+
+Reminders, escalations, probation alerts, paper expiry, the Speak up digest, discipline checks, scheduled emails and delayed phone alerts run as background jobs. Add two lines to the web server user's cron:
+
+```bash
+sudo crontab -u www-data -e
+```
+
+```
+*/5 * * * * /usr/bin/php /var/www/people/api/cron.php >/dev/null 2>&1
+17 2 * * * /usr/bin/php /var/www/people/tools/backup.php --quiet
+```
+
+The first runs the jobs every 5 minutes, the second makes the daily backup at 2:17 at night. `api/cron.php` refuses to run from the web, and two runs never overlap. After 10 minutes, the Server check page shows the jobs ran "by cron".
+
+## 10. Backups, kept off the server
+
+`tools/backup.php` makes one zip with the whole database and every uploaded file, keeps 14 days of them in `data/backups`, and deletes older ones. A backup on the same server does not survive the server being lost, so copy each one to Amazon S3 as well:
+
+1. In the AWS console create an S3 bucket, for example `shiply-people-backups`, in the same region. Keep "Block all public access" on. Turn on versioning, and add a lifecycle rule that deletes objects after 180 days.
+2. In IAM create a role for the server with permission to write only to that bucket (`s3:PutObject` and `s3:ListBucket` on `arn:aws:s3:::shiply-people-backups` and `/*`), and attach the role to the server (EC2: Actions, Security, Modify IAM role). No access keys are stored on the server this way.
+3. Install the AWS command line tool and add a third cron line that copies the backups each morning:
+
+```bash
+sudo snap install aws-cli --classic
+```
+
+```bash
+sudo crontab -u www-data -e
+```
+
+```
+47 2 * * * /snap/bin/aws s3 sync /var/www/people/data/backups s3://shiply-people-backups/people --only-show-errors
+```
+
+On Lightsail (which has no IAM role for the machine), make an IAM user with the same bucket only permission, and run `sudo -u www-data aws configure` once with its keys.
+
+Also turn on automatic snapshots of the whole disk (EC2: Data Lifecycle Manager, or Lightsail: Snapshots, Automatic) for one week. Snapshots bring back the whole server; the zip backups bring back the data even on a new server.
 
 ### Restore
 
+```bash
+cd /var/www/people && sudo -u www-data php tools/restore.php data/backups/pos-20261215-021700.zip
 ```
-php tools/restore.php data/backups/pos-20261215-021700.zip
+
+It shows what the backup holds, asks you to type `RESTORE`, makes a safety backup of the current state first, checks the backup, then replaces the database and the uploads. The server you restore on must have the same `data_key` in `config.php`.
+
+To restore from S3 onto a new server, first copy the zip down with `aws s3 cp s3://shiply-people-backups/people/THE_ZIP.zip data/backups/`.
+
+### Test restore (before going live, then every 3 months)
+
+1. On the same server make a second database `peopletest` (part 4 with a different name) and a second site folder `/var/www/people-test` with a copy of the code and its own `config.php`: the test database, the **same** `data_key`, `seed_demo` false.
+2. Copy the newest backup zip into `people-test/data/backups/` and run `sudo -u www-data php tools/restore.php data/backups/THE_ZIP.zip --yes` inside `people-test`.
+3. Run the system there with PHP's own small server, reachable only through your SSH connection:
+
+```bash
+cd /var/www/people-test && sudo -u www-data php -S 127.0.0.1:8099
 ```
 
-It shows what the backup holds, asks you to type `RESTORE`, then:
+   and from your own computer `ssh -i ~/keys/shiply-aws.pem -L 8099:127.0.0.1:8099 ubuntu@people.shiply-eg.com`, then open `http://localhost:8099`.
+4. Sign in as yourself and compare with the live site: number of people, a few requests with their attachments, a paper scan, a payslip. The row counts printed by the restore must match the backup's manifest.
+5. Write the date and the result in the go live notes, then delete `/var/www/people-test` and the `peopletest` database (a test copy holds real personal data).
 
-1. makes a safety backup of the current state (`pos-...-before-restore.zip`),
-2. checks the backup's database before touching anything,
-3. replaces the database and the `data/uploads` folder (the old SQLite file and the old uploads folder are kept next to the new ones with a `.replaced-<time>` name until you delete them).
+## 11. Server check
 
-The server you restore on must have the same `data_key` in `config.php` as the server the backup came from.
+Signed in as the CEO or the admin, open Admin, Server check. It lists the PHP version and extensions, whether the data folders can be written, which `config.php` keys are filled in (never their values), whether demo data, debug and the mail log are off, when the background jobs and the last backup ran, HTTPS, and whether `data/` and `config.php` can be downloaded from the web. The same list from the command line:
 
-### Test restore (do this before going live, then every 3 months)
+```bash
+cd /var/www/people && sudo -u www-data php tools/check.php https://people.shiply-eg.com
+```
 
-1. In hPanel create a second database `u123456789_peopletest` and a second folder `public_html/people-test` with a copy of the code.
-2. Give `people-test` its own `config.php`: the test database, the **same** `data_key`, `seed_demo` false, `app_url` `https://shiply-eg.com/people-test`.
-3. Copy the newest backup zip into `people-test/data/backups/` and run, over SSH: `php tools/restore.php data/backups/THE_ZIP.zip --yes` inside `people-test`.
-4. Open `https://shiply-eg.com/people-test`, sign in as yourself, and compare with the live site: the number of employees, a few requests with their attachments, a paper scan, a payslip. The row counts printed by the restore must match the backup's manifest.
-5. Write the date and the result in the go live notes, then delete the `people-test` folder and its database (a test copy holds real personal data).
+It ends with the number of problems to fix.
 
-The restore was proven on SQLite on a laptop: backup, delete the database and the uploads, restore, sign in, same people, same requests, the same receipt opens. On MySQL the same scripts are used but have not been run against a real MySQL server yet: the first test restore on Hostinger is that proof.
+## 12. Updating to a new version
 
-## 9. Server check
+```bash
+cd /var/www/people && sudo -u www-data php tools/backup.php
+```
 
-Signed in as the CEO or the admin, open Admin, Server check. It lists:
+```bash
+cd /var/www/ia-repo && sudo git pull
+```
 
-* the PHP version and every extension the system needs,
-* whether `data/`, `data/uploads` and the backup folder can be written,
-* whether `config.php` exists and which keys are filled in (never their values),
-* demo data, debug and mail log switched off,
-* when the background jobs last ran and whether by the cron,
-* when the last backup was made,
-* HTTPS,
-* whether `data/` and `config.php` can be downloaded from the web (it writes a test file and fetches it from the site's own address).
+Then open the site once (database changes are applied on the first visit) and open Server check. `config.php` and `data/` are never in git, so a pull never touches them. Phones pick up the new version the next time the app is opened.
 
-The same list from the command line, with the web test against the real address: `php tools/check.php https://shiply-eg.com/people`. It ends with the number of problems to fix.
+## 13. Keeping the server safe
 
-## 10. Updating to a new version
+* SSH only with the key, only from your IP addresses (part 1). Password sign in to SSH is off by default on AWS Ubuntu; keep it off.
+* Automatic security updates are on (part 2). Restart the server once a month for kernel updates: `sudo reboot`.
+* Turn on a billing alarm in AWS so an unexpected cost is noticed.
+* Give the AWS root account two step sign in, and use a separate IAM user for daily console work.
+* Look at `/var/log/apache2/people-error.log` if something misbehaves.
 
-1. Run a backup by hand: `php tools/backup.php`.
-2. Upload the new files over the old ones (never overwrite `config.php` or `data/`).
-3. Open the site once: database changes are applied on the first visit.
-4. Open Server check.
+## 14. Go live checklist
 
-## 11. Go live checklist
-
-* PHP 8.2 or 8.3 with every extension on the Server check page marked OK.
-* MySQL database created; `config.php` filled in; `seed_demo` false; `debug` false; `mail_log` false.
-* `data_key` generated, in `config.php`, and a copy kept safely outside the server.
-* `app_url` set to the real https address.
-* The curl checks in part 5 all print 403 or 404, and the Server check line for `data/` says it cannot be downloaded.
-* First sign in done, the CEO account created and used, `data/FIRST_LOGIN.txt` deleted.
-* Both cron jobs added; Server check shows the background jobs ran "by cron".
-* A backup made, `copy_to` set (or the monthly download agreed), and a test restore done on `people-test`.
-* Slack token and email set up if wanted, and a test notification received.
-* Settings reviewed by HR and the CEO: leave rules, approval chains, reminder and escalation days, sick note rule, public holidays, sites.
-* Policies published and the work rules policy published by the CEO.
+* Server on Ubuntu 24.04 with a fixed IP, firewall open only on 22 (your IP), 80 and 443.
+* `people.shiply-eg.com` points to it and HTTPS works with a redirect from HTTP.
+* `config.php` filled in: MySQL, `app_url`, `data_key`, the three VAPID lines, `seed_demo` false, `debug` false, `mail_log` false. A copy of `data_key` and the VAPID private key kept in the password manager.
+* The curl check in part 7 prints only 403 or 404.
+* First sign in done, CEO account created with two step sign in on, `data/FIRST_LOGIN.txt` deleted.
+* The cron lines added; Server check shows the jobs ran "by cron" and a backup exists.
+* Backups reach S3, disk snapshots are on, and a test restore was done.
+* Email set up and a test notice received; Slack connected if wanted.
+* On a phone: open the address, add it to the home screen, turn on phone alerts in My file, and receive the test alert.
+* Settings reviewed by HR and the CEO: leave rules, approval chains, reminder and escalation days, sick note rule, public holidays, sites, go live date.
+* Policies agreed and published by the CEO, including the work rules.
 * Every employee added with the right manager, role, schedule and site, and given their activation code.

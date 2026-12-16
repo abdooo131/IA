@@ -2,7 +2,7 @@
 // People of Shiply: running the system on a server. The server check (CEO or admin), used by the page and by tools/check.php.
 declare(strict_types=1);
 
-const CONFIG_KEYS = ['db', 'timezone', 'session_idle_minutes', 'seed_demo', 'cron_key', 'app_url', 'data_key', 'slack_token', 'mail_from', 'smtp', 'mail_log', 'backup', 'debug'];
+const CONFIG_KEYS = ['db', 'timezone', 'session_idle_minutes', 'seed_demo', 'cron_key', 'app_url', 'data_key', 'slack_token', 'mail_from', 'smtp', 'mail_log', 'backup', 'vapid_public', 'vapid_private_pem', 'debug'];
 
 /** One line of the check: ok, warn or bad, with what to do in both languages. */
 function opsCheck(string $key, string $state, string $en, string $ar, string $value = ''): array { return ['key' => $key, 'state' => $state, 'en' => $en, 'ar' => $ar, 'value' => $value]; }
