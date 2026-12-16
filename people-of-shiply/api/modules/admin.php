@@ -27,7 +27,7 @@ function a_siteSave(): array {
 }
 
 const EDITABLE_SETTINGS = ['company', 'attendance', 'leave', 'probation', 'documents', 'chains', 'crm', 'slack', 'levels', 'kpis', 'commission', 'payroll',
-  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy', 'penalties', 'two_step'];
+  'schedules', 'on_call', 'tracks', 'job_titles', 'bonus', 'discipline', 'rules_policy', 'penalties', 'two_step', 'overtime'];
 function a_settings(): array {
   $u = requireUser(); need(can($u, 'settings.manage'));
   $out = []; foreach (EDITABLE_SETTINGS as $k) $out[$k] = setting($k);
@@ -38,12 +38,20 @@ function a_settingsSave(): array {
   $k = str('key', 40); if (!in_array($k, EDITABLE_SETTINGS, true)) fail('bad_key');
   need(can($u, 'settings.manage') || (in_array($k, ['commission', 'payroll', 'bonus'], true) && hasRole($u, 'finance')));
   if ($k === 'rules_policy' && !hasRole($u, 'ceo', 'admin')) fail('not_allowed', 403); // publishing the rules to everyone is a CEO decision
-  if (in_array($k, ['chains', 'penalties', 'two_step'], true) && $u['role'] !== 'ceo') fail('not_allowed', 403); // who approves what, and the penalties regulation, are the CEO's
+  if (in_array($k, ['chains', 'penalties', 'two_step', 'overtime'], true) && $u['role'] !== 'ceo') fail('not_allowed', 403); // who approves what, the penalties regulation and how overtime is recorded are the CEO's
   $v = arg('value'); if (!is_array($v)) fail('bad_value');
   if (in_array($k, ['commission', 'payroll', 'bonus'], true) && !hasRole($u, 'ceo', 'finance')) fail('not_allowed', 403); // money rules: finance and the CEO only
   if ($k === 'chains') { // every step must be a real role (or the line manager), and payroll is always signed by the CEO
     foreach ($v as $type => $steps) { if (!is_array($steps)) fail('bad_value'); foreach ($steps as $s) if ($s !== 'manager' && !in_array($s, ROLES, true)) fail('bad_value'); }
     $v['payroll'] = ['ceo'];
+  }
+  if ($k === 'overtime') { // how automatic overtime is recorded and who confirms it
+    $o = array_replace(overtimeCfg(), $v);
+    if (!in_array($o['approval'], ['manager', 'auto'], true)) fail('bad_value');
+    foreach (['night_from', 'night_to'] as $x) if (!preg_match('/^\d{2}:\d{2}$/', (string) $o[$x])) fail('bad_time');
+    $o['step_minutes'] = (int) $o['step_minutes']; $o['min_minutes'] = (int) $o['min_minutes']; $o['catchup_days'] = (int) $o['catchup_days']; $o['max_hours'] = (float) $o['max_hours']; $o['off_days'] = (bool) $o['off_days'];
+    if ($o['step_minutes'] < 1 || $o['step_minutes'] > 120 || $o['min_minutes'] < 0 || $o['min_minutes'] > 240 || $o['max_hours'] < 0 || $o['max_hours'] > 12 || $o['catchup_days'] < 1 || $o['catchup_days'] > 31) fail('bad_value');
+    $v = $o;
   }
   if ($k === 'two_step') $v = ['roles' => array_values(array_intersect((array) ($v['roles'] ?? []), ROLES))];
   $merged = array_is_list($v) ? $v : array_replace(defaultSettings()[$k], setting($k, []), $v); // lists (levels) are replaced whole

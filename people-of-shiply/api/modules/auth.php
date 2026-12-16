@@ -346,6 +346,7 @@ function tick(): void {
   setSetting('last_tick', time());
   try { docReminders(); probationAlerts(); attendanceReminders(); leadReminders(); disciplineCheck(); paperReminders(); if (function_exists('speakupDigest')) speakupDigest(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
   try { approvalReminders(); } catch (Throwable $e) { error_log('[pos tick] ' . $e->getMessage()); }
+  try { if (function_exists('overtimeCatchUp')) overtimeCatchUp(); } catch (Throwable $e) { error_log('[pos tick overtime] ' . $e->getMessage()); } // once a day: automatic overtime for late or corrected check outs
   setSetting('last_tick_at', ['at' => now(), 'by' => !empty($GLOBALS['POS_CRON']) ? 'cron' : 'page']);
   try { if (function_exists('hrplusReminders')) hrplusReminders(); } catch (Throwable $e) { error_log('[pos tick hrplus] ' . $e->getMessage()); }
   try { if (function_exists('mailDigest')) mailDigest(); } catch (Throwable $e) { error_log('[pos tick digest] ' . $e->getMessage()); }

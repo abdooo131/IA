@@ -193,8 +193,19 @@ function rulesText(): array {
   $ar[] = '• أي إجازة بتتعتمد من ' . $chain('leave', 1) . '.' . (!empty($l['ceo_final']) ? ' الرئيس التنفيذي والعضو المنتدب يقدر يعتمد أي طلب لوحده.' : '');
   $en[] = ''; $ar[] = '';
   $en[] = '4. Overtime'; $ar[] = '4. الوقت الإضافي';
-  $en[] = '• Extra hours need approval from ' . $chain('overtime', 0) . ' before they are worked. Paid at ' . $p['ot_day'] . '× the hourly rate by day and ' . $p['ot_night'] . '× by night.';
-  $ar[] = '• الساعات الزيادة محتاجة موافقة ' . $chain('overtime', 1) . ' قبل ما تتعمل. بتتحسب ' . $p['ot_day'] . ' من أجر الساعة نهارا و' . $p['ot_night'] . ' بالليل.';
+  $oc2 = overtimeCfg(); $hm = fn($m) => $m % 60 ? $m . ' minutes' : ($m / 60) . ($m === 60 ? ' hour' : ' hours'); $hmAr = fn($m) => $m % 60 ? $m . ' دقيقة' : ($m === 60 ? 'ساعة' : ($m / 60) . ' ساعات');
+  $en[] = '• Overtime is part of some contracts only. Nobody asks for it by hand: for people whose contract includes it, the time worked after the shift end is recorded automatically when they check out, '
+    . ($oc2['approval'] === 'auto' ? 'and approved automatically.' : 'and confirmed by ' . $chain('overtime', 0) . ', who can reduce it.');
+  $ar[] = '• الوقت الإضافي جزء من بعض العقود بس. محدش بيطلبه بإيده: اللي عقده فيه وقت إضافي، الوقت اللي بيشتغله بعد آخر الشيفت بيتسجل أوتوماتيك لما يسجل انصراف، '
+    . ($oc2['approval'] === 'auto' ? 'وبيتوافق عليه أوتوماتيك.' : 'و' . $chain('overtime', 1) . ' بيأكده، وممكن يقلله.');
+  $en[] = '• It is counted in steps of ' . $hm((int) $oc2['step_minutes']) . ' (rounded down)' . ((int) $oc2['min_minutes'] > 0 ? ', less than ' . $hm((int) $oc2['min_minutes']) . ' is not recorded' : '') . ((float) $oc2['max_hours'] > 0 ? ', and up to ' . $oc2['max_hours'] . ' hours a day' : '') . '.';
+  $ar[] = '• بيتحسب كل ' . $hmAr((int) $oc2['step_minutes']) . ' (بالتقريب لتحت)' . ((int) $oc2['min_minutes'] > 0 ? '، وأقل من ' . $hmAr((int) $oc2['min_minutes']) . ' مش بيتسجل' : '') . ((float) $oc2['max_hours'] > 0 ? '، ولحد ' . $oc2['max_hours'] . ' ساعات في اليوم' : '') . '.';
+  $en[] = '• Paid at ' . $p['ot_day'] . '× the hourly rate by day and ' . $p['ot_night'] . '× by night (' . $oc2['night_from'] . ' to ' . $oc2['night_to'] . '), unless the contract sets its own rate.';
+  $ar[] = '• بيتحسب ' . $p['ot_day'] . ' من أجر الساعة نهارا و' . $p['ot_night'] . ' بالليل (من ' . $oc2['night_from'] . ' لـ ' . $oc2['night_to'] . ')، إلا لو العقد فيه نسبة خاصة.';
+  $en[] = !empty($oc2['off_days']) ? '• Work on a rest day or an official holiday is recorded as overtime too.' : '• Work on a rest day or an official holiday is paid as holiday work, not as overtime.';
+  $ar[] = !empty($oc2['off_days']) ? '• الشغل يوم الراحة أو في إجازة رسمية بيتسجل وقت إضافي كمان.' : '• الشغل يوم الراحة أو في إجازة رسمية بيتحسب شغل في إجازة، مش وقت إضافي.';
+  $en[] = '• If your check out time was wrong, ask for an attendance correction: the overtime follows the corrected time.';
+  $ar[] = '• لو وقت انصرافك غلط، اطلب تصحيح حضور: الوقت الإضافي بيتظبط على الوقت المصحح.';
   $en[] = ''; $ar[] = '';
   $en[] = '5. KPIs and bonus'; $ar[] = '5. مؤشرات الأداء والمكافأة';
   $en[] = '• Everyone has their own KPIs, weights and bonus share, shown on the "My work" page with the exact calculation. Targets are set every month.';

@@ -167,15 +167,8 @@ function validateRequest(string $type, array $in, array $emp): array {
       }
       break;
     case 'overtime':
-      $d += ['day' => $date('day'), 'hours' => (float) ($in['hours'] ?? 0), 'night' => !empty($in['night'])];
-      if ($d['hours'] < 0.5 || $d['hours'] > 4) fail('bad_hours');
-      // no overtime on a day off on leave, and none for a past day nobody checked in
-      if (onLeave((int) $emp['id'], $d['day'])) fail('on_leave_day');
-      if ($d['day'] < today() && !val('SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND day = ? AND check_in IS NOT NULL', [$emp['id'], $d['day']])) fail('no_attendance');
-      // overtime is agreed before it is worked; a few days' grace for forgetting to file it
-      if (daysBetween($d['day'], today()) > 3) fail('too_old');
-      if (daysBetween(today(), $d['day']) > 31) fail('too_far');
-      break;
+      // nobody asks for overtime: it is recorded automatically from attendance for people whose contract includes it (modules/overtime.php)
+      fail('overtime_automatic');
     case 'advance':
       $d += ['amount' => (float) ($in['amount'] ?? 0), 'instalments' => (int) ($in['instalments'] ?? 1)];
       if ($d['amount'] <= 0) fail('bad_amount');
@@ -216,11 +209,11 @@ function validateRequest(string $type, array $in, array $emp): array {
     default: fail('bad_type');
   }
   // the same thing asked twice for the same day
-  if (isset($d['day']) && in_array($type, ['overtime', 'correction', 'wfh', 'early_leave'], true)) {
+  if (isset($d['day']) && in_array($type, ['correction', 'wfh', 'early_leave'], true)) {
     foreach (all("SELECT data FROM requests WHERE employee_id = ? AND type = ? AND status IN ('pending', 'approved')", [$emp['id'], $type]) as $x)
       if ((json_decode((string) $x['data'], true)['day'] ?? '') === $d['day']) fail('duplicate_request');
   }
-  if ($d['reason'] === '' && in_array($type, ['leave', 'overtime', 'advance', 'correction', 'expense', 'early_leave'], true) && !in_array($d['leave_type'] ?? '', ['annual'], true)) fail('missing_reason');
+  if ($d['reason'] === '' && in_array($type, ['leave', 'advance', 'correction', 'expense', 'early_leave'], true) && !in_array($d['leave_type'] ?? '', ['annual'], true)) fail('missing_reason');
   return $d;
 }
 
@@ -316,6 +309,16 @@ function a_requestAct(): array {
     $data['decision'] = $dec; $data['manager_note'] = $note;
   }
   if ($action === 'rejected' && $note === '') fail('missing_reason');
+  // automatic overtime: the approver confirms the recorded hours or reduces them (never more than was recorded)
+  if ($r['type'] === 'overtime' && $action === 'approved' && arg('hours') !== null && arg('hours') !== '') {
+    $h = arg('hours'); if (!is_numeric($h)) fail('bad_hours');
+    $step = max(1, (int) overtimeCfg()['step_minutes']);
+    $h = floor((float) $h * 60 / $step) * $step / 60;
+    if ($h <= 0) fail('overtime_reduce_zero');
+    if ($h > (float) $data['hours']) fail('overtime_not_more');
+    if ($h < (float) $data['hours']) { $data['reduced_from'] = $data['reduced_from'] ?? (float) $data['hours']; $data['hours'] = round($h, 2); $data['reduced_by'] = (int) $u['id'];
+      if ($note === '') $note = tx('Confirmed ' . $data['hours'] . ' h of the ' . $data['reduced_from'] . ' h recorded', 'اتأكد ' . $data['hours'] . ' ساعة من ' . $data['reduced_from'] . ' ساعة اتسجلت'); }
+  }
   insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => $action, 'note' => $note, 'at' => now(), 'on_behalf' => $how['on_behalf'] ?? null]);
   if (!empty($how['on_behalf']) || !empty($how['escalated'])) audit('request_acted_for', $r['type'] . '#' . $r['id'], ['action' => $action, 'on_behalf' => $how['on_behalf'] ?? null, 'escalated' => !empty($how['escalated']), 'step' => $how['step']]);
   $emp = employeeRow((int) $r['employee_id']);
@@ -338,7 +341,8 @@ function a_requestAct(): array {
   audit('request_approved', $r['type'] . '#' . $r['id']);
   applyRequest($r['type'], $data, $emp, (int) $r['id']);
   // the payroll and probation steps send their own notices; a leave approval says which days
-  $okBody = $r['type'] === 'leave' && !empty($data['from']) ? tx('From ' . $data['from'] . ' to ' . ($data['to'] ?? $data['from']) . '. Enjoy your time off.', 'من ' . $data['from'] . ' لحد ' . ($data['to'] ?? $data['from']) . '. استمتع بوقتك.') : '';
+  $okBody = $r['type'] === 'overtime' && !empty($data['auto']) ? tx($data['hours'] . ' h on ' . $data['day'] . (isset($data['reduced_from']) ? ' (recorded ' . $data['reduced_from'] . ' h)' : '') . '. It will be in your pay.', $data['hours'] . ' ساعة يوم ' . $data['day'] . (isset($data['reduced_from']) ? ' (اتسجل ' . $data['reduced_from'] . ' ساعة)' : '') . '. هتبقى في مرتبك.')
+    : ($r['type'] === 'leave' && !empty($data['from']) ? tx('From ' . $data['from'] . ' to ' . ($data['to'] ?? $data['from']) . '. Enjoy your time off.', 'من ' . $data['from'] . ' لحد ' . ($data['to'] ?? $data['from']) . '. استمتع بوقتك.') : '');
   if (!in_array($r['type'], ['probation', 'payroll'], true)) notify((int) $r['employee_id'], tx('Good news: your request was approved: ' . typeLabelEn($r['type']), 'خبر حلو: طلبك اتوافق عليه: ' . typeLabelAr($r['type'])), $okBody, '#/requests', 'request');
   return ['status' => 'approved'];
 }
@@ -354,6 +358,7 @@ function applyRequest(string $type, array $d, array $emp, int $reqId): void {
       if ($d['check_in']) { $set['check_in'] = $d['day'] . ' ' . $d['check_in'] . ':00'; $set['late_minutes'] = lateMinutes($emp, $d['day'], $set['check_in']); }
       if ($d['check_out']) $set['check_out'] = $d['day'] . ' ' . $d['check_out'] . ':00';
       if ($row) update('attendance', (int) $row['id'], $set); else insert('attendance', $set + ['employee_id' => $emp['id'], 'day' => $d['day']]);
+      syncAutoOvertime($emp, $d['day'], 'correction'); // the automatic overtime of that day follows the corrected times while it still waits
       break;
     case 'wfh':
       if (!val('SELECT COUNT(*) FROM attendance WHERE employee_id = ? AND day = ?', [$emp['id'], $d['day']])) insert('attendance', ['employee_id' => $emp['id'], 'day' => $d['day'], 'source' => 'wfh', 'flags' => 'wfh', 'note' => 'عمل من البيت #' . $reqId]);
@@ -388,6 +393,7 @@ function a_requestCancel(): array {
   $d = json_decode((string) $r['data'], true) ?: [];
   $futureLeave = $r['status'] === 'approved' && $r['type'] === 'leave' && ($d['from'] ?? '') > today();
   need($r['status'] === 'pending' || $futureLeave, 'wrong_status', 409);
+  if ($r['type'] === 'overtime' && !empty($d['auto'])) fail('overtime_automatic'); // recorded from attendance: an attendance correction changes it
   update('requests', (int) $r['id'], ['status' => 'cancelled', 'updated_at' => now()]);
   insert('request_actions', ['request_id' => $r['id'], 'actor_id' => $u['id'], 'action' => 'cancelled', 'note' => '', 'at' => now()]);
   if ($futureLeave) {

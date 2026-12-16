@@ -158,7 +158,11 @@ function punchAt(array $u, int $ts, bool $offline): array {
   if (function_exists('trustColumns')) $up += trustColumns($u, $ts, 'out');
   update('attendance', (int) $rec['id'], $up);
   audit('check_out', $u['code'], ['day' => $day] + (in_array('out_away', $flags, true) ? ['away' => (int) round($bestD)] : []) + ($offline ? ['taken_at' => $now] : []));
-  return ['action' => 'out', 'at' => $now, 'day' => $day, 'away' => in_array('out_away', $flags, true), 'flags' => array_values(array_unique($flags))];
+  // overtime in the contract: the extra time after the shift end is recorded by itself (never blocks the check out)
+  $ot = null;
+  try { if (syncAutoOvertime($u, $day, $offline ? 'offline' : 'checkout')) { $row = autoOvertimeRow((int) $u['id'], $day); if ($row) $ot = ['hours' => (float) $row['_data']['hours'], 'status' => $row['status']]; } }
+  catch (Throwable $ex) { error_log('[pos overtime] ' . $ex->getMessage()); }
+  return ['action' => 'out', 'at' => $now, 'day' => $day, 'away' => in_array('out_away', $flags, true), 'flags' => array_values(array_unique($flags)), 'overtime' => $ot];
 }
 
 function attSummary(int $empId, string $month): array {
@@ -221,7 +225,8 @@ function a_attDay(): array {
     if ($state === 'absent' && isset($e['track_attendance']) && !(int) $e['track_attendance']) $state = 'untracked';
     $out[] = ['id' => $e['id'], 'code' => $e['code'], 'name' => $e['name'], 'name_ar' => $e['name_ar'], 'state' => $state, 'leave_type' => $lv, 'check_in' => $r['check_in'] ?? null,
       'check_out' => $r['check_out'] ?? null, 'late_minutes' => (int) ($r['late_minutes'] ?? 0), 'site' => $r['site'] ?? null, 'distance' => $r['in_distance'] ?? null,
-      'lat' => $r['in_lat'] ?? null, 'lng' => $r['in_lng'] ?? null, 'flags' => $r['flags'] ?? '', 'att_id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie'])];
+      'lat' => $r['in_lat'] ?? null, 'lng' => $r['in_lng'] ?? null, 'flags' => $r['flags'] ?? '', 'att_id' => $r['id'] ?? null, 'has_selfie' => !empty($r['selfie']),
+      'overtime' => $r && $r['check_out'] ? overtimeBoardInfo($e, $day) : null]; // recorded overtime, or late work that is not overtime by contract
   }
   return ['day' => $day, 'people' => $out, 'sites' => all('SELECT id, name, lat, lng, radius FROM sites WHERE active = 1')];
 }

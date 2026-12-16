@@ -265,11 +265,11 @@ function payLine(array $e, string $month, array $adjust = []): array {
       $details['holiday_work'] = array_map(fn($d) => ['day' => $d['day'], 'holiday' => !empty($d['holiday'])], $offWorked); }
   }
   // approved overtime and expenses: this month's, plus any from an earlier month approved after that month's payroll was approved (paid once, shown "from <month>")
-  $paidIds = paidRequestIds($month); $paidNow = [];
+  $paidIds = paidRequestIds($month); $paidNow = []; $otRate = overtimeRates($e); // the person's own overtime rates, else the company's
   foreach (payableRequests($e, 'overtime', $month, $paidIds) as [$id, $d, $from]) {
     $ot = overtimeHours($e, $d);
     if ($ot['hours'] <= 0) { $details['overtime_skipped'][] = ['day' => $d['day'], 'why' => $ot['why']]; continue; }
-    $earn[] = ['k' => 'overtime', 'amount' => round($ot['hours'] * $hourly * (float) ($d['night'] ? $p['ot_night'] : $p['ot_day']), 2), 'note' => $d['day'] . ' · ' . $ot['hours'] . 'h' . ($from ? ' · from ' . $from : ''), 'req' => $id] + ($from ? ['from' => $from] : []);
+    $earn[] = ['k' => 'overtime', 'amount' => round($ot['hours'] * $hourly * ($d['night'] ? $otRate['night'] : $otRate['day']), 2), 'note' => $d['day'] . ' · ' . $ot['hours'] . 'h' . ($from ? ' · from ' . $from : ''), 'req' => $id] + ($from ? ['from' => $from] : []);
     $paidNow[] = $id;
   }
   $reimb = 0.0; $lateReimb = [];

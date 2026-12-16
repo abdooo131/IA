@@ -287,8 +287,9 @@ async function rulesSettings(box, s) {
       ${n('payroll', 'flex_short_hour_rate', L('خصم الساعة الناقصة للمرن (0 = مقفول)', 'Flexible: deduction per missing hour (0 = off)'))}
       ${n('payroll', 'ot_day', L('معامل الوقت الإضافي نهارا', 'Overtime rate, day'))}${n('payroll', 'ot_night', L('معامل الوقت الإضافي ليلا', 'Overtime rate, night'))}
       ${n('payroll', 'holiday_work_rate', L('الشغل في إجازة رسمية أو يوم الراحة: أيام زيادة عن كل يوم (1 = أجر مضاعف)', 'Work on an official holiday or rest day: extra days of pay per day (1 = double pay)'), { ph: '1' })}</div>
-      <p class="muted small">${L('خصم التأخير بالشرايح في لائحة الجزاءات تحت. الوقت الإضافي لازم موافقة المدير المباشر قبلها (مسار الموافقة).', 'Lateness deductions use the tiers in the penalties regulation below. Overtime needs the line manager\'s approval beforehand (approval chain).')}</p>
+      <p class="muted small">${L('خصم التأخير بالشرايح في لائحة الجزاءات تحت. الوقت الإضافي محدش بيطلبه: بيتسجل أوتوماتيك للي عقده فيه وقت إضافي (من ملف الموظف)، والقواعد تحت.', 'Lateness deductions use the tiers in the penalties regulation below. Nobody asks for overtime: it is recorded automatically for people whose contract includes it (set on the person\'s file), with the rules below.')}</p>
       <div class="row"><button class="btn pri" data-save2="attendance,payroll">${t('save')}</button></div></div>
+    ${otSettingsCard(s.overtime || {})}
     <div class="card"><h3>${L('الإجازات', 'Leave')}</h3><div class="form two">${n('leave', 'annual_days', L('السنوية (أيام عمل)', 'Annual (working days)'))}${n('leave', 'notice_days', L('تتطلب قبلها بكام يوم', 'Request how many days ahead'))}
       ${n('leave', 'casual_days', L('العارضة في السنة', 'Casual a year'))}${n('leave', 'casual_max_at_once', L('العارضة في المرة', 'Casual at once'))}
       ${n('leave', 'sick_days', L('المرضي في السنة (فاضي = حسب القانون)', 'Sick days a year (empty = legal minimum)'), { ph: L('حسب القانون', 'legal minimum') })}${tx('leave', 'sick_pay', L('أجر الإجازة المرضية (نص)', 'Sick pay (text)'))}
@@ -313,12 +314,28 @@ async function rulesSettings(box, s) {
   $('#saveSched', box).onclick = async () => { const v = JSON.parse(JSON.stringify(s.schedules));
     $$('[data-sched]', box).forEach(d => { const k = d.dataset.sched; v[k].weekend = $$('[data-wd]', d).filter(c => c.checked).map(c => +c.dataset.wd); v[k].weekly_hours = +$('[data-wh]', d).value; v[k].flex = $('[data-flex]', d).checked; });
     try { await api('settingsSave', { key: 'schedules', value: v }); s.schedules = v; toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
+  $('#saveOt', box) && ($('#saveOt', box).onclick = async () => { const v = { approval: $('#otApproval', box).value, off_days: $('#otOff', box).checked, night_from: $('#otNf', box).value, night_to: $('#otNt', box).value };
+    ['step_minutes', 'min_minutes', 'max_hours', 'catchup_days'].forEach(k => v[k] = +$(`[data-ot="${k}"]`, box).value);
+    try { const r = await api('settingsSave', { key: 'overtime', value: v }); s.overtime = r.value; toast(L('اتحفظ وقواعد العمل اتحدثت', 'Saved and the work rules are updated')); } catch (e) { fail(e); } });
   $('#savePlans', box).onclick = async () => { const plans = JSON.parse(JSON.stringify(s.commission.plans));
     $$('[data-plan]', box).forEach(c => { const p = readPlan(c); plans[c.dataset.plan] = { ...plans[c.dataset.plan], ...p }; });
     try { await api('settingsSave', { key: 'commission', value: { plans } }); toast(L('اتحفظ', 'Saved')); } catch (e) { fail(e); } };
   $('#pubRules', box) && ($('#pubRules', box).onclick = async () => { const on = !s.rules_policy.published;
     if (on && !await confirmBox(L('قواعد العمل هتظهر لكل الموظفين وكل واحد هيوصله إشعار يقراها ويوافق. تكمل؟', 'The work rules will be shown to every employee and each will be asked to read and agree. Continue?'))) return;
     try { await api('settingsSave', { key: 'rules_policy', value: { published: on } }); App.go(); } catch (e) { fail(e); } });
+}
+/** How automatic overtime is recorded and who confirms it: the CEO decides; everyone else with settings access reads it. */
+function otSettingsCard(o) {
+  const ceo = App.me.role === 'ceo', dis = ceo ? '' : 'disabled';
+  const num = (k, l, step = '1') => `<label class="f">${l}<input class="i num" type="number" step="${step}" data-ot="${k}" value="${esc(o[k] ?? '')}" ${dis}></label>`;
+  return `<div class="card"><h3>${L('الوقت الإضافي الأوتوماتيك', 'Automatic overtime')}</h3>
+    <p class="muted small">${L('اللي عقده فيه وقت إضافي، الوقت بعد آخر الشيفت بيتسجل لوحده لما يسجل انصراف، وبيدخل مسار الموافقة. اللي عقده مفيهوش مش بيتسجله حاجة.', 'For people whose contract includes overtime, time after the shift end is recorded by itself at check out and goes into the approval chain. People without it in their contract get nothing recorded.')}</p>
+    <div class="form two"><label class="f full">${L('مين بيأكد', 'Who confirms')}<select class="i" id="otApproval" ${dis}><option value="manager" ${o.approval !== 'auto' ? 'selected' : ''}>${L('المدير بيأكد أو يقلل (مسار الموافقة)', 'The manager confirms or lowers it (approval chain)')}</option><option value="auto" ${o.approval === 'auto' ? 'selected' : ''}>${L('بيتوافق عليه أوتوماتيك', 'Approved automatically')}</option></select></label>
+      ${num('step_minutes', L('بيتحسب كل كام دقيقة (بالتقريب لتحت)', 'Counted in steps of (minutes, rounded down)'))}${num('min_minutes', L('أقل من كام دقيقة مش بيتسجل', 'Not recorded under (minutes)'))}
+      ${num('max_hours', L('أقصى ساعات في اليوم (0 = من غير حد)', 'Most hours a day (0 = no cap)'), '0.5')}${num('catchup_days', L('المراجعة الليلية بترجع كام يوم', 'Nightly catch up looks back (days)'))}
+      <label class="f">${L('الليل من', 'Night from')}<input class="i" type="time" id="otNf" value="${esc(o.night_from || '22:00')}" ${dis}></label><label class="f">${L('لحد', 'Night until')}<input class="i" type="time" id="otNt" value="${esc(o.night_to || '06:00')}" ${dis}></label>
+      <label class="check full"><input type="checkbox" id="otOff" ${o.off_days ? 'checked' : ''} ${dis}> ${L('الشغل يوم الراحة أو الإجازة الرسمية يتسجل وقت إضافي كمان (غير كده بيتحسب شغل في إجازة بس)', 'Work on a rest day or official holiday is also recorded as overtime (otherwise it is paid as holiday work only)')}</label></div>
+    ${ceo ? `<div class="row" style="margin-top:10px"><button class="btn pri" id="saveOt">${t('save')}</button></div>` : `<p class="muted small">${L('الرئيس التنفيذي بس اللي بيغير القواعد دي.', 'Only the CEO changes these rules.')}</p>`}</div>`;
 }
 /** Grades and job titles editor (settings). */
 function structureSettings(box, s) {
