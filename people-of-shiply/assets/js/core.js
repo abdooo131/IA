@@ -295,6 +295,7 @@ function menuItems() {
 /** Pages a person may open: the ones in their apps. Deep links (a colleague's file, a lead, a deal) are checked by the server. */
 function pageAllowed(name, arg) {
   if (['home', 'apps'].includes(name)) return true; // the tiles only ever show the pages below
+  if (name === 'import') { name = 'people'; arg = ''; } // importing people is part of the Employees page
   const it = menuItems().find(i => i.k === name);
   if (App.me && App.me.role === 'legal') return !!it; // the lawyer opens only the pages in their apps
   if (!it || it.show === undefined || it.show) return true;
