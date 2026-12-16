@@ -8,9 +8,9 @@
 //    Issuing an employee contract picks the best approved template; only the salary, the KPIs and the overtime terms are typed.
 // 4. The lawyer (role legal): reads and comments; never publishes, approves, signs or sees pay, attendance, discipline, the CRM or Speak up.
 //
-// Shared with the sales builder (client contracts): contractFileStore('deal', $dealId, $userId) keeps the signed scan of a deal
-// (reads $_FILES['files'][] or $_FILES['file']), contractFileList('deal', $dealId) lists its files and contractHasSigned('deal', $dealId)
-// says whether a signed scan exists. The register and the file cabinet read deals.signed_file too, so either way shows up.
+// Client contracts: the signed scans live in the sales builder's table deal_scans (modules/deals.php, dealScans()). The register, the file cabinet
+// and contractHasSigned('deal', id) read them; files open through cregFile&src=dealscan with the register's permission check and an audit line.
+// contract_files with kind deal is used only for an active client that has no scan on file yet.
 // Shared with automatic overtime: employees.overtime_eligible (0/1), overtime_rate_day and overtime_rate_night (null = company default)
 // are written when an employee contract is issued.
 declare(strict_types=1);
@@ -90,7 +90,8 @@ function cregCanUpload(array $u, string $kind, int $ref): bool {
   if (isLawyer($u)) return false;
   if ($kind === 'employee') return can($u, 'docs.issue') && ($ref !== (int) $u['id'] || $u['role'] === 'ceo') && ((string) val('SELECT role FROM employees WHERE id = ?', [$ref]) !== 'ceo' || $u['role'] === 'ceo');
   if ($kind === 'outside') return can($u, 'contracts.manage') || (int) val('SELECT owner_id FROM outside_contracts WHERE id = ?', [$ref]) === (int) $u['id'];
-  if ($kind === 'deal') { $d = one('SELECT owner_id FROM deals WHERE id = ?', [$ref]); return $d && ((int) $d['owner_id'] === (int) $u['id'] || can($u, 'deals.manage')); }
+  // client contracts: while the contract is being signed the scan goes in on the deal itself (the sales builder); here only for an active client with no scan on file
+  if ($kind === 'deal') { $d = one('SELECT owner_id, status FROM deals WHERE id = ?', [$ref]); return $d && $d['status'] === 'won' && !contractHasSigned('deal', $ref) && ((int) $d['owner_id'] === (int) $u['id'] || can($u, 'deals.manage') || $u['role'] === 'ceo'); }
   return false;
 }
 function cEvent(string $kind, int $ref, string $action, ?string $note = null): void {
@@ -148,16 +149,22 @@ function contractFileList(string $kind, int $refId): array {
       if (!isset($paths[val('SELECT signed_file FROM documents WHERE id = ?', [$d['id']])])) $out[] = ['id' => (int) $d['id'], 'src' => 'doc', 'version' => (int) $d['revision'], 'page' => 1, 'doc_type' => 'signed', 'mime' => $d['signed_mime'], 'name' => $d['number'] . ' ' . $d['title'],
         'uploaded_at' => $d['uploaded_at'], 'uploaded_by' => $d['uploaded_by'], 'by_name' => $d['by_name'], 'note' => $d['tkey'] === 'employee_contract' ? null : $d['tkey'], 'expires_on' => null];
   }
+  if ($kind === 'deal' && function_exists('dealScans')) // signed scans uploaded on the deal (the sales builder's table deal_scans)
+    foreach (dealScans($refId) as $x) $out[] = ['id' => $x['id'], 'src' => 'dealscan', 'version' => $x['version'], 'page' => $x['page'], 'doc_type' => 'signed', 'mime' => $x['mime'], 'size' => $x['size'],
+      'name' => trim(($x['contract_no'] ?: '') . ' ' . $x['name']), 'uploaded_at' => $x['uploaded_at'], 'uploaded_by' => null, 'by_name' => $x['uploaded_by_name'], 'note' => $x['current'] ? null : 'older version', 'expires_on' => null];
   if ($kind === 'deal') {
     $d = one("SELECT d.id, d.contract_no, d.revision, d.signed_mime, d.uploaded_at, d.signed_file FROM deals d WHERE d.id = ?", [$refId]);
-    if ($d && !empty($d['signed_file'])) $out[] = ['id' => (int) $d['id'], 'src' => 'deal', 'version' => (int) $d['revision'], 'page' => 1, 'doc_type' => 'signed', 'mime' => $d['signed_mime'],
+    if ($d && !empty($d['signed_file']) && !isset($paths[$d['signed_file']]) && !val('SELECT COUNT(*) FROM deal_scans WHERE deal_id = ? AND file = ?', [$refId, $d['signed_file']])) $out[] = ['id' => (int) $d['id'], 'src' => 'deal', 'version' => (int) $d['revision'], 'page' => 1, 'doc_type' => 'signed', 'mime' => $d['signed_mime'],
       'name' => ($d['contract_no'] ?: 'contract') . ' signed', 'uploaded_at' => $d['uploaded_at'], 'uploaded_by' => null, 'by_name' => null, 'note' => null, 'expires_on' => null];
   }
   return $out;
 }
 function contractHasSigned(string $kind, int $refId): bool {
   if (val("SELECT COUNT(*) FROM contract_files WHERE kind = ? AND ref_id = ? AND doc_type = 'signed'", [$kind, $refId])) return true;
-  if ($kind === 'deal') return (bool) val("SELECT COUNT(*) FROM deals WHERE id = ? AND signed_file IS NOT NULL AND signed_file != ''", [$refId]);
+  if ($kind === 'deal') {
+    if (function_exists('dealScanTable')) { dealScanTable(); if (val('SELECT COUNT(*) FROM deal_scans WHERE deal_id = ?', [$refId])) return true; }
+    return (bool) val("SELECT COUNT(*) FROM deals WHERE id = ? AND signed_file IS NOT NULL AND signed_file != ''", [$refId]);
+  }
   if ($kind === 'employee') return (bool) val("SELECT COUNT(*) FROM documents WHERE employee_id = ? AND tkey = 'employee_contract' AND signed_file IS NOT NULL AND signed_file != ''", [$refId]);
   return false;
 }
@@ -353,6 +360,10 @@ function a_cregFile(): void {
   } elseif ($src === 'doc') {
     $d = one("SELECT * FROM documents WHERE id = ? AND tkey IN ('employee_contract','contract_change','contract_renewal')", [$id]); if (!$d) fail('not_found', 404);
     $kind = 'employee'; $ref = (int) $d['employee_id']; $file = $d['signed_file']; $mime = $d['signed_mime']; $dl = $d['number'] . '-signed';
+  } elseif ($src === 'dealscan') { // the sales builder's scans, opened here with the register's check (the lawyer included) and audited
+    if (!function_exists('dealScanTable')) fail('not_found', 404);
+    dealScanTable(); $sc = one('SELECT * FROM deal_scans WHERE id = ?', [$id]); if (!$sc) fail('not_found', 404);
+    $kind = 'deal'; $ref = (int) $sc['deal_id']; $file = $sc['file']; $mime = $sc['mime']; $dl = ($sc['contract_no'] ?: 'contract') . '-signed-v' . $sc['version'] . '-p' . $sc['page'];
   } elseif ($src === 'deal') {
     $d = one('SELECT * FROM deals WHERE id = ?', [$id]); if (!$d) fail('not_found', 404);
     $kind = 'deal'; $ref = (int) $d['id']; $file = $d['signed_file']; $mime = $d['signed_mime']; $dl = ($d['contract_no'] ?: 'contract') . '-signed';
