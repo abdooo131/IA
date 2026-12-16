@@ -246,6 +246,7 @@ function a_myMonth(): array {
   $self = (int) $e['id'] === (int) $u['id'];
   need($self || can($u, 'pay.view') || canSeeEmployee($u, $e));
   $seePay = $self || can($u, 'pay.view');
+  if (!$self && $seePay) salaryViewed('month_pay', (string) $e['code']);
   $t = jobTitle($e['job_key'] ?? null); $g = gradeInfo($e['level'] ?? null);
   // the next step on the person's ladder
   $next = null;

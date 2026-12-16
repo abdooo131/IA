@@ -91,10 +91,15 @@ async function saveNewLead(m, close, btn, extra = {}) {
     if (!String(e.code || '').startsWith('duplicate_lead:')) return fail(e);
     const [, num, id, mine] = e.code.split(':');
     const { el: d, close: c2 } = modal({ title: L('العميل ده موجود قبل كده', 'This client is already in the CRM'),
-      body: `<p>${L('فيه عميل محتمل بنفس الموبايل أو نفس اسم الشركة', 'There is a lead with the same mobile or company name')}: <b class="num">${esc(num)}</b>.</p><p class="muted small">${mine === '1' ? L('تقدر تفتحه وتكمل عليه.', 'You can open it and carry on there.') : L('هو مع زميل تاني. كلم مدير المبيعات لو محتاج تشتغل عليه.', 'A colleague owns it. Ask the sales manager if you need to work on it.')}</p>`,
-      foot: `<button class="btn ghost" data-add>${L('ضيفه برضه', 'Add it anyway')}</button>${mine === '1' ? `<button class="btn pri" data-open>${L('افتح الموجود', 'Open the existing one')}</button>` : `<button class="btn pri" data-x>${t('cancel')}</button>`}` });
+      body: `<p>${L('فيه عميل محتمل بنفس الموبايل أو نفس اسم الشركة', 'There is a lead with the same mobile or company name')}${num ? `: <b class="num">${esc(num)}</b>` : ''}.</p><p class="muted small">${mine === '1' ? L('تقدر تفتحه وتكمل عليه.', 'You can open it and carry on there.') : L('هو مع زميل تاني. كلم مدير المبيعات لو محتاج تشتغل عليه.', 'A colleague owns it. Ask the sales manager if you need to work on it.')}</p>`,
+      foot: `<button class="btn ghost" data-add>${App.me.perms.includes('crm.all') ? L('ضيفه برضه', 'Add it anyway') : L('اطلب من مدير المبيعات يضيفه', 'Ask the sales manager to add it')}</button>${mine === '1' ? `<button class="btn pri" data-open>${L('افتح الموجود', 'Open the existing one')}</button>` : `<button class="btn pri" data-x>${t('cancel')}</button>`}` });
     const o = $('[data-open]', d); if (o) o.onclick = () => { c2(); close(); location.hash = '#/crm/' + id; };
-    $('[data-add]', d).onclick = () => { c2(); saveNewLead(m, close, btn, { force: 1 }); };
+    $('[data-add]', d).onclick = async () => {
+      c2();
+      if (App.me.perms.includes('crm.all')) return saveNewLead(m, close, btn, { force: 1 });
+      // only the sales manager adds a duplicate: the try is refused and the manager is told
+      try { await api('leadSave', { ...formData(m), force: 1 }); } catch (er) { if (er.code === 'duplicate_needs_manager') { toast(errMsg(er.code)); close(); } else fail(er); }
+    };
   }
 }
 
@@ -391,6 +396,7 @@ async function leadView(el, id) {
           ${l.expected_revenue != null ? `<div><span>${L('الإيراد المتوقع', 'Expected revenue')}</span><b>${revTxt(l.expected_revenue)}</b></div>` : ''}
         </div>
         ${l.message ? `<div class="soft-box" style="margin-top:12px"><div class="muted small">${L('رسالة العميل من الموقع', 'Message from the website form')}</div>${esc(l.message)}</div>` : ''}
+        ${l.consent_at ? `<div class="muted small" style="margin-top:6px">✓ ${L('وافق إننا نتواصل معاه في', 'Agreed to be contacted on')} ${fmtDT(l.consent_at)}</div>` : ''}
         ${l.stage === 'lost' && l.lost_reason ? `<div class="chip bad" style="margin-top:10px;white-space:normal">${L('السبب', 'Reason')}: ${esc(l.lost_reason === 'deal' ? L('الصفقة اتقفلت كمكملتش', 'the deal was marked lost') : l.lost_reason)}</div>` : ''}
       </div>
       <div class="card"><h3>${L('سجل التواصل', 'Activity')}</h3>

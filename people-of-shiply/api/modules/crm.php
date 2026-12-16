@@ -230,7 +230,19 @@ function a_leadSave(): array {
     return ['id' => $id];
   }
   if (($row['company'] ?? '') === '') fail('missing_company');
-  if (!arg('force') && ($dup = leadDuplicate($row['company'], $row['phone'] ?? ''))) fail('duplicate_lead:' . $dup['number'] . ':' . $dup['id'] . ':' . (canSeeLead($u, $dup) ? 1 : 0));
+  if ($dup = leadDuplicate($row['company'], $row['phone'] ?? '')) {
+    // adding a duplicate on purpose is the sales manager's call: anyone else is refused and the manager hears about the try
+    if (arg('force') && !can($u, 'crm.all')) {
+      audit('lead_duplicate_refused', $dup['number'], ['company' => $row['company']]);
+      foreach (all("SELECT id FROM employees WHERE role = 'sales_manager' AND status != 'left' AND id != ?", [$u['id']]) as $m)
+        notify((int) $m['id'], 'Asked to add a duplicate lead: ' . $row['company'] . '||طلب إضافة عميل مكرر: ' . $row['company'],
+          ($u['name'] . ' (' . $u['code'] . ') tried to add it again. Existing lead ' . $dup['number'] . '. Add it yourself or reassign the existing one if that is right.') . '||' . (($u['name_ar'] ?: $u['name']) . ' حاول يضيفه تاني. العميل الموجود ' . $dup['number'] . '. ضيفه بنفسك أو حول الموجود لو ده الصح.'),
+          '#/crm/' . $dup['id']);
+      fail('duplicate_needs_manager', 403);
+    }
+    // the number and id only go to someone who can open that lead
+    if (!arg('force')) fail(canSeeLead($u, $dup) ? 'duplicate_lead:' . $dup['number'] . ':' . $dup['id'] . ':1' : 'duplicate_lead:::0');
+  }
   $owner = can($u, 'crm.all') && (int) arg('owner_id', 0) ? (int) arg('owner_id') : (int) $u['id'];
   $num = nextLeadNumber();
   $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => $row['source'] ?? 'manual', 'owner_id' => $owner,
@@ -306,13 +318,28 @@ function leadSyncDeal(int $dealId): void {
   leadLog((int) $l['id'], 'stage', $stage);
 }
 
-/* ---------- the public sign up form (no login) ---------- */
+/* ---------- the public sign up form (no login) ----------
+   Spam checks: a hidden field only robots fill in, a time trap (the form must be open at least 3 seconds; the token comes
+   from leadForm and is signed by the server), and a limit of 5 sends an hour from one IP, counted on every send
+   (new, repeat or robot). The consent box must be ticked; its time is kept on the lead. */
+const JOIN_MIN_SECONDS = 3, JOIN_TOKEN_HOURS = 2, JOIN_PER_IP_HOUR = 5;
+function joinSecret(): string {
+  $s = setting('join_secret');
+  if (!$s) { $s = bin2hex(random_bytes(32)); setSetting('join_secret', $s); }
+  return (string) $s;
+}
+function joinToken(int $t): string { return $t . '.' . substr(hash_hmac('sha256', 'join|' . $t, joinSecret()), 0, 32); }
+function a_leadForm(): array { return ['token' => joinToken(time())]; }
 function a_leadPublic(): array {
   if ($_SERVER['REQUEST_METHOD'] !== 'POST') fail('post_required', 405);
   if (!(setting('crm')['public_form'] ?? true)) fail('closed', 403);
+  $ip = clientIp();
+  if (throttleHit('join_' . $ip, JOIN_PER_IP_HOUR, 3600)) fail('too_many', 429);
   if (trim((string) arg('website', '')) !== '') return ['received' => true]; // a hidden field only robots fill in
-  $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
-  if ((int) val('SELECT COUNT(*) FROM leads WHERE ip = ? AND created_at > ?', [$ip, date('Y-m-d H:i:s', time() - 3600)]) >= 5) fail('too_many', 429);
+  [$t, $sig] = array_pad(explode('.', str('token', 80), 2), 2, '');
+  if (!ctype_digit($t) || !hash_equals(joinToken((int) $t), $t . '.' . $sig) || time() - (int) $t > JOIN_TOKEN_HOURS * 3600) fail('form_expired');
+  if (time() - (int) $t < JOIN_MIN_SECONDS) fail('too_fast');
+  if (!arg('consent')) fail('missing_consent');
   $row = leadFields();
   unset($row['next_action'], $row['next_action_at'], $row['reminded_on']);
   if (($row['company'] ?? '') === '') fail('missing_company');
@@ -320,14 +347,14 @@ function a_leadPublic(): array {
   if (!preg_match('/^\+?[0-9 ]{8,16}$/', $row['phone'] ?? '')) fail('bad_phone');
   $msg = str('message', 2000);
   if ($dup = leadDuplicate($row['company'], $row['phone'])) {
-    leadLog((int) $dup['id'], 'note', 'Asked again through the website form' . ($msg !== '' ? ': ' . $msg : ''), 0);
-    update('leads', (int) $dup['id'], ['updated_at' => now()] + (in_array($dup['stage'], ['won', 'lost'], true) ? [] : ['next_action' => 'Call back: asked again on the website', 'next_action_at' => today(), 'reminded_on' => null]));
+    leadLog((int) $dup['id'], 'note', 'Asked again through the website form (consent given ' . now() . ')' . ($msg !== '' ? ': ' . $msg : ''), 0);
+    update('leads', (int) $dup['id'], ['updated_at' => now(), 'consent_at' => now()] + (in_array($dup['stage'], ['won', 'lost'], true) ? [] : ['next_action' => 'Call back: asked again on the website', 'next_action_at' => today(), 'reminded_on' => null]));
     if ($dup['owner_id']) notify((int) $dup['owner_id'], 'Asked again on the website: ' . $dup['company'], $dup['number'], '#/crm/' . $dup['id']);
     return ['received' => true];
   }
   $owner = (setting('crm')['auto_assign'] ?? true) ? autoOwner() : null;
   $num = nextLeadNumber();
-  $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => 'website', 'owner_id' => $owner, 'message' => $msg, 'ip' => $ip,
+  $id = insert('leads', $row + ['number' => $num, 'stage' => 'new', 'source' => 'website', 'owner_id' => $owner, 'message' => $msg, 'ip' => $ip, 'consent_at' => now(),
     'next_action' => 'اتصل بالعميل', 'next_action_at' => today(), 'created_at' => now(), 'updated_at' => now()]);
   leadLog($id, 'stage', 'new', 0);
   audit('lead_from_website', $num, ['company' => $row['company']]);

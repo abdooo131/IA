@@ -31,19 +31,111 @@ function db(): PDO {
 }
 function isMysql(): bool { return (cfg('db')['driver'] ?? 'sqlite') === 'mysql'; }
 function q(string $sql, array $p = []): PDOStatement { $s = db()->prepare($sql); $s->execute($p); return $s; }
-function one(string $sql, array $p = []) { $r = q($sql, $p)->fetch(); return $r === false ? null : $r; }
-function all(string $sql, array $p = []): array { return q($sql, $p)->fetchAll(); }
-function val(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : $r; }
+function one(string $sql, array $p = []) { $r = q($sql, $p)->fetch(); return $r === false ? null : decRow($r); }
+function all(string $sql, array $p = []): array { return array_map('decRow', q($sql, $p)->fetchAll()); }
+function val(string $sql, array $p = []) { $r = q($sql, $p)->fetchColumn(); return $r === false ? null : decField($r); }
 function insert(string $table, array $row): int {
+  $row = encRow($table, $row);
   $cols = array_keys($row);
   q("INSERT INTO $table (" . implode(',', $cols) . ") VALUES (" . implode(',', array_fill(0, count($cols), '?')) . ")", array_values($row));
   return (int) db()->lastInsertId();
 }
 function update(string $table, int $id, array $row): void {
   if (!$row) return;
+  $row = encRow($table, $row);
   $set = implode(',', array_map(fn($c) => "$c = ?", array_keys($row)));
   q("UPDATE $table SET $set WHERE id = ?", [...array_values($row), $id]);
 }
+/* ---------- private fields encrypted at rest ----------
+   The national ID and the bank account are stored encrypted (libsodium secretbox) with the key in config.php ('data_key').
+   insert() and update() encrypt them; one(), all() and val() give them back as plain text, so the rest of the code reads them as usual.
+   Raw SQL that copies the column (payroll freezing the bank account) copies the encrypted text, which is fine. */
+const ENCRYPTED_FIELDS = ['employees' => ['national_id', 'bank_account', 'totp_secret'], 'payroll_lines' => ['bank_account']];
+const ENC_PREFIX = 'enc1:';
+function dataKey(): string {
+  static $k = null;
+  if ($k !== null) return $k;
+  $raw = (string) cfg('data_key', '');
+  if ($raw === '') {
+    // a real server must set its own key: the built in one is public and only for a laptop demo
+    if (PHP_SAPI !== 'cli-server' && PHP_SAPI !== 'cli') throw new ApiError('missing_data_key', 503);
+    $raw = 'people-of-shiply-dev-only-key-change-me';
+  }
+  return $k = sodium_crypto_generichash($raw, '', SODIUM_CRYPTO_SECRETBOX_KEYBYTES);
+}
+function encField(?string $plain): ?string {
+  if ($plain === null || trim($plain) === '') return null;
+  if (str_starts_with($plain, ENC_PREFIX)) return $plain;
+  $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+  return ENC_PREFIX . base64_encode($nonce . sodium_crypto_secretbox($plain, $nonce, dataKey()));
+}
+function decField($v) {
+  if (!is_string($v) || !str_starts_with($v, ENC_PREFIX)) return $v;
+  $raw = base64_decode(substr($v, strlen(ENC_PREFIX)), true);
+  if ($raw === false || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) return '';
+  $p = sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), dataKey());
+  if ($p === false) { error_log('[pos] a private field could not be decrypted: check data_key in config.php'); return ''; }
+  return $p;
+}
+function encRow(string $table, array $row): array {
+  foreach (ENCRYPTED_FIELDS[$table] ?? [] as $c) if (array_key_exists($c, $row)) $row[$c] = encField($row[$c] === null ? null : (string) $row[$c]);
+  return $row;
+}
+function decRow($r) {
+  if (!is_array($r)) return $r;
+  foreach ($r as $k => $v) if (is_string($v) && str_starts_with($v, ENC_PREFIX)) $r[$k] = decField($v);
+  return $r;
+}
+/** Encrypt every plain value left from before encryption (runs with the migration; safe to run again). */
+function encryptExisting(): void {
+  foreach (ENCRYPTED_FIELDS as $table => $cols) foreach ($cols as $c) {
+    try { $rows = q("SELECT id, $c FROM $table WHERE $c IS NOT NULL AND $c NOT LIKE 'enc1:%'")->fetchAll(); } catch (Throwable $e) { continue; }
+    foreach ($rows as $r) q("UPDATE $table SET $c = ? WHERE id = ?", [encField((string) $r[$c]), $r['id']]);
+  }
+}
+/** Bank account as most people may see it: only the last 4 digits. */
+function maskBank(?string $b): ?string {
+  if ($b === null || $b === '') return $b;
+  $tail = mb_substr(preg_replace('/\s+/', '', $b), -4);
+  return '•••• ' . $tail;
+}
+/** Who sees full bank accounts: finance, HR and the CEO. */
+function seesFullBank(?array $u): bool { return $u !== null && in_array($u['role'], ['finance', 'hr', 'ceo'], true); }
+
+/* ---------- counters for sign in, reset and public form limits ---------- */
+function throttleGet(string $k): array {
+  $r = q('SELECT n, t, until_t FROM throttle WHERE k = ?', [$k])->fetch();
+  return $r ? ['n' => (int) $r['n'], 't' => (int) $r['t'], 'until' => (int) $r['until_t']] : ['n' => 0, 't' => 0, 'until' => 0];
+}
+function throttleSet(string $k, array $v): void {
+  if (q('SELECT COUNT(*) FROM throttle WHERE k = ?', [$k])->fetchColumn()) q('UPDATE throttle SET n = ?, t = ?, until_t = ? WHERE k = ?', [$v['n'], $v['t'], $v['until'] ?? 0, $k]);
+  else q('INSERT INTO throttle (k, n, t, until_t) VALUES (?, ?, ?, ?)', [$k, $v['n'], $v['t'], $v['until'] ?? 0]);
+}
+function throttleClear(string $k): void { q('DELETE FROM throttle WHERE k = ?', [$k]); }
+/** Count one more event in a sliding window; true when the limit is already reached (the event is still counted). */
+function throttleHit(string $k, int $max, int $window): bool {
+  $f = throttleGet($k);
+  if (time() - $f['t'] > $window) $f = ['n' => 0, 't' => time(), 'until' => 0];
+  $f['n']++;
+  throttleSet($k, $f);
+  return $f['n'] > $max;
+}
+function clientIp(): string { return (string) ($_SERVER['REMOTE_ADDR'] ?? ''); }
+
+/* ---------- security headers ---------- */
+/** Content Security Policy of the pages (index.html, join.html, sales/). The same text is in .htaccess and in each page's meta tag. */
+const PAGE_CSP = "default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+function securityHeaders(): void {
+  if (headers_sent()) return;
+  header('X-Content-Type-Options: nosniff');
+  header('X-Frame-Options: DENY');
+  header('Referrer-Policy: same-origin');
+  header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), payment=(), usb=()');
+  header("Content-Security-Policy: frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+  if ($https) header('Strict-Transport-Security: max-age=31536000');
+}
+
 function now(): string { return date('Y-m-d H:i:s'); }
 function today(): string { return date('Y-m-d'); }
 
@@ -180,7 +272,7 @@ function slackFlush(): void {
   $GLOBALS['SLACK_OUT'] = [];
 }
 function slackCall(string $method, array $args): array {
-  $ch = curl_init('https://slack.com/api/' . $method);
+  $ch = curl_init(rtrim((string) cfg('slack_api', 'https://slack.com/api'), '/') . '/' . $method);
   curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6,
     CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . cfg('slack_token'), 'Content-Type: application/x-www-form-urlencoded'],
     CURLOPT_POSTFIELDS => http_build_query($args)]);
@@ -199,6 +291,7 @@ function slackUserId(int $empId): ?string {
 }
 function slackDM(int $empId, string $title, string $body, string $link): array {
   $uid = slackUserId($empId); if (!$uid) return ['ok' => false, 'error' => 'no_slack_user'];
+  $title = str_replace('||', ' / ', $title); $body = str_replace('||', "\n", $body); // titles kept as "English||Arabic"
   $url = rtrim((string) cfg('app_url', ''), '/');
   $text = '*' . $title . '*' . ($body !== '' ? "\n" . $body : '') . ($url && $link ? "\n<" . $url . '/' . $link . '|افتح في People of Shiply>' : '');
   return slackCall('chat.postMessage', ['channel' => $uid, 'text' => $text, 'unfurl_links' => 'false']);
@@ -226,7 +319,8 @@ function haversine(float $lat1, float $lng1, float $lat2, float $lng2): float {
 }
 function publicEmployee(array $e, ?array $viewer = null): array {
   $out = $e;
-  unset($out['pin_hash'], $out['activation_code']);
+  unset($out['pin_hash'], $out['activation_code'], $out['activation_at'], $out['totp_secret'], $out['totp_backup'], $out['totp_last']);
+  $out['two_step'] = !empty($e['totp_on']); unset($out['totp_on']);
   $own = $viewer && (int) $viewer['id'] === (int) $e['id']; // people always see their own pay and plan
   if (!$viewer || (!$own && !can($viewer, 'pay.view'))) unset($out['basic'], $out['allowances'], $out['insured_wage'], $out['pay_plan']);
   if (isset($out['pay_plan']) || array_key_exists('pay_plan', $out)) $out['plan'] = employeePlan($e);
@@ -235,6 +329,9 @@ function publicEmployee(array $e, ?array $viewer = null): array {
   if (!$viewer || ($viewer['id'] != $e['id'] && !can($viewer, 'people.view'))) unset($out['national_id'], $out['birth_date'], $out['address']);
   // private details stay with the person, HR and payroll (a manager does not need them)
   if (!$own && (!$viewer || !can($viewer, 'pay.view'))) unset($out['bank_account']);
+  elseif (!seesFullBank($viewer)) $out['bank_account'] = maskBank($out['bank_account'] ?? null); // the person and others with pay access see the last 4 digits only
+  // a sign in lock is shown to HR and the CEO, who can lift it
+  if ($viewer && in_array($viewer['role'], ['hr', 'ceo'], true) && function_exists('accountLockedUntil')) $out['locked_until'] = accountLockedUntil((string) $e['code']);
   if (!$own && (!$viewer || !in_array($viewer['role'], ['hr', 'ceo'], true))) unset($out['disability']);
   if (!$own && (!$viewer || !can($viewer, 'people.view'))) unset($out['emergency_contact']);
   $out['has_pin'] = !empty($e['pin_hash']);

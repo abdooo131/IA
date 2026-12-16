@@ -8,7 +8,7 @@ const DICT = {
   login: ['تسجيل الدخول', 'Sign in'], code: ['كود الموظف', 'Employee code'], pin: ['الرقم السري أو كود التفعيل', 'Password or activation code'],
   enter: ['دخول', 'Sign in'], firstTime: ['أول مرة؟ اكتب كودك وكود التفعيل اللي إداهولك قسم الموارد البشرية، وبعدها هتختار رقمك السري.', 'First time? Enter your code and the activation code from HR, then choose your own password.'],
   forgot: ['نسيت الرقم السري؟ اطلب من الموارد البشرية كود تفعيل جديد.', 'Forgot your password? Ask HR for a new activation code.'],
-  setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (6 حروف أو أرقام على الأقل)', 'New password (at least 6 characters)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
+  setPin: ['اختار رقمك السري', 'Choose your password'], newPin: ['الرقم السري الجديد (8 حروف أو أرقام على الأقل)', 'New password (at least 8 characters)'], confirmPin: ['تأكيد الرقم السري', 'Confirm password'],
   save: ['حفظ', 'Save'], cancel: ['إلغاء', 'Cancel'], close: ['إغلاق', 'Close'], send: ['إرسال', 'Send'], edit: ['تعديل', 'Edit'], add: ['إضافة', 'Add'], del: ['حذف', 'Delete'],
   approve: ['موافقة', 'Approve'], reject: ['رفض', 'Reject'], logout: ['خروج', 'Sign out'], search: ['بحث', 'Search'], all: ['الكل', 'All'], back: ['رجوع', 'Back'],
   // menu
@@ -34,7 +34,7 @@ const DICT = {
   st_draft: ['مسودة', 'Draft'], st_offer_sent: ['العرض اتبعت', 'Offer sent'], st_pending_approval: ['مستني موافقة', 'Waiting for approval'],
   st_contract_waiting: ['العقد مستني التوقيع', 'Contract waiting for signature'], st_contract_uploaded: ['العقد محتاج مراجعة', 'Contract to verify'],
   st_won: ['اتقفل (عميل جديد)', 'Won'], st_lost: ['مكملش', 'Lost'],
-  ch_prices: ['الأسعار', 'prices'], ch_zones: ['المناطق', 'zones'], ch_k: ['الشروط الأساسية', 'key terms'], ch_terms: ['قائمة الشروط', 'terms list'], ch_clauses: ['بنود العقد', 'contract clauses'],
+  ch_prices: ['الأسعار', 'prices'], ch_zones: ['المناطق', 'zones'], ch_k: ['الشروط الأساسية', 'key terms'], ch_terms: ['قائمة الشروط', 'terms list'], ch_clauses: ['بنود العقد', 'contract clauses'], ch_notes: ['الملاحظات تحت الأسعار', 'price notes'], ch_contract: ['اختيارات العقد', 'contract options'], ch_slides: ['الشرايح', 'slides'], ch_offer: ['نصوص العرض', 'offer text'], ch_other: ['حاجات تانية', 'other parts'],
   lt_annual: ['سنوية', 'Annual'], lt_casual: ['عارضة', 'Casual'], lt_sick: ['مرضية', 'Sick'], lt_unpaid: ['بدون أجر', 'Unpaid'], lt_emergency: ['طارئة', 'Emergency'], lt_marriage: ['زواج', 'Marriage'],
   lt_bereavement: ['وفاة', 'Bereavement'], lt_hajj: ['حج', 'Hajj'], lt_exams: ['امتحانات', 'Exams'], lt_childbirth: ['وضع', 'Childbirth'],
   lr_salary_certificate: ['شهادة مفردات مرتب', 'Salary certificate'], lr_experience: ['شهادة خبرة', 'Experience certificate'], lr_to_whom: ['لمن يهمه الأمر', 'To whom it may concern'],
@@ -76,7 +76,16 @@ const ERR = {
   missing_title: ['اكتب العنوان', 'Please add a title'], missing_name: ['اكتب الاسم', 'Please add a name'], missing_text: ['اكتب الرسالة', 'Please write something'],
   missing_client: ['اكتب اسم العميل', 'Please add the client'], missing_company: ['اكتب اسم الشركة', 'Please add the company'],
   no_slack_token: ['سلاك لسه مش متوصل', 'Slack is not connected yet'], unknown_action: ['حصلت مشكلة. حدث الصفحة', 'Something went wrong. Refresh the page'],
-  wrong_login: ['الكود أو الرقم السري غلط', 'Wrong code or password'], wrong_activation: ['كود التفعيل غلط', 'Wrong activation code'], weak_pin: ['الرقم السري لازم 6 حروف أو أرقام على الأقل', 'Password must be at least 6 characters'],
+  wrong_login: ['الكود أو الرقم السري غلط', 'Wrong code or password'], wrong_activation: ['كود التفعيل غلط', 'Wrong activation code'], weak_pin: ['الرقم السري لازم 8 حروف أو أرقام على الأقل ومن غير مسافات', 'The password needs at least 8 characters, with no spaces'],
+  common_pin: ['الرقم السري ده سهل يتخمن (زي 12345678 أو password أو shiply). اختار حاجة تانية', 'That password is easy to guess (like 12345678, password or shiply). Please choose another'],
+  pin_has_code: ['الرقم السري مينفعش يكون فيه كود الموظف', 'The password cannot contain your employee code'],
+  account_locked: ['الحساب ده اتقفل 15 دقيقة بعد 5 محاولات غلط. استنى أو اطلب من الموارد البشرية تفتحه', 'This account is locked for 15 minutes after 5 wrong tries. Wait, or ask HR to unlock it'],
+  activation_expired: ['كود التفعيل ده عدى عليه أكتر من 7 أيام. اطلب من الموارد البشرية كود جديد وهيوصلك على طول', 'This activation code is more than 7 days old. Ask HR for a new one and you will be in right away'],
+  wrong_two_step: ['الكود مش صح. اكتب الكود اللي ظاهر دلوقتي في تطبيق التحقق، أو كود احتياطي', 'That code is not right. Type the code showing now in your authenticator app, or a backup code'],
+  two_step_expired: ['الوقت خلص. ابدأ تاني', 'That took too long. Please start again'], two_step_required: ['الدخول بخطوتين إجباري لدورك ومينفعش يتقفل', 'Two step sign in is required for your role and cannot be turned off'],
+  wrong_reset: ['كود التغيير غلط أو انتهى. اطلب كود جديد', 'The reset code is wrong or has expired. Ask for a new one'],
+  duplicate_needs_manager: ['إضافة عميل مكرر قرار مدير المبيعات. بعتناله إنك محتاج ده', 'Adding a duplicate lead is the sales manager\'s call. We told them you asked'],
+  missing_data_key: ['السيرفر محتاج مفتاح التشفير في الإعدادات. كلم مسؤول النظام', 'The server needs its encryption key in config.php. Tell the system admin'],
   too_many_attempts: ['محاولات كتير غلط. استنى 15 دقيقة', 'Too many attempts. Wait 15 minutes'], login_required: ['سجل دخول الأول', 'Please sign in'], not_allowed: ['مش مسموح لك', 'Not allowed'],
   not_enough_balance: ['رصيد الإجازات مش كفاية', 'Not enough leave balance'], casual_limit: ['العارضة بحد أقصى يومين في المرة و7 في السنة', 'Casual leave: max 2 at a time, 7 a year'],
   missing_reason: ['اكتب السبب', 'Please write a reason'], response_window_open: ['لسه في وقت لرد الموظف. القرار بعد ما يرد أو الميعاد يعدي', 'The employee still has time to respond. Decide after the response or the deadline'],
@@ -96,7 +105,7 @@ function errMsg(code) {
   if (code && code.startsWith('max_days:')) { const n = code.split(':')[1]; return L(`الحد الأقصى ${n} يوم`, `The maximum is ${n} days`); }
   if (code && code.startsWith('outside_site:')) { const [, m, s] = code.split(':'); return L(`انت برا نطاق الموقع. أقرب موقع ${s} على بعد ${m} متر`, `You are outside the site. Nearest site ${s} is ${m} m away`); }
   if (code && code.startsWith('missing_bank:')) { const c = code.slice(13); return L(`في ناس من غير حساب بنك: ${c}. كملها في ملفاتهم الأول`, `Some people have no bank account yet: ${c}. Add them to their files first`); }
-  if (code && code.startsWith('duplicate_lead:')) return L(`العميل ده موجود قبل كده: ${code.split(':')[1]}`, `This client is already in the CRM: ${code.split(':')[1]}`);
+  if (code && code.startsWith('duplicate_lead:')) { const n = code.split(':')[1]; return n ? L(`العميل ده موجود قبل كده: ${n}`, `This client is already in the CRM: ${n}`) : L('العميل ده موجود قبل كده مع زميل. كلم مدير المبيعات', 'This client is already in the CRM with a colleague. Ask the sales manager'); }
   if (code && code.startsWith('advance_cap:')) { const n = Number(code.split(':')[1]).toLocaleString(); return L(`السلفة لحد مرتب شهر: ${n}`, `An advance can be up to one month's pay: ${n}`); }
   const v = ERR[code]; if (v) return v[App.lang === 'en' ? 1 : 0];
   if (code && code.startsWith('missing_')) return L('في خانة مهمة فاضية', 'A required field is empty');
@@ -136,7 +145,7 @@ function reqSummary(r) {
     case 'wfh': return fmtDate(d.day);
     case 'early_leave': return `${fmtDate(d.day)} · ${esc(d.time)}`;
     case 'payroll': return `<a href="#/payroll/${d.run_id}"><b>${L('مرتبات', 'Payroll')} <span class="num">${esc(d.month)}</span></b></a> · <span class="num">${d.people}</span> ${L('موظف', 'people')} · ${L('الصافي', 'net')} <span class="num">${money(d.net)}</span> ${t('egp')}`;
-    case 'deal': return `<a href="#/deals/${d.deal_id}"><b><bdi>${esc(d.client)}</bdi></b></a> <span class="num">${esc(d.number)}</span> · ${L('اتغير عن المعيار', 'Changed from standard')}: ${(d.changes || []).map(c => t('ch_' + c)).join('، ')}`;
+    case 'deal': return `<a href="#/deals/${d.deal_id}"><b><bdi>${esc(d.client)}</bdi></b></a> <span class="num">${esc(d.number)}</span> · ${L('اتغير عن المعيار', 'Changed from standard')}: ${(d.changes || []).map(c => t('ch_' + c)).join('، ')}${d.change_list && d.change_list.length ? `<details class="small muted" style="margin-top:4px"><summary>${L('كل اللي اتغير', 'Everything that changed')} (<span class="num">${d.change_list.length}</span>)</summary><div dir="ltr" style="text-align:start">${d.change_list.map(x => esc(x)).join('<br>')}</div></details>` : ''}`;
     case 'probation': return `${L('فترة الاختبار بتخلص', 'Probation ends')} ${fmtDate(d.end)}${d.decision ? ' · ' + (d.decision === 'confirm' ? L('تثبيت', 'Confirm') : L('إنهاء', 'End')) : ''}`;
   }
   return '';
@@ -364,7 +373,7 @@ function loginView() {
       <label class="f">${t('code')}<input class="i num" id="lc" autocomplete="username" placeholder="S-001" style="text-align:start"></label>
       <label class="f">${t('pin')}<input class="i" id="lp" type="password" autocomplete="current-password"></label>
       <button class="btn pri lg" id="lgo">${t('enter')}</button>
-      <p class="hint">${t('firstTime')}</p><p class="hint">${t('forgot')}</p>
+      <p class="hint">${t('firstTime')}</p><button class="btn ghost sm" id="lforgot" style="align-self:flex-start">${L('نسيت الرقم السري؟', 'Forgot your password?')}</button>
       <button class="btn ghost sm" id="llang" style="align-self:flex-start">${App.lang === 'en' ? 'عربي' : 'English'}</button>
     </div></div></div>`;
 }
@@ -376,10 +385,11 @@ function bindLogin() {
     try {
       const j = await api('login', { code, pin });
       if (j.activate) return showActivate(code, pin.trim().toUpperCase());
-      App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
+      afterLogin(j);
     } catch (e) { fail(e); } finally { busy($('#lgo'), false); }
   };
   $('#lgo').onclick = go; $('#lp').onkeydown = e => { if (e.key === 'Enter') go(); };
+  $('#lforgot').onclick = () => showForgot($('#lc').value.trim());
   $('#llang').onclick = () => { App.lang = App.lang === 'en' ? 'ar' : 'en'; localStorage.setItem('pos_lang', App.lang); App.render(); };
 }
 function showActivate(code, activation) {
@@ -391,8 +401,14 @@ function showActivate(code, activation) {
     const a = $('#p1').value, b = $('#p2').value;
     if (a !== b) return toast(L('الرقمين مش زي بعض', 'Passwords do not match'), true);
     busy($('#pgo'), true);
-    try { const j = await api('activate', { code, activation, pin: a }); App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; App.render(); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
+    try { const j = await api('activate', { code, activation, pin: a }); afterLogin(j); } catch (e) { fail(e); } finally { busy($('#pgo'), false); }
   };
+}
+/** After a right password: in, or the second step (pages-security.js), or set it up first. */
+function afterLogin(j) {
+  if (j.two_step) return showTwoStep();
+  if (j.two_step_setup) return showTwoStepSetup($('#loginBox'), true);
+  App.me = j.me; setRef(j); App.badges = { unread: j.unread, inbox: j.inbox, policies: j.pending_policies }; if (App.me.lang && !localStorage.getItem('pos_lang')) App.lang = App.me.lang; App.render();
 }
 
 /* ---------- notifications ---------- */
@@ -401,7 +417,7 @@ async function openNotifications() {
   const p = document.createElement('div'); p.className = 'panel'; p.innerHTML = '<div class="empty">…</div>'; document.body.appendChild(p);
   const j = await get('notifications');
   p.innerHTML = `<div class="li" style="position:sticky;top:0;background:#fff"><b class="grow">${t('notifications')}</b><button class="btn ghost sm" id="nAll">${t('markAll')}</button></div>` +
-    (j.notifications.length ? j.notifications.map(n => `<a class="li ${n.read_at ? '' : 'unread'}" href="${esc(n.link || '#/home')}" data-id="${n.id}"><div class="grow"><div class="t">${esc(n.title)}</div>${n.body ? `<div class="s">${esc(n.body)}</div>` : ''}<div class="s">${fmtDT(n.created_at)}</div></div></a>`).join('') : `<div class="empty">${t('noNotif')}</div>`);
+    (j.notifications.length ? j.notifications.map(n => `<a class="li ${n.read_at ? '' : 'unread'}" href="${esc(n.link || '#/home')}" data-id="${n.id}"><div class="grow"><div class="t">${esc(bi(n.title))}</div>${n.body ? `<div class="s">${esc(bi(n.body))}</div>` : ''}<div class="s">${fmtDT(n.created_at)}</div></div></a>`).join('') : `<div class="empty">${t('noNotif')}</div>`);
   $('#nAll', p).onclick = async () => { await api('notifRead'); p.remove(); App.refreshBadges(); };
   p.addEventListener('click', e => { const a = e.target.closest('a[data-id]'); if (a) { api('notifRead', { id: a.dataset.id }).then(App.refreshBadges); p.remove(); } });
   setTimeout(() => document.addEventListener('click', function h(e) { if (!p.contains(e.target) && e.target.id !== 'bellBtn') { p.remove(); document.removeEventListener('click', h); } }), 0);

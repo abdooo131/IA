@@ -4,15 +4,22 @@
 declare(strict_types=1);
 
 const DEAL_STATUSES = ['draft', 'offer_sent', 'pending_approval', 'contract_waiting', 'contract_uploaded', 'won', 'lost'];
-/** The parts of a deal compared with the company standard. Same list as SECTIONS in sales/app.js. */
-const DEAL_SECTIONS = ['prices' => ['services', 'bulky', 'sizes', 'remote', 'cod', 'extras', 'insurance'], 'zones' => ['zones'],
-  'k' => ['k'], 'terms' => ['terms'], 'clauses' => ['contract.clauses']];
-
+/** Comparing a deal with the company standard: the whole deal counts, except what is about the client and this one contract
+    (client name and logo, the client party's details, contract number, dates and place of signing, the salesperson's contact
+    on the closing slide, and the builder's own view settings). Same rules as SECTIONS and SKIP in sales/app.js. */
+const DEAL_SKIP = ['lang', 'mode', 'client', 'contract.party', 'contract.no', 'contract.date', 'contract.dateAr', 'contract.city', 'contract.cityAr',
+  'k.start', 'k.startAr', 'offer.effective', 'offer.effectiveAr', 'offer.footer', 'offer.year',
+  'closing.name', 'closing.role', 'closing.phone', 'closing.email', 'closing.web'];
+/** Where a changed part shows in the approver's list (first match wins); anything else is "other". */
+const DEAL_SECTIONS = ['prices' => ['services', 'bulky.extra', 'sizes', 'remote', 'cod', 'extras', 'insurance'], 'zones' => ['zones'],
+  'k' => ['k'], 'terms' => ['terms'], 'clauses' => ['contract.clauses'],
+  'notes' => ['deliveryNote', 'deliveryNoteAr', 'sizesNote', 'sizesNoteAr', 'bulky.note', 'bulky.noteAr'],
+  'contract' => ['contract'], 'slides' => ['slides'], 'offer' => ['offer', 'about', 'closing']];
 /** The company standard: saved by a sales manager, or the built in first version. */
 function salesStandard(): array {
   $s = setting('sales_standard');
   if (is_array($s)) return $s;
-  return json_decode((string) file_get_contents(POS_ROOT . '/sales/standard.json'), true) ?: [];
+  return json_decode((string) (require POS_ROOT . '/api/sales-standard.php'), true) ?: []; // private file, not served to the public
 }
 
 function dealRow(int $id): array { $d = one('SELECT * FROM deals WHERE id = ?', [$id]); if (!$d) fail('not_found', 404); return $d; }
@@ -36,16 +43,40 @@ function dealNorm($v) {
   return $v;
 }
 function dealPath(?array $data, string $path) { $o = $data; foreach (explode('.', $path) as $k) { if (!is_array($o) || !array_key_exists($k, $o)) return null; $o = $o[$k]; } return $o; }
-/** Which sections of a deal differ from the standard, e.g. ['prices', 'clauses']. */
-function dealChanges(?array $data, array $std): array {
-  if (!$data) return [];
-  $out = [];
-  foreach (DEAL_SECTIONS as $key => $paths) {
-    foreach ($paths as $p) {
-      if (json_encode(dealNorm(dealPath($data, $p))) !== json_encode(dealNorm(dealPath($std, $p)))) { $out[] = $key; break; }
-    }
-  }
+/** Every leaf of a deal as path => value (lists by position), without the skipped client and contract fields. */
+function dealFlat($v, string $p = '', array &$out = []): array {
+  foreach (DEAL_SKIP as $skip) if ($p === $skip || str_starts_with($p, $skip . '.')) return $out;
+  if (is_array($v) && $v) { foreach ($v as $k => $x) dealFlat($x, $p === '' ? (string) $k : $p . '.' . $k, $out); return $out; }
+  if ($p !== '') $out[$p] = ($v === '' || $v === [] ) ? null : $v; // empty and missing count as the same
   return $out;
+}
+/** The paths that differ from the standard, e.g. ['services.0.prices.2', 'deliveryNote', 'slides.cod']. */
+function dealChangedPaths(?array $data, array $std): array {
+  if (!$data) return [];
+  $a = dealFlat(dealNorm($data)); $b = dealFlat(dealNorm($std));
+  $out = [];
+  foreach (array_unique([...array_keys($a), ...array_keys($b)]) as $k) if (json_encode($a[$k] ?? null) !== json_encode($b[$k] ?? null)) $out[] = (string) $k;
+  sort($out);
+  return $out;
+}
+function dealSectionOf(string $path): string {
+  foreach (DEAL_SECTIONS as $key => $prefixes) foreach ($prefixes as $x) if ($path === $x || str_starts_with($path, $x . '.')) return $key;
+  return 'other';
+}
+/** Which parts of a deal differ from the standard, e.g. ['prices', 'notes', 'slides']. */
+function dealChanges(?array $data, array $std): array {
+  $out = [];
+  foreach (dealChangedPaths($data, $std) as $p) $out[dealSectionOf($p)] = true;
+  return array_values(array_filter([...array_keys(DEAL_SECTIONS), 'other'], fn($k) => isset($out[$k])));
+}
+/** A short readable list for the approver: "prices: services 1 price 3", "notes: deliveryNote" (at most 30 lines). */
+function dealChangeList(?array $data, array $std): array {
+  $paths = dealChangedPaths($data, $std);
+  $order = array_flip([...array_keys(DEAL_SECTIONS), 'other']);
+  usort($paths, fn($a, $b) => [$order[dealSectionOf($a)], $a] <=> [$order[dealSectionOf($b)], $b]);
+  $lines = array_map(fn($p) => dealSectionOf($p) . ': ' . str_replace('.', ' › ', preg_replace_callback('/\.(\d+)(?=\.|$)/', fn($m) => ' #' . ((int) $m[1] + 1), $p)), array_slice($paths, 0, 30));
+  if (count($paths) > 30) $lines[] = '+' . (count($paths) - 30);
+  return $lines;
 }
 
 function dealOut(array $d, array $u, bool $withData = false): array {
@@ -53,6 +84,7 @@ function dealOut(array $d, array $u, bool $withData = false): array {
   $o['owner'] = one('SELECT id, code, name, name_ar FROM employees WHERE id = ?', [$d['owner_id']]);
   $data = $d['data'] ? json_decode($d['data'], true) : null;
   $o['changes'] = dealChanges($data, salesStandard());
+  if ($withData) $o['change_list'] = dealChangeList($data, salesStandard());
   $o['locked'] = (int) $d['locked'];
   $o['can_edit'] = canEditDeal($u, $d);
   $o['can_manage'] = canManageDeals($u);
@@ -142,7 +174,8 @@ function a_dealIssue(): array {
   $ownByManager = canManageDeals($u) && (int) $d['owner_id'] === (int) $u['id'] && $u['role'] !== 'ceo';
   if ($changes && (!canManageDeals($u) || $ownByManager)) {
     $reason = str('reason', 1000); if ($reason === '') fail('missing_reason');
-    $rid = createRequest('deal', (int) $u['id'], ['deal_id' => (int) $d['id'], 'number' => $d['number'], 'client' => $d['client'], 'changes' => $changes, 'reason' => $reason], (int) $u['id']);
+    $rid = createRequest('deal', (int) $u['id'], ['deal_id' => (int) $d['id'], 'number' => $d['number'], 'client' => $d['client'], 'changes' => $changes,
+      'change_list' => dealChangeList($data, salesStandard()), 'reason' => $reason], (int) $u['id']);
     update('deals', (int) $d['id'], ['status' => 'pending_approval', 'approval_request' => $rid, 'updated_at' => now()]);
     audit('deal_approval_requested', $d['number'], ['changes' => $changes]);
     leadSyncDeal((int) $d['id']);
