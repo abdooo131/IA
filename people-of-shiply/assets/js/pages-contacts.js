@@ -94,13 +94,21 @@ function emergencyDialog(e, x, done) {
 async function workEmailCard(box, empId, pre, done) {
   const j = pre || await get('mailboxSuggest', { employee_id: empId });
   if (j.has_email) { box.innerHTML = ''; return; }
+  const setNeed = async (btn, need) => { busy(btn, true); try { await api('mailboxNeed', { employee_id: empId, need }); workEmailCard(box, empId, null, done); } catch (er) { fail(er); busy(btn, false); } };
+  if (j.not_needed) {
+    box.innerHTML = `<h4 style="margin:0 0 4px">${L('إيميل الشغل', 'Work email')}</h4><p class="muted small" style="margin:0 0 6px">${L('مش محتاج إيميل شغل، فمفيش صندوق مدفوع متاخد له.', 'Does not need a work email, so no paid mailbox is used.')}</p>
+      <button class="btn ghost sm" data-weneed>${L('اديله إيميل شغل', 'Give a work email after all')}</button>`;
+    $('[data-weneed]', box).onclick = ev => setNeed(ev.target, 1);
+    return;
+  }
   const d = esc(j.domain), sg = j.suggestions || [];
   box.innerHTML = `<h4 style="margin:0 0 4px">${L('إيميل الشغل', 'Work email')}</h4>
     ${j.enabled ? '' : `<div class="note warn" style="margin:6px 0">${L('سيرفر الإيميل لسه مش متوصل بالنظام، فالإيميل مش هيتعمل دلوقتي. تقدر تختار وتدوس تاني بعدين.', 'The mail server is not connected to the system yet, so the mailbox cannot be made now. You can choose and press again later.')}</div>`}
     <p class="muted small" style="margin:0 0 6px">${L('اختار عنوان من المقترحات أو اكتب واحد. حروف إنجليزي ونقط بس.', 'Choose one of the suggestions or type your own. English letters and dots only.')}</p>
     <div class="stack">${sg.map((l, i) => `<label class="check"><input type="radio" name="we_pick" value="${esc(l)}" ${i ? '' : 'checked'}> <span dir="ltr">${esc(l)}@${d}</span></label>`).join('')}
       <label class="check"><input type="radio" name="we_pick" value="" ${sg.length ? '' : 'checked'}> ${L('عنوان تاني:', 'Another one:')} <input class="i" dir="ltr" name="we_local" style="max-width:200px;display:inline-block" placeholder="name"> <span dir="ltr" class="muted" style="white-space:nowrap">@${d}</span></label></div>
-    <button class="btn pri sm" data-wec style="margin-top:8px">${L('اعمل الإيميل', 'Create email')}</button><div data-weout></div>`;
+    <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button class="btn pri sm" data-wec>${L('اعمل الإيميل', 'Create email')}</button><button class="btn ghost sm" data-wenot>${L('مش محتاج إيميل شغل', 'Does not need a work email')}</button></div><div data-weout></div>`;
+  $('[data-wenot]', box).onclick = ev => setNeed(ev.target, 0);
   $('[name=we_local]', box).oninput = () => { const o = $('[name=we_pick][value=""]', box); if (o) o.checked = true; };
   $('[data-wec]', box).onclick = async ev => {
     const pick = ($('[name=we_pick]:checked', box) || {}).value || '', local = (pick || $('[name=we_local]', box).value).trim().toLowerCase();
@@ -129,7 +137,7 @@ App.pages.contacts = async el => {
     <div class="card"><h3>${L('نفس الموبايل لأكتر من زميل', 'Same mobile on more than one person')}</h3>
       ${j.shared.map(s => `<div class="li"><div class="grow"><span class="num" dir="ltr">${esc(s.mobile)}</span><div class="small">${s.people.map(p => `<a href="#/people/${p.id}">${esc(nm(p))}</a> <span class="num">${esc(p.code)}</span>`).join(' · ')}</div></div></div>`).join('') || `<div class="muted small">${L('مفيش تكرار', 'No duplicates')}</div>`}</div>`
     + (mm ? `<div class="card" style="margin-top:14px" id="noWorkEmail"><h3>${L('لسه ملهمش إيميل شغل', 'No work email yet')} <span class="chip num">${mm.people.length}</span></h3>
-      <p class="muted small" style="margin:0 0 6px">${L('افتح ملف الزميل واختار إيميل ودوس اعمل الإيميل.', 'Open the person\'s file, choose an address and press Create email.')}${mm.enabled ? '' : ' ' + L('سيرفر الإيميل لسه مش متوصل.', 'The mail server is not connected yet.')}</p>
+      <p class="muted small" style="margin:0 0 6px">${L('افتح ملف الزميل واختار إيميل ودوس اعمل الإيميل. اللي مش محتاج إيميل، دوس "مش محتاج إيميل شغل" في ملفه ومش هيظهر هنا.', 'Open the person\'s file, choose an address and press Create email. For someone who does not need one, press "Does not need a work email" on their file and they leave this list.')}${mm.enabled ? '' : ' ' + L('سيرفر الإيميل لسه مش متوصل.', 'The mail server is not connected yet.')}</p>
       ${mm.people.map(p => `<div class="li"><div class="grow"><a href="#/people/${p.id}"><b>${esc(nm(p))}</b></a> <span class="muted small num">${esc(p.code)}</span><div class="muted small">${esc(p.title || '')}</div></div></div>`).join('') || `<div class="muted small">${L('الكل عنده إيميل', 'Everyone has one')}</div>`}</div>` : '');
 };
 

@@ -133,7 +133,7 @@ function employeeDialog(e, people, deps, sites) {
     <label class="f">${L('تاريخ التعيين', 'Hire date')}<input class="i" type="date" name="hire_date" value="${esc(e.hire_date || todayISO())}"></label>
     <label class="f">${L('فترة الاختبار (شهور)', 'Probation (months)')}<input class="i" type="number" min="0" max="6" name="probation_months" value="${esc(e.probation_months ?? 3)}"></label>
     <label class="f">${L('نوع التعاقد', 'Contract type')}<select class="i" name="contract_type">${[['full_time', 'دوام كامل', 'Full time'], ['part_time', 'دوام جزئي', 'Part time'], ['temporary', 'مؤقت', 'Temporary']].map(([k, a, b]) => `<option value="${k}" ${e.contract_type === k ? 'selected' : ''}>${L(a, b)}</option>`).join('')}</select></label>
-    ${!e.id || ['hr', 'ceo'].includes(App.me.role) ? `<label class="f">${L('الموبايل الأساسي', 'Primary mobile')}<input class="i num" dir="ltr" inputmode="tel" name="mobile" value="${esc(e.mobile || '')}" placeholder="01012345678"></label>` : ''}${workEmailField(e.email)}
+    ${!e.id || ['hr', 'ceo'].includes(App.me.role) ? `<label class="f">${L('الموبايل الأساسي', 'Primary mobile')}<input class="i num" dir="ltr" inputmode="tel" name="mobile" value="${esc(e.mobile || '')}" placeholder="01012345678"></label>` : ''}${e.id ? workEmailField(e.email) : `<div class="we-wrap"><label class="check we-need"><input type="checkbox" name="work_email" checked> ${L('ياخد إيميل شغل (بيستخدم صندوق مدفوع)', 'Gets a work email (uses one paid mailbox)')}</label>${workEmailField('')}</div>`}
     <label class="f">${L('الرقم القومي', 'National ID')}<input class="i num" name="national_id" value="${esc(e.national_id || '')}"></label><label class="f">${L('تاريخ الميلاد', 'Birth date')}<input class="i" type="date" name="birth_date" value="${esc(e.birth_date || '')}"></label>
     <label class="f full">${L('العنوان', 'Address')}<input class="i" name="address" value="${esc(e.address || '')}"></label>
     <label class="f">${L('بداية الشيفت', 'Shift start')}<input class="i" type="time" name="shift_start" value="${esc(e.shift_start || '09:00')}"></label><label class="f">${L('نهاية الشيفت', 'Shift end')}<input class="i" type="time" name="shift_end" value="${esc(e.shift_end || '17:00')}"></label>
@@ -156,6 +156,9 @@ function employeeDialog(e, people, deps, sites) {
   $('[name=role]', el).addEventListener('change', ev => { if (ev.target.value === 'ceo' && !e.id) { $('[name=track_attendance]', el).checked = false; $('[name=probation_months]', el).value = 0; } });
   if (setupOnly) $('[name=role]', el).dispatchEvent(new Event('change'));
   wireWorkEmail(el, e.id);
+  // a new person: "Gets a work email" is on by default; unticked, the address field goes away and no paid mailbox is used
+  const weNeed = $('[name=work_email]', el);
+  if (weNeed) { const fld = $('.we-field', el); weNeed.onchange = () => { fld.hidden = !weNeed.checked; if (!weNeed.checked) { $('[name=email_local]', fld).value = ''; $('[name=email]', fld).value = ''; fld.dataset.bad = ''; $('.we-st', fld).textContent = ''; } }; }
   // a job from the ladder fills title, grade, work pattern, on call and (unless a plan of their own is set) the plan template
   const lockPlan = () => { const own = $('#ownPlan', el).checked; $$('#planBox input, #planBox select, #planBox button', el).forEach(i => i.disabled = !own); $('#planBox', el).style.opacity = own ? 1 : .6; };
   const drawPlan = async plan => { const box = $('#planBox', el); if (!box) return; await ensureMetrics(); box.innerHTML = planEditor(plan || {}); bindPlanEditor(box); lockPlan(); };
@@ -170,14 +173,19 @@ function employeeDialog(e, people, deps, sites) {
     try {
       const f = formData(el); delete f.email_local; delete f.basis; delete f.new_rate; delete f.new_months; delete f.portfolio_rate; delete f.bonus_pct; delete f.kkey; delete f.kw;
       const reason = (f.direct_reason || '').trim(); delete f.direct_reason;
+      // a new person with an address typed: the mailbox is made on the mail server right after the save (not just written down)
+      const wantMail = 'work_email' in f ? +f.work_email : null; delete f.work_email;
+      const newLocal = wantMail && f.email ? f.email.split('@')[0] : ''; if (wantMail !== null) delete f.email;
       if (askWhy && !reason) { busy(ev.target, false); $('[name=direct_reason]', el).focus(); return toast(errMsg('missing_reason'), true); }
       if ($('#planBox', el)) f.pay_plan = $('#ownPlan', el).checked ? readPlan(el) : null;
-      const r = await api('employeeSave', Object.assign({ id: e.id || 0, employee: f }, reason ? { reason } : {})); close();
+      const r = await api('employeeSave', Object.assign({ id: e.id || 0, employee: f }, reason ? { reason } : {}, wantMail !== null ? { work_email: wantMail } : {})); close();
+      let mail = null;
+      if (newLocal) { try { mail = await api('mailboxCreate', { employee_id: r.id, local: newLocal }); } catch (er) { mail = { error: er && er.code ? er.code : 'mailcow_unreachable', address: newLocal + '@' + App.mailDomain }; } }
       const newCode = r.code || f.code;
       if (r.grade_warnings && r.grade_warnings.length) setTimeout(() => toast(gradeWarnings(r.grade_warnings), true), 400);
       // open the person's page first, then show the codes (a page change closes open windows)
       if (location.hash !== '#/people/' + r.id) { location.hash = '#/people/' + r.id; await new Promise(res => setTimeout(res, 50)); } else await App.go();
-      if (r.activation_code) showActivation(newCode, r.activation_code, Object.assign({}, f, { id: r.id })); else toast(L('اتحفظ', 'Saved'));
+      if (r.activation_code) showActivation(newCode, r.activation_code, Object.assign({}, f, { id: r.id }, mail ? { mail } : {})); else toast(L('اتحفظ', 'Saved'));
     } catch (er) { fail(er); busy(ev.target, false); }
   };
 }

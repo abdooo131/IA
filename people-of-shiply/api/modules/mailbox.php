@@ -11,7 +11,7 @@
 declare(strict_types=1);
 
 function mailboxMigrate(): void {
-  addColumn('employees', 'mail_status', 'VARCHAR(20)'); // null (none made here), active, disabled
+  addColumn('employees', 'mail_status', 'VARCHAR(20)'); // null (none made here), active, disabled, not_needed (no work email, so no paid mailbox)
 }
 
 /* ---------- settings (config.php only) ---------- */
@@ -312,7 +312,7 @@ function a_mailboxSuggest(): array {
   $u = requireUser(); need(canManageMailboxes($u));
   $e = one('SELECT * FROM employees WHERE id = ?', [(int) arg('employee_id')]); if (!$e) fail('not_found', 404);
   return ['domain' => mailDomain(), 'enabled' => mailProviderReady(), 'has_email' => (string) $e['email'] !== '', 'email' => $e['email'] ?: null,
-    'mail_status' => $e['mail_status'] ?? null, 'suggestions' => (string) $e['email'] === '' && $e['status'] !== 'left' ? mailSuggestions($e) : []];
+    'mail_status' => $e['mail_status'] ?? null, 'not_needed' => ($e['mail_status'] ?? '') === 'not_needed', 'suggestions' => (string) $e['email'] === '' && $e['status'] !== 'left' ? mailSuggestions($e) : []];
 }
 /** Work email fields: only the first part is typed; the domain is fixed. Says whether that address is free.
     Anyone signed in may ask (a person changing their own work email asks HR to confirm it anyway). */
@@ -352,9 +352,19 @@ function a_mailboxCreate(): array {
   audit('mailbox_created', (string) $e['code'], ['address' => $address, 'provider' => mailProvider()]);
   return ['address' => $address, 'password' => $password, 'force_change' => true];
 }
-/** HR's list: people still working here with no work email yet. */
+/** HR or the CEO says whether a person without a work email needs one: need=0 keeps them off the list and uses no paid mailbox. */
+function a_mailboxNeed(): array {
+  $u = requireUser(); need(canManageMailboxes($u));
+  $e = one('SELECT * FROM employees WHERE id = ?', [(int) arg('employee_id')]); if (!$e) fail('not_found', 404);
+  if ((string) $e['email'] !== '') fail('has_work_email', 409);
+  $needed = (string) arg('need', '1') !== '0';
+  update('employees', (int) $e['id'], ['mail_status' => $needed ? null : 'not_needed']);
+  audit($needed ? 'mailbox_needed' : 'mailbox_not_needed', (string) $e['code']);
+  return ['not_needed' => !$needed];
+}
+/** HR's list: people still working here with no work email yet (not those marked as not needing one). */
 function a_mailboxMissing(): array {
   $u = requireUser(); need(canManageMailboxes($u));
-  return ['people' => all("SELECT id, code, name, name_ar, title, hire_date FROM employees WHERE status != 'left' AND role != 'legal' AND code != 'ADMIN' AND (email IS NULL OR email = '') ORDER BY code"),
+  return ['people' => all("SELECT id, code, name, name_ar, title, hire_date FROM employees WHERE status != 'left' AND role != 'legal' AND code != 'ADMIN' AND (email IS NULL OR email = '') AND (mail_status IS NULL OR mail_status != 'not_needed') ORDER BY code"),
     'enabled' => mailProviderReady(), 'domain' => mailDomain()];
 }

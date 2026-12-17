@@ -119,6 +119,7 @@ async function welcomeDialog(p, code, act) {
   const { el } = modal({ title: L(`أهلا بـ ${esc(nm(p) || code)} في الفريق`, `Welcome ${esc(nm(p) || code)} to the team`), body: `
     <p class="muted small" style="margin-top:0">${L('دول الكودين اللي محتاجهم لأول دخول. كود التفعيل شغال 7 أيام، ويختفي من هنا لما تقفل الشباك.', 'These are the two codes for the first sign in. The activation code works for 7 days and is not shown again once you close this window.')}</p>
     <div class="grid g2"><div class="card stat"><span class="l">${L('كود الموظف', 'Employee code')}</span><span class="v num">${esc(code)}</span></div><div class="card stat"><span class="l">${L('كود التفعيل', 'Activation code')}</span><span class="v num" style="letter-spacing:2px">${esc(act)}</span></div></div>
+    ${p.mail ? welcomeMailBox(p.mail) : ''}
     <div class="row sb" style="margin:14px 0 6px"><b class="small">${L('رسالة الترحيب', 'Welcome message')}</b><div class="row" style="gap:4px"><button class="btn ghost sm" data-lang="en">English</button><button class="btn ghost sm" data-lang="ar">عربي</button></div></div>
     <textarea class="i" id="wMsg" rows="8" readonly style="font-size:13px;line-height:1.6"></textarea>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
@@ -132,11 +133,23 @@ async function welcomeDialog(p, code, act) {
   const draw = () => { $('#wMsg', el).value = welcomeText(person, code, act, lang, info); $$('[data-lang]', el).forEach(b => b.classList.toggle('pri', b.dataset.lang === lang)); };
   draw();
   $$('[data-lang]', el).forEach(b => b.onclick = () => { lang = b.dataset.lang; draw(); });
+  $('#wMailCp', el) && ($('#wMailCp', el).onclick = async () => { const i = $('#wMailPw', el); try { await navigator.clipboard.writeText(i.value); } catch (x) { i.select(); document.execCommand && document.execCommand('copy'); } toast(L('اتنسخ. ابعته له في رسالة خاصة.', 'Copied. Send it to them in a private message.')); });
   $('#wCopy', el).onclick = async () => { const tx_ = $('#wMsg', el).value; try { await navigator.clipboard.writeText(tx_); } catch (e) { $('#wMsg', el).select(); document.execCommand && document.execCommand('copy'); } toast(L('اتنسخت. ابعتها له على الواتساب أو أي رسالة خاصة.', 'Copied. Send it to them on WhatsApp or any private message.')); };
   $('#wShare', el) && ($('#wShare', el).onclick = () => navigator.share({ text: $('#wMsg', el).value }).catch(() => { }));
   $('#wPrint', el).onclick = () => printWelcome([person], info);
   $('#wSlack', el) && ($('#wSlack', el).onclick = ev => sendWelcome([p.id], 'slack', ev.target));
   $('#wMail', el) && ($('#wMail', el).onclick = ev => sendWelcome([p.id], 'email', ev.target));
+}
+
+/** The work email made while adding the person: the address and its temporary password (shown once), or why it was not made. */
+function welcomeMailBox(m) {
+  if (m.password) return `<div class="card" style="margin-top:12px"><b class="small">${L('إيميل الشغل اتعمل', 'Work email created')}</b> <b dir="ltr">${esc(m.address)}</b>
+    <p class="muted small" style="margin:4px 0">${L('الرقم السري المؤقت (بيظهر مرة واحدة بس). أول دخول هيطلب منه يغيره:', 'Temporary password (shown once only). The first sign in asks them to change it:')}</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><input class="i num" dir="ltr" readonly id="wMailPw" value="${esc(m.password)}" style="max-width:240px;font-weight:700"><button class="btn ghost sm" id="wMailCp">${L('انسخ', 'Copy')}</button></div></div>`;
+  const why = m.error === 'mail_taken' ? L('العنوان ده متاخد على سيرفر الإيميل.', 'That address is taken on the mail server.')
+    : m.error === 'mailcow_off' ? L('سيرفر الإيميل لسه مش متوصل بالنظام.', 'The mail server is not connected to the system yet.')
+    : L('سيرفر الإيميل مردش.', 'The mail server did not answer.');
+  return `<div class="note warn" style="margin-top:12px">${L('الزميل اتحفظ، بس إيميل الشغل', 'The person is saved, but the work email')} <b dir="ltr">${esc(m.address)}</b> ${L('متعملش.', 'was not made.')} ${why} ${L('افتح ملفه واختار عنوان ودوس اعمل الإيميل.', 'Open their file, choose an address and press Create email.')}</div>`;
 }
 
 /* ---------- a warm first week for a new person ---------- */

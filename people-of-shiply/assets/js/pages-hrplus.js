@@ -282,7 +282,7 @@ async function candidateView(el, id) {
         : `<div class="muted small">${j.hr ? L('حدد الشروط واطبع خطاب العرض.', 'Set the terms and print the offer letter.') : L('الموارد البشرية بتعمل العرض.', 'HR makes the offer.')}</div>`}
         ${j.hr && !c.employee_id && !of.accepted_at ? `<button class="btn sm ${of.sent_at ? 'ghost' : 'pri'}" id="oMake" style="margin-top:10px">${of.sent_at ? L('عدّل العرض', 'Change the offer') : L('اعمل عرض', 'Make an offer')}</button>` : ''}</div>
       ${j.hr && c.stage === 'hired' && !c.employee_id ? `<div class="card"><h3>${L('تحويله لموظف', 'Make them an employee')}</h3><p class="muted small">${L('هيتعمل ملف الموظف بنفس قواعد إضافة موظف (والرئيس التنفيذي بيتبلغ)، ويبدأ التعيين وقائمة الاستلام.', 'Creates the employee file with the same rules as adding a person (the CEO is told) and starts onboarding.')}</p>
-        ${hpField('code', L('كود الموظف (اختياري، بيتعمل لوحده)', 'Employee code (optional, made automatically)'), 'text', '', 'dir="ltr" id="eCode"')}<button class="btn pri" id="conv" style="margin-top:10px">${L('اعمله موظف', 'Create the employee')}</button></div>` : ''}
+        ${hpField('code', L('كود الموظف (اختياري، بيتعمل لوحده)', 'Employee code (optional, made automatically)'), 'text', '', 'dir="ltr" id="eCode"')}<label class="check" style="margin-top:8px"><input type="checkbox" id="eMail" checked> ${L('ياخد إيميل شغل (بيستخدم صندوق مدفوع)', 'Gets a work email (uses one paid mailbox)')}</label><button class="btn pri" id="conv" style="margin-top:10px">${L('اعمله موظف', 'Create the employee')}</button></div>` : ''}
       <div id="hxR"></div>
     </div></div>`;
   if (typeof hiringCandidateExtras === 'function') hiringCandidateExtras(el, j, again);
@@ -308,7 +308,7 @@ async function candidateView(el, id) {
       foot: `<button class="btn ghost" data-x>${t('cancel')}</button><button class="btn pri" data-go>${t('save')}</button>` });
     $('[data-go]', m).onclick = e => hpSend(e.target, 'candidateOffer', { id, ...formData(m) }, () => { close(); again(); });
   });
-  $('#conv') && ($('#conv').onclick = e => hpSend(e.target, 'candidateConvert', { candidate_id: id, code: $('#eCode').value }, r => {
+  $('#conv') && ($('#conv').onclick = e => hpSend(e.target, 'candidateConvert', { candidate_id: id, code: $('#eCode').value, work_email: $('#eMail').checked ? 1 : 0 }, r => {
     modal({ title: L('الموظف اتعمل', 'Employee created'), body: `<p>${L('كود التفعيل لأول دخول (اديه للموظف):', 'First sign in activation code (give it to the person):')}</p><p class="num" style="font-size:22px;font-weight:800">${esc(r.activation_code || '')}</p>${r.offer_document_id ? `<p class="muted small">${L('خطاب العرض اللي وافق عليه اتحفظ في مستنداته.', 'The offer letter they accepted is now in their documents.')} <a href="#/documents/${r.offer_document_id}">${L('افتحه', 'Open it')}</a></p>` : ''}${r.mailbox ? '<div id="convMail" style="border-top:1px solid var(--line,#e5e7eb);padding-top:10px;margin-top:10px"></div>' : ''}`, foot: `<a class="btn pri" href="#/people/${r.employee_id}">${L('افتح ملفه', 'Open the file')}</a>` });
     if (r.mailbox && typeof workEmailCard === 'function') workEmailCard($('#convMail'), r.employee_id, r.mailbox).catch(() => {});
     again();

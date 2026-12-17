@@ -236,6 +236,8 @@ function a_employeeSave(): array {
   $row['activation_code'] = newActivationCode();
   $row['activation_at'] = now();
   $row['created_at'] = now();
+  // "Gets a work email" unticked when adding the person: no mailbox (no paid licence), and they stay off HR's "No work email yet" list
+  if (function_exists('mailboxMigrate') && (string) arg('work_email', '1') === '0' && empty($row['email'])) $row['mail_status'] = 'not_needed';
   $newId = insert('employees', $row);
   recordScheduleChange(null, employeeRow($newId), (int) $u['id']);
   if (!in_array($row['role'], ['ceo', 'legal'], true)) createChecklist('onboarding', $newId, $row['hire_date']);

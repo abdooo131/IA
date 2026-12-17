@@ -646,8 +646,9 @@ function a_candidateConvert(): array {
   $letterDoc = function_exists('rcLetterToDocuments') ? rcLetterToDocuments($c, $newId, (int) $u['id']) : null; // the accepted offer letter joins the new employee's documents
   $hired = (int) val("SELECT COUNT(*) FROM candidates WHERE opening_id = ? AND employee_id IS NOT NULL", [$o['id']]);
   if ($hired >= (int) $o['hires']) update('job_openings', (int) $o['id'], ['status' => 'filled']);
-  // the work email is not made here: HR picks one of the short recommended addresses and presses Create email (modules/mailbox.php)
-  $mail = function_exists('mailSuggestions') ? ['domain' => mailDomain(), 'enabled' => mailProviderReady(), 'suggestions' => mailSuggestions(employeeRow($newId))] : null;
+  // the work email is not made here: HR picks one of the short recommended addresses and presses Create email (modules/mailbox.php).
+  // With "Gets a work email" unticked (work_email=0) the person is marked as not needing one and no card is shown.
+  $mail = function_exists('mailSuggestions') && (string) arg('work_email', '1') !== '0' ? ['domain' => mailDomain(), 'enabled' => mailProviderReady(), 'suggestions' => mailSuggestions(employeeRow($newId))] : null;
   return ['employee_id' => $newId, 'activation_code' => $r['activation_code'] ?? null, 'offer_document_id' => $letterDoc, 'mailbox' => $mail];
 }
 
