@@ -337,7 +337,7 @@ function a_importRun(): array {
       recordScheduleChange(null, employeeRow($id), (int) $u['id']);
       createChecklist('onboarding', $id, $row['hire_date']);
       audit('employee_created', (string) $row['code'], $how);
-      $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? ''];
+      $made[] = ['id' => $id, 'code' => $row['code'], 'name' => $row['name'], 'name_ar' => $row['name_ar'] ?? '', 'activation_code' => $row['activation_code'], 'hire_date' => $row['hire_date'], 'email' => $row['email'] ?? '', 'personal_email' => ($row['personal_email'] ?? '') !== '' ? 1 : 0];
     }
     foreach ($managers as $id => $mc) { $mid = val('SELECT id FROM employees WHERE UPPER(code) = ?', [$mc]); if ($mid) update('employees', (int) $id, ['manager_id' => (int) $mid]); }
     db()->commit();

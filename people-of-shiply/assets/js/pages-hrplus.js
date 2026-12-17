@@ -310,6 +310,8 @@ async function candidateView(el, id) {
   });
   $('#conv') && ($('#conv').onclick = e => hpSend(e.target, 'candidateConvert', { candidate_id: id, code: $('#eCode').value, work_email: $('#eMail').checked ? 1 : 0 }, r => {
     modal({ title: L('الموظف اتعمل', 'Employee created'), body: `<p>${L('كود التفعيل لأول دخول (اديه للموظف):', 'First sign in activation code (give it to the person):')}</p><p class="num" style="font-size:22px;font-weight:800">${esc(r.activation_code || '')}</p>${r.offer_document_id ? `<p class="muted small">${L('خطاب العرض اللي وافق عليه اتحفظ في مستنداته.', 'The offer letter they accepted is now in their documents.')} <a href="#/documents/${r.offer_document_id}">${L('افتحه', 'Open it')}</a></p>` : ''}${r.mailbox ? '<div id="convMail" style="border-top:1px solid var(--line,#e5e7eb);padding-top:10px;margin-top:10px"></div>' : ''}`, foot: `<a class="btn pri" href="#/people/${r.employee_id}">${L('افتح ملفه', 'Open the file')}</a>` });
+    const cm = [...document.querySelectorAll('.modal')].pop(); // the welcome email with the codes and first steps, to the personal email the candidate applied with
+    if (typeof welcomeEmailRow === 'function') get('welcomeInfo', { id: r.employee_id }).then(info => { const d = document.createElement('div'); d.innerHTML = welcomeEmailRow(info); $('.bd', cm).insertBefore(d, $('#convMail', cm)); const b = $('#wMail', d); if (b) b.onclick = () => sendWelcome([r.employee_id], 'email', b, () => { b.disabled = true; b.textContent = L('اتبعت ✓', 'Sent ✓'); }); }).catch(() => {});
     if (r.mailbox && typeof workEmailCard === 'function') workEmailCard($('#convMail'), r.employee_id, r.mailbox).catch(() => {});
     again();
   }));

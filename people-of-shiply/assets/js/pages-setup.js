@@ -103,23 +103,33 @@ function printWelcome(list, info) {
   window.addEventListener('afterprint', clear);
   setTimeout(() => window.print(), 200); // let the logo load first
 }
-async function sendWelcome(ids, via, btn) {
-  busy(btn, true);
+/** The welcome email to the person's own email: the codes and the first steps. Shown at the top of the welcome window. */
+function welcomeEmailRow(info) {
+  if (!('mail_to' in info)) return '';
+  if (!info.email) return `<p class="muted small" style="margin:12px 0 0">${L('الإيميل لسه مش متوصل بالنظام، فاطبع الورقة أو ابعت الرسالة بنفسك.', 'Email is not connected to the system yet, so print the slip or send the message yourself.')}</p>`;
+  if (!info.mail_to) return `<div class="note warn" style="margin-top:12px">${L('مفيش إيميل شخصي. ضيفه في بيانات التواصل في ملفه، وبعدين ابعت إيميل الترحيب من زرار رسالة الترحيب والأكواد.', 'No personal email. Add it in Contact details on their file, then send the welcome email from Welcome message and codes.')}</div>`;
+  return `<div class="card" style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="grow small">${L('إيميل ترحيب فيه الأكواد وأول خطوات (أول يوم، الورق، العقد) على', 'A welcome email with the codes and the first steps (first day, papers, contract) to')} <b dir="ltr">${esc(info.mail_to)}</b>${info.mail_personal ? '' : ' ' + L('(إيميل الشغل، مفيش إيميل شخصي)', '(the work email, there is no personal one)')}</div>
+    <button class="btn pri" id="wMail">${L('ابعت إيميل الترحيب', 'Send the welcome email')}</button></div>`;
+}
+async function sendWelcome(ids, via, btn, onSent) {
+  busy(btn, true); let done = false;
   try {
     const r = await api('welcomeSend', { ids, via });
+    if (r.sent && onSent) { busy(btn, false); done = true; onSent(r); toast(L('اتبعت', 'Sent') + (r.to ? ' · ' + r.to : '')); return; }
     toast(r.sent ? L(`اتبعت لـ ${r.sent}`, `Sent to ${r.sent}`) + (r.skipped ? L(` · ${r.skipped} من غير ${via === 'email' ? 'إيميل' : 'سلاك'}`, ` · ${r.skipped} without ${via === 'email' ? 'an email address' : 'Slack'}`) : '')
       : L('مبعتناش لحد: محدش منهم ليه ' + (via === 'email' ? 'إيميل' : 'حساب سلاك'), 'Nothing sent: none of them has ' + (via === 'email' ? 'an email address' : 'a Slack account')), !r.sent);
-  } catch (e) { fail(e); } finally { busy(btn, false); }
+  } catch (e) { fail(e); } finally { if (!done) busy(btn, false); }
 }
 /** The window HR sees right after adding a person (or making a new code for someone who has not signed in yet). */
 async function welcomeDialog(p, code, act) {
-  let info = {}; try { info = await get('welcomeInfo'); } catch (e) { }
+  let info = {}; try { info = await get('welcomeInfo', p.id ? { id: p.id } : {}); } catch (e) { }
   let lang = App.lang;
   const person = Object.assign({}, p, { code, activation_code: act });
   const { el } = modal({ title: L(`أهلا بـ ${esc(nm(p) || code)} في الفريق`, `Welcome ${esc(nm(p) || code)} to the team`), body: `
     <p class="muted small" style="margin-top:0">${L('دول الكودين اللي محتاجهم لأول دخول. كود التفعيل شغال 7 أيام، ويختفي من هنا لما تقفل الشباك.', 'These are the two codes for the first sign in. The activation code works for 7 days and is not shown again once you close this window.')}</p>
     <div class="grid g2"><div class="card stat"><span class="l">${L('كود الموظف', 'Employee code')}</span><span class="v num">${esc(code)}</span></div><div class="card stat"><span class="l">${L('كود التفعيل', 'Activation code')}</span><span class="v num" style="letter-spacing:2px">${esc(act)}</span></div></div>
     ${p.mail ? welcomeMailBox(p.mail) : ''}
+    ${welcomeEmailRow(info)}
     <div class="row sb" style="margin:14px 0 6px"><b class="small">${L('رسالة الترحيب', 'Welcome message')}</b><div class="row" style="gap:4px"><button class="btn ghost sm" data-lang="en">English</button><button class="btn ghost sm" data-lang="ar">عربي</button></div></div>
     <textarea class="i" id="wMsg" rows="8" readonly style="font-size:13px;line-height:1.6"></textarea>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-top:10px">
@@ -127,7 +137,7 @@ async function welcomeDialog(p, code, act) {
       ${navigator.share ? `<button class="btn ghost" id="wShare">${L('ابعتها (واتساب وغيره)', 'Share (WhatsApp and more)')}</button>` : ''}
       <button class="btn ghost" id="wPrint">🖨 ${L('اطبع ورقة الترحيب', 'Print the welcome slip')}</button>
       ${info.slack ? `<button class="btn ghost" id="wSlack">${L('ابعتها على سلاك', 'Send on Slack')}</button>` : ''}
-      ${info.email && p.email ? `<button class="btn ghost" id="wMail">${L('ابعتها على', 'Email it to')} ${esc(p.email)}</button>` : ''}</div>
+</div>
     <p class="muted small" style="margin-bottom:0">${L('سلمها للزميل بإيده أو ابعتها على موبايله هو. متحطش الأكواد في جروب.', 'Hand it over in person or send it to their own phone. Never post the codes in a group chat.')}${!info.email && !info.slack ? ' ' + L('الإيميل وسلاك مش متوصلين لسه (الإعدادات وملف config.php).', 'Email and Slack are not connected yet (Settings and config.php).') : ''}</p>`,
     foot: `<button class="btn ghost" data-x>${L('خلصت', 'Done')}</button>` });
   const draw = () => { $('#wMsg', el).value = welcomeText(person, code, act, lang, info); $$('[data-lang]', el).forEach(b => b.classList.toggle('pri', b.dataset.lang === lang)); };
@@ -138,7 +148,7 @@ async function welcomeDialog(p, code, act) {
   $('#wShare', el) && ($('#wShare', el).onclick = () => navigator.share({ text: $('#wMsg', el).value }).catch(() => { }));
   $('#wPrint', el).onclick = () => printWelcome([person], info);
   $('#wSlack', el) && ($('#wSlack', el).onclick = ev => sendWelcome([p.id], 'slack', ev.target));
-  $('#wMail', el) && ($('#wMail', el).onclick = ev => sendWelcome([p.id], 'email', ev.target));
+  $('#wMail', el) && ($('#wMail', el).onclick = ev => sendWelcome([p.id], 'email', ev.target, () => { ev.target.disabled = true; ev.target.textContent = L('اتبعت ✓', 'Sent ✓'); }));
 }
 
 /** The work email made while adding the person: the address and its temporary password (shown once), or why it was not made. */

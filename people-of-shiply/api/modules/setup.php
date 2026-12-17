@@ -125,6 +125,45 @@ function welcomeText(array $e, string $code, string $lang): string {
     ? "أهلا بيك في شيبلي يا $first! إحنا مبسوطين إنك معانا.\n\nافتح People of Shiply" . ($url ? " من هنا: $url" : '') . "\nكود الموظف: {$e['code']}\nكود التفعيل: $code\n\nاكتب الكودين وبعدها اختار رقم سري محدش يعرفه غيرك. كود التفعيل شغال 7 أيام. لو احتجت أي حاجة كلم الموارد البشرية."
     : "Welcome to Shiply, $first! We are so glad you are here.\n\nOpen People of Shiply" . ($url ? " here: $url" : '') . "\nEmployee code: {$e['code']}\nActivation code: $code\n\nType both codes, then choose a password only you know. The activation code works for 7 days. If you need anything, HR is here for you.";
 }
+/** Where the welcome email goes: the person's own (personal) email, which they can read before day one; the work email only when there is no personal one. */
+function welcomeTo(array $e): string { return (string) ($e['personal_email'] ?: $e['email'] ?: ''); }
+function maskEmail(string $a): string { $at = strrpos($a, '@'); return $at === false ? '' : mb_substr($a, 0, min(2, $at)) . '•••' . substr($a, $at); }
+/** The welcome email: the two codes and the steps to move forward, in the person's language first and the other one after. Never a password. */
+function welcomeEmailText(array $e, string $code): array {
+  $url = rtrim((string) cfg('app_url', ''), '/');
+  $m = $e['manager_id'] ? one('SELECT name, name_ar FROM employees WHERE id = ?', [$e['manager_id']]) : null;
+  $papers = function_exists('papersOf') ? array_values(array_filter(papersOf($e), fn($p) => in_array($p['scan'], ['missing', 'rejected'], true))) : [];
+  $mail = ($e['mail_status'] ?? '') === 'active' && $e['email'] ? (string) $e['email'] : '';
+  $day = (string) ($e['hire_date'] ?? ''); $at = (string) ($e['shift_start'] ?? '');
+  $checks = (int) ($e['track_attendance'] ?? 1);
+  $en = function () use ($e, $code, $url, $m, $papers, $mail, $day, $at, $checks): string {
+    $first = explode(' ', trim((string) ($e['name'] ?: $e['name_ar'])))[0]; $n = 0; $t = [];
+    $t[] = "Welcome to Shiply, $first! We are so glad you are joining us. Here is everything you need for a smooth start.";
+    $t[] = (++$n) . ". Sign in to People of Shiply, our HR app" . ($url ? ": $url" : '') . "\n   Employee code: {$e['code']}\n   Activation code: $code (works for 7 days)\n   Type both codes, then choose a password only you know. On your phone you can add it to your home screen.";
+    if ($day) $t[] = (++$n) . ". Your first day: " . date('l j F Y', strtotime($day)) . ($at ? ", starting at $at" : '') . '.' . ($m ? ' Your line manager is ' . ($m['name'] ?: $m['name_ar']) . ', who is looking forward to meeting you.' : '') . ($checks ? ' When you arrive, check in from the app.' : '');
+    if ($papers) $t[] = (++$n) . ". Your papers: upload a clear photo of each in the app (My papers), and bring the originals on your first day:\n" . implode("\n", array_map(fn($p) => '   * ' . $p['label'], $papers));
+    $t[] = (++$n) . ". Your contract: HR sends it to My documents in the app. Read it, sign it and hand it in.";
+    $t[] = (++$n) . ". In the app, add your mobile number and someone we can call in an emergency, and read the policies that apply to you.";
+    if ($mail) $t[] = (++$n) . ". Your work email is $mail. HR gives you its first password in person; you choose your own at the first sign in.";
+    $t[] = "If anything is unclear, just reply to this email or call HR. See you soon!\nThe Shiply team";
+    return implode("\n\n", $t);
+  };
+  $ar = function () use ($e, $code, $url, $m, $papers, $mail, $day, $at, $checks): string {
+    $first = explode(' ', trim((string) ($e['name_ar'] ?: $e['name'])))[0]; $n = 0; $t = [];
+    $t[] = "أهلا بيك في شيبلي يا $first! إحنا مبسوطين جدا إنك هتبقى معانا. دي كل حاجة محتاجها علشان تبدأ بسهولة.";
+    $t[] = (++$n) . ". ادخل على People of Shiply، تطبيق الموارد البشرية" . ($url ? ": $url" : '') . "\n   كود الموظف: {$e['code']}\n   كود التفعيل: $code (شغال 7 أيام)\n   اكتب الكودين وبعدها اختار رقم سري محدش يعرفه غيرك. تقدر تضيفه على شاشة موبايلك الرئيسية.";
+    if ($day) $t[] = (++$n) . ". أول يوم شغل: " . date('j/n/Y', strtotime($day)) . ($at ? "، الساعة $at" : '') . '.' . ($m ? ' مديرك المباشر ' . ($m['name_ar'] ?: $m['name']) . ' ومستنيك.' : '') . ($checks ? ' أول ما توصل سجل حضورك من التطبيق.' : '');
+    if ($papers) $t[] = (++$n) . ". ورقك: ارفع صورة واضحة لكل ورقة من التطبيق (ورقي)، وهات الأصل معاك أول يوم:\n" . implode("\n", array_map(fn($p) => '   * ' . $p['label_ar'], $papers));
+    $t[] = (++$n) . ". عقدك: الموارد البشرية هتبعته في مستنداتي على التطبيق. اقراه وامضيه وسلمه.";
+    $t[] = (++$n) . ". على التطبيق، ضيف رقم موبايلك ورقم حد نكلمه في الطوارئ، واقرا السياسات اللي تخصك.";
+    if ($mail) $t[] = (++$n) . ". إيميل الشغل بتاعك $mail. الموارد البشرية هتديك أول رقم سري بإيدها، وانت تختار رقمك أول ما تدخل.";
+    $t[] = "لو أي حاجة مش واضحة، رد على الإيميل ده أو كلم الموارد البشرية. نشوفك قريب!\nفريق شيبلي";
+    return implode("\n\n", $t);
+  };
+  $arFirst = ($e['lang'] ?? '') === 'ar';
+  return ['subject' => $arFirst ? 'أهلا بيك في شيبلي: أول خطوات · Welcome to Shiply: your first steps' : 'Welcome to Shiply: your first steps · أهلا بيك في شيبلي: أول خطوات',
+    'text' => $arFirst ? $ar() . "\n\n――――――――――\n\n" . $en() : $en() . "\n\n――――――――――\n\n" . $ar()];
+}
 function mailReady(): bool { return (bool) (cfg('mail_log') || cfg('mail_from') || (is_array(cfg('smtp')) && !empty(cfg('smtp')['host']))); }
 function slackReady(): bool { return (bool) (cfg('slack_token') && (setting('slack')['enabled'] ?? false)); }
 /** Send the welcome message with the activation code to the person's own Slack or email. Only for someone who has
@@ -139,20 +178,24 @@ function a_welcomeSend(): array {
     if (in_array($e['role'], ['ceo', 'hr', 'finance', 'admin'], true) && $u['role'] !== 'ceo' && !isSetupAccount($u)) { $skipped[] = $id; continue; }
     $lang = ($e['lang'] ?? '') === 'ar' ? 'ar' : 'en';
     $ok = false;
-    if ($via === 'email' && mailReady() && $e['email']) {
-      $ok = sendMail((string) $e['email'], $lang === 'ar' ? 'أهلا بيك في شيبلي: أول دخول' : 'Welcome to Shiply: your first sign in', welcomeText($e, (string) $e['activation_code'], $lang));
+    if ($via === 'email' && mailReady() && welcomeTo($e) !== '') {
+      $w = welcomeEmailText($e, (string) $e['activation_code']);
+      try { $ok = sendMail(welcomeTo($e), $w['subject'], $w['text']); } catch (Throwable $ex) { $ok = false; error_log('[pos welcome mail] ' . $ex->getMessage()); }
+      if ($ok) $to = maskEmail(welcomeTo($e));
     } elseif ($via === 'slack' && slackReady()) {
       $r = slackDM($id, tx('Welcome to Shiply', 'أهلا بيك في شيبلي'), welcomeText($e, (string) $e['activation_code'], $lang), '');
       $ok = !empty($r['ok']);
     }
     if ($ok) { $sent[] = $id; audit('welcome_sent', (string) $e['code'], $via); } else $skipped[] = $id;
   }
-  return ['sent' => count($sent), 'skipped' => count($skipped)];
+  return ['sent' => count($sent), 'skipped' => count($skipped)] + (count($sent) === 1 && isset($to) ? ['to' => $to] : []);
 }
 /** What the welcome window may offer: Slack, email and the address of the app. */
 function a_welcomeInfo(): array {
   $u = requireUser(); need(can($u, 'people.edit'));
-  return ['slack' => slackReady(), 'email' => mailReady(), 'app_url' => rtrim((string) cfg('app_url', ''), '/')];
+  $e = arg('id') ? one('SELECT * FROM employees WHERE id = ?', [(int) arg('id')]) : null;
+  return ['slack' => slackReady(), 'email' => mailReady(), 'app_url' => rtrim((string) cfg('app_url', ''), '/')]
+    + ($e ? ['mail_to' => welcomeTo($e) !== '' ? maskEmail(welcomeTo($e)) : null, 'mail_personal' => (string) $e['personal_email'] !== ''] : []);
 }
 
 /* ---------- a warm first week for a new person ---------- */

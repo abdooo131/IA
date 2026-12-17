@@ -165,7 +165,7 @@ function importPreview(box, j) {
 }
 async function importDone(box, r) {
   let info = {}; try { info = await get('welcomeInfo'); } catch (e) { }
-  const withMail = r.imported.filter(p => p.email).length;
+  const withMail = r.imported.filter(p => p.personal_email || p.email).length;
   box.innerHTML = `<div class="card" style="margin-top:12px"><div class="row sb" style="flex-wrap:wrap;gap:8px"><h3>${L(`اتضاف ${r.imported.length} زميل`, `${r.imported.length} added`)}</h3>
       <div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn pri" id="impPrint">🖨 ${L('اطبع ورق الترحيب (ورقة لكل زميل)', 'Print the welcome slips (one per person)')}</button>
       ${info.email && withMail ? `<button class="btn ghost" id="impMail">${L(`ابعت على الإيميل (${withMail})`, `Email them (${withMail})`)}</button>` : ''}
