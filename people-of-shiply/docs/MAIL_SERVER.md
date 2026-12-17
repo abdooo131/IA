@@ -111,6 +111,10 @@ The system keeps the one hour access token in data/zoho_token.json (readable onl
 
 ## Step 8: People of Shiply's notices through Zoho
 
+For now (CEO's choice, 2026-12-17) the system sends from the CEO's own mailbox, a.elassal@shiply-eg.com, so no extra licence is needed for people@. Use that address wherever people@shiply-eg.com appears below (the app password is made while signed in as a.elassal). Replies to welcome emails then reach the CEO. To move to people@ later, make that user, make its app password, and change the three lines in config.php; nothing else changes.
+
+If the account is in Zoho's US data center (the admin console is mailadmin.zoho.com), every zoho.eu host in this guide becomes zoho.com: smtppro.zoho.com, imappro.zoho.com, accounts.zoho.com, api-console.zoho.com, and 'dc' => 'com' in config.php. The MX and SPF values are read from the account's own admin console.
+
 1. Sign in as people@shiply-eg.com at https://accounts.zoho.eu, open Security, then App Passwords, and generate one named People of Shiply. If Zoho asks, turn on two factor sign in for people@ first.
 2. In config.php on the server (same way as step 7), set:
 
